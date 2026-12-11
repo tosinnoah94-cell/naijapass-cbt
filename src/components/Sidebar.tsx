@@ -1,0 +1,172 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  MonitorPlay,
+  AlertTriangle,
+  Sparkles,
+  BookOpen,
+  BarChart3,
+  Bookmark,
+  CreditCard,
+  Settings,
+  GraduationCap,
+  LogOut,
+  X,
+} from 'lucide-react';
+import { DashboardNavId } from '../types';
+
+interface SidebarProps {
+  activeTab: DashboardNavId;
+  onSelectTab: (tab: DashboardNavId) => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+}
+
+interface NavItemConfig {
+  id: DashboardNavId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: string;
+}
+
+const SIDEBAR_ITEMS: NavItemConfig[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  {
+    id: 'practice-cbt',
+    label: 'Practice CBT',
+    icon: MonitorPlay,
+    badge: 'Simulator',
+  },
+  {
+    id: 'mistake-bank',
+    label: 'Clear My Mistakes',
+    icon: AlertTriangle,
+    badge: 'Review',
+  },
+  {
+    id: 'study-assistant',
+    label: 'Study Assistant',
+    icon: Sparkles,
+    badge: 'Study Hub',
+  },
+  { id: 'subjects', label: 'Subjects', icon: BookOpen },
+  { id: 'my-results', label: 'My Results', icon: BarChart3 },
+  { id: 'bookmarks', label: 'Bookmarks', icon: Bookmark },
+  { id: 'subscription', label: 'Subscription', icon: CreditCard },
+  { id: 'settings', label: 'Settings', icon: Settings },
+];
+
+export default function Sidebar({
+  activeTab,
+  onSelectTab,
+  mobileOpen,
+  onCloseMobile,
+}: SidebarProps) {
+  const handleNavClick = (id: DashboardNavId) => {
+    onSelectTab(id);
+    onCloseMobile();
+  };
+
+  const sidebarContent = (
+    <div className="flex flex-col justify-between h-full bg-brand-navy text-white w-64 select-none">
+      <div>
+        <div className="h-20 px-6 flex items-center justify-between border-b border-white/10">
+          <Link to="/" className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-brand-green flex items-center justify-center text-white shadow-sm">
+              <GraduationCap className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="font-extrabold text-lg tracking-tight block leading-none">
+                NaijaPass <span className="text-brand-green">CBT</span>
+              </span>
+              <span className="text-[10px] text-slate-300 font-medium tracking-wide">
+                Student Portal
+              </span>
+            </div>
+          </Link>
+
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            className="lg:hidden p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+            aria-label="Close Sidebar"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <nav className="p-4 space-y-1.5" aria-label="Student Dashboard Navigation">
+          {SIDEBAR_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNavClick(item.id)}
+                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                  isActive
+                    ? 'bg-brand-green text-white shadow-sm'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </span>
+                {item.badge && (
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      isActive
+                        ? 'bg-white text-brand-navy'
+                        : 'bg-brand-green/20 text-brand-green'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="p-4 border-t border-white/10 space-y-3">
+        <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-brand-green">
+            Curriculum Engine Active
+          </p>
+          <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+            JSS 1 – SS 3 syllabus practice, Mistake Bank & Study Assistant ready.
+          </p>
+        </div>
+
+        <Link
+          to="/"
+          className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Back to Homepage</span>
+        </Link>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <aside className="hidden lg:block w-64 shrink-0">{sidebarContent}</aside>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex">{sidebarContent}</div>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,732 @@
+import {
+  ActiveExamSessionDraft,
+  CBTOptionKey,
+  CBTQuestion,
+  ClassLevelId,
+  CompletedExamRecord,
+  MistakeBankItem,
+  MistakeTopicAggregate,
+  StudentDepartment,
+  StudentOnboardingProfile,
+  SubjectPerformanceAggregate,
+  TopicMasteryRecord,
+  TopicRecoveryRecord,
+  TopicRecoveryStatus,
+  UploadedStudyFile,
+  StudySummaryRecord,
+  StudyFlashcard,
+  StudyFlashcardDeck,
+  StudyPracticeSetRecord,
+  StudySessionRecord,
+} from '../types';
+import { NAPPS_CURRICULUM_SYLLABUS } from '../data/curriculumData';
+
+export const STORAGE_KEYS = {
+  STUDENT_PROFILE: 'naijapass_cbt_student_profile_v1',
+  EXAM_HISTORY: 'naijapass_cbt_exam_history_v2',
+  PERFORMANCE_ANALYTICS: 'naijapass_cbt_performance_analytics_v2',
+  DASHBOARD_STATS: 'naijapass_cbt_dashboard_stats_v2',
+  BOOKMARKS: 'naijapass_cbt_bookmarks_v2',
+  COMPLETED_TASKS: 'naijapass_cbt_completed_tasks_v2',
+  STUDY_FILES: 'naijapass_cbt_study_files_v1',
+  STUDY_SUMMARIES: 'naijapass_cbt_study_summaries_v1',
+  STUDY_FLASHCARDS: 'naijapass_cbt_study_flashcards_v1',
+  STUDY_FLASHCARD_DECKS: 'naijapass_cbt_study_flashcard_decks_v1',
+  STUDY_PRACTICE_SETS: 'naijapass_cbt_study_practice_sets_v1',
+  STUDY_SESSIONS: 'naijapass_cbt_study_sessions_v1',
+  ACTIVE_EXAM_SESSION: 'naijapass_cbt_active_exam_session_v1',
+  MISTAKE_BANK: 'naijapass_cbt_mistake_bank_v2',
+  TOPIC_RECOVERY: 'naijapass_cbt_topic_recovery_v2',
+} as const;
+
+export interface PersistedPerformanceAnalytics {
+  updatedAtIso: string;
+  topicScores: TopicMasteryRecord[];
+  strongTopics: TopicMasteryRecord[];
+  weakTopics: TopicMasteryRecord[];
+  subjectPerformance: SubjectPerformanceAggregate[];
+}
+
+export interface PersistedDashboardStats {
+  updatedAtIso: string;
+  totalExamsTaken: number;
+  averageScorePercentage: number;
+  bestScorePercentage: number;
+  currentStreakDays: number;
+  totalQuestionsAnswered: number;
+  recentActivity: CompletedExamRecord[];
+}
+
+export function getDefaultSubjectsForDepartment(
+  classLevel: ClassLevelId,
+  department: StudentDepartment
+): string[] {
+  const catalog = NAPPS_CURRICULUM_SYLLABUS[classLevel] || {};
+  const available = Object.keys(catalog);
+
+  const preferredByDept: Record<StudentDepartment, string[]> = {
+    'Junior Secondary': [
+      'English Studies',
+      'Mathematics',
+      'Basic Science',
+      'Business Studies',
+    ],
+    Science: ['Use of English', 'Mathematics', 'Physics', 'Chemistry', 'Biology'],
+    Arts: [
+      'Use of English',
+      'Literature-in-English',
+      'Government',
+      'Christian Religious Studies (CRS)',
+    ],
+    Commercial: [
+      'Use of English',
+      'Mathematics',
+      'Economics',
+      'Commerce',
+      'Financial Accounting',
+    ],
+  };
+
+  const candidates = (preferredByDept[department] || []).filter((s) =>
+    available.includes(s)
+  );
+
+  if (candidates.length >= 4) {
+    return candidates.slice(0, 4);
+  }
+
+  for (const sub of available) {
+    if (!candidates.includes(sub)) {
+      candidates.push(sub);
+    }
+    if (candidates.length >= 4) break;
+  }
+
+  return candidates;
+}
+
+const UNCONFIGURED_STUDENT_PROFILE: StudentOnboardingProfile = {
+  studentName: 'Student',
+  classLevel: 'SS1',
+  department: 'Science',
+  targetSubjects: ['Use of English', 'Mathematics', 'Biology', 'Chemistry'],
+  academicGoal: 'Prepare for JAMB',
+  completedOnboarding: false,
+  updatedAtIso: new Date().toISOString(),
+};
+
+function formatDateLabel(date: Date): string {
+  return date.toLocaleDateString('en-NG', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function safeReadJson<T>(key: string, fallback: T): T {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return fallback;
+    }
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as T;
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWriteJson<T>(key: string, value: T): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors in restricted browsing contexts
+  }
+}
+
+export const storageService = {
+  // =========================================================
+  // PERSONALIZED STUDENT ONBOARDING PROFILE
+  // =========================================================
+  hasCompletedOnboarding(): boolean {
+    const stored = safeReadJson<StudentOnboardingProfile | null>(
+      STORAGE_KEYS.STUDENT_PROFILE,
+      null
+    );
+    return Boolean(
+      stored &&
+        stored.completedOnboarding &&
+        stored.studentName &&
+        Array.isArray(stored.targetSubjects) &&
+        stored.targetSubjects.length > 0
+    );
+  },
+
+  getStudentProfile(): StudentOnboardingProfile {
+    const stored = safeReadJson<StudentOnboardingProfile | null>(
+      STORAGE_KEYS.STUDENT_PROFILE,
+      null
+    );
+    if (
+      !stored ||
+      !stored.classLevel ||
+      !Array.isArray(stored.targetSubjects) ||
+      stored.targetSubjects.length === 0
+    ) {
+      return UNCONFIGURED_STUDENT_PROFILE;
+    }
+
+    const catalog = NAPPS_CURRICULUM_SYLLABUS[stored.classLevel] || {};
+    const validSubjects = stored.targetSubjects.filter((s) =>
+      Boolean(catalog[s])
+    );
+
+    return {
+      ...stored,
+      targetSubjects:
+        validSubjects.length > 0
+          ? validSubjects
+          : getDefaultSubjectsForDepartment(
+              stored.classLevel,
+              stored.department
+            ),
+    };
+  },
+
+  saveStudentProfile(
+    profile: StudentOnboardingProfile
+  ): StudentOnboardingProfile {
+    const catalog = NAPPS_CURRICULUM_SYLLABUS[profile.classLevel] || {};
+    const validSubjects = profile.targetSubjects.filter((s) =>
+      Boolean(catalog[s])
+    );
+    const normalized: StudentOnboardingProfile = {
+      ...profile,
+      studentName: profile.studentName.trim() || 'Student',
+      targetSubjects:
+        validSubjects.length > 0
+          ? validSubjects
+          : getDefaultSubjectsForDepartment(
+              profile.classLevel,
+              profile.department
+            ),
+      completedOnboarding: true,
+      updatedAtIso: new Date().toISOString(),
+    };
+    safeWriteJson(STORAGE_KEYS.STUDENT_PROFILE, normalized);
+    return normalized;
+  },
+
+  // =========================================================
+  // ACTIVE EXAM SESSION RECOVERY
+  // =========================================================
+  getActiveExamSession(): ActiveExamSessionDraft | null {
+    const draft = safeReadJson<ActiveExamSessionDraft | null>(
+      STORAGE_KEYS.ACTIVE_EXAM_SESSION,
+      null
+    );
+    if (
+      !draft ||
+      !Array.isArray(draft.questions) ||
+      draft.questions.length === 0 ||
+      !draft.config
+    ) {
+      return null;
+    }
+    return draft;
+  },
+
+  saveActiveExamSession(draft: ActiveExamSessionDraft): void {
+    safeWriteJson(STORAGE_KEYS.ACTIVE_EXAM_SESSION, draft);
+  },
+
+  clearActiveExamSession(): void {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(STORAGE_KEYS.ACTIVE_EXAM_SESSION);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  },
+
+  // =========================================================
+  // CLOSED-LOOP TOPIC RECOVERY PROGRESS (Starts Empty)
+  // =========================================================
+  getTopicRecoveryRecords(): TopicRecoveryRecord[] {
+    const stored = safeReadJson<TopicRecoveryRecord[]>(
+      STORAGE_KEYS.TOPIC_RECOVERY,
+      []
+    );
+    if (!Array.isArray(stored)) return [];
+    return stored.map((r) => ({
+      ...r,
+      initialWeakAccuracy: r.initialWeakAccuracy ?? 0,
+      masteryChecksCompleted: r.masteryChecksCompleted ?? 0,
+    }));
+  },
+
+  saveTopicRecoveryRecords(records: TopicRecoveryRecord[]): void {
+    safeWriteJson(STORAGE_KEYS.TOPIC_RECOVERY, records);
+  },
+
+  upsertTopicRecoveryProgress(params: {
+    classLevel: ClassLevelId;
+    subject: string;
+    topic: string;
+    initialWeakAccuracy?: number;
+    currentAccuracy: number;
+    masteryCheckScore?: number | null;
+    passedMasteryCheck?: boolean;
+  }): TopicRecoveryRecord {
+    const {
+      classLevel,
+      subject,
+      topic,
+      initialWeakAccuracy,
+      currentAccuracy,
+      masteryCheckScore,
+      passedMasteryCheck,
+    } = params;
+
+    const existingList = this.getTopicRecoveryRecords();
+    const key = `${subject}::${topic}`;
+    const prev = existingList.find((r) => r.key === key);
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const dateLabel = formatDateLabel(now);
+    const shortTopic = topic.split(':')[0].split(',')[0].trim();
+
+    const baselineWeak =
+      prev?.initialWeakAccuracy ?? initialWeakAccuracy ?? currentAccuracy;
+
+    const checksDone =
+      (prev?.masteryChecksCompleted || 0) +
+      (masteryCheckScore !== undefined && masteryCheckScore !== null ? 1 : 0);
+
+    let nextStatus: TopicRecoveryStatus = prev?.status || 'Recovering';
+
+    if (
+      currentAccuracy >= 85 ||
+      (passedMasteryCheck && checksDone >= 2 && currentAccuracy >= 80)
+    ) {
+      nextStatus = 'Mastered';
+    } else if (passedMasteryCheck || currentAccuracy >= 65) {
+      nextStatus = 'Improved';
+    } else {
+      nextStatus = 'Recovering';
+    }
+
+    const updatedRecord: TopicRecoveryRecord = {
+      key,
+      classLevel,
+      subject,
+      topic,
+      shortTopic,
+      initialWeakAccuracy: baselineWeak,
+      currentAccuracy,
+      lastMasteryCheckScore:
+        masteryCheckScore !== undefined
+          ? masteryCheckScore
+          : prev?.lastMasteryCheckScore ?? null,
+      masteryChecksCompleted: checksDone,
+      status: nextStatus,
+      updatedAtIso: nowIso,
+      updatedDateLabel: dateLabel,
+    };
+
+    const filtered = existingList.filter((r) => r.key !== key);
+    const updatedList = [updatedRecord, ...filtered];
+    this.saveTopicRecoveryRecords(updatedList);
+    return updatedRecord;
+  },
+
+  // =========================================================
+  // MISTAKE BANK & SPACED REPETITION (Starts Empty: 0 Mistakes)
+  // =========================================================
+  getMistakeBank(): MistakeBankItem[] {
+    const stored = safeReadJson<MistakeBankItem[]>(
+      STORAGE_KEYS.MISTAKE_BANK,
+      []
+    );
+    return Array.isArray(stored) ? stored : [];
+  },
+
+  saveMistakeBank(items: MistakeBankItem[]): void {
+    safeWriteJson(STORAGE_KEYS.MISTAKE_BANK, items);
+  },
+
+  captureExamMistakes(
+    questions: CBTQuestion[],
+    answers: Record<string, CBTOptionKey>
+  ): MistakeBankItem[] {
+    const existing = this.getMistakeBank();
+    const map = new Map<string, MistakeBankItem>();
+    existing.forEach((item: MistakeBankItem) =>
+      map.set(item.questionId, item)
+    );
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const dateLabel = formatDateLabel(now);
+
+    questions.forEach((q: CBTQuestion) => {
+      const userAns = answers[q.id];
+      const isCorrect = userAns === q.correctOption;
+
+      if (isCorrect) {
+        return;
+      }
+
+      const failureReason: 'incorrect' | 'unanswered' = userAns
+        ? 'incorrect'
+        : 'unanswered';
+      const prev = map.get(q.id);
+
+      if (prev) {
+        map.set(q.id, {
+          ...prev,
+          question: q,
+          failureReason,
+          lastSelectedOption: userAns || null,
+          timesMissed: prev.timesMissed + 1,
+          consecutiveCorrectReviews: 0,
+          lastAttemptedIso: nowIso,
+          lastAttemptedDateLabel: dateLabel,
+        });
+      } else {
+        map.set(q.id, {
+          questionId: q.id,
+          question: q,
+          classLevel: q.classLevel,
+          subject: q.subject,
+          topic: q.topic,
+          failureReason,
+          lastSelectedOption: userAns || null,
+          timesMissed: 1,
+          consecutiveCorrectReviews: 0,
+          firstMissedIso: nowIso,
+          lastAttemptedIso: nowIso,
+          lastAttemptedDateLabel: dateLabel,
+        });
+      }
+    });
+
+    const updated = Array.from(map.values()).sort(
+      (a, b) =>
+        b.timesMissed - a.timesMissed ||
+        b.lastAttemptedIso.localeCompare(a.lastAttemptedIso)
+    );
+    this.saveMistakeBank(updated);
+    return updated;
+  },
+
+  recordMistakeReviewAttempt(params: {
+    questionId: string;
+    selectedOption: CBTOptionKey;
+    reviewSessionId: string;
+  }): {
+    updatedBank: MistakeBankItem[];
+    isCorrect: boolean;
+    graduatedFromBank: boolean;
+    newConsecutiveCount: number;
+  } {
+    const { questionId, selectedOption, reviewSessionId } = params;
+    const bank = this.getMistakeBank();
+    const target = bank.find(
+      (m: MistakeBankItem) => m.questionId === questionId
+    );
+
+    if (!target) {
+      return {
+        updatedBank: bank,
+        isCorrect: false,
+        graduatedFromBank: false,
+        newConsecutiveCount: 0,
+      };
+    }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const dateLabel = formatDateLabel(now);
+    const isCorrect = selectedOption === target.question.correctOption;
+
+    if (isCorrect) {
+      const isNewSession = target.lastReviewedSessionId !== reviewSessionId;
+      const nextConsecutive = isNewSession
+        ? target.consecutiveCorrectReviews + 1
+        : target.consecutiveCorrectReviews;
+
+      if (nextConsecutive >= 2) {
+        const remaining = bank.filter(
+          (m: MistakeBankItem) => m.questionId !== questionId
+        );
+        this.saveMistakeBank(remaining);
+        return {
+          updatedBank: remaining,
+          isCorrect: true,
+          graduatedFromBank: true,
+          newConsecutiveCount: 2,
+        };
+      }
+
+      const updatedBank = bank.map((m: MistakeBankItem) =>
+        m.questionId === questionId
+          ? {
+              ...m,
+              consecutiveCorrectReviews: nextConsecutive,
+              lastReviewedSessionId: reviewSessionId,
+              lastAttemptedIso: nowIso,
+              lastAttemptedDateLabel: dateLabel,
+            }
+          : m
+      );
+      this.saveMistakeBank(updatedBank);
+      return {
+        updatedBank,
+        isCorrect: true,
+        graduatedFromBank: false,
+        newConsecutiveCount: nextConsecutive,
+      };
+    } else {
+      const updatedBank = bank.map((m: MistakeBankItem) =>
+        m.questionId === questionId
+          ? {
+              ...m,
+              failureReason: 'incorrect' as const,
+              lastSelectedOption: selectedOption,
+              timesMissed: m.timesMissed + 1,
+              consecutiveCorrectReviews: 0,
+              lastReviewedSessionId: reviewSessionId,
+              lastAttemptedIso: nowIso,
+              lastAttemptedDateLabel: dateLabel,
+            }
+          : m
+      );
+      this.saveMistakeBank(updatedBank);
+      return {
+        updatedBank,
+        isCorrect: false,
+        graduatedFromBank: false,
+        newConsecutiveCount: 0,
+      };
+    }
+  },
+
+  getMostMissedTopics(): MistakeTopicAggregate[] {
+    const bank = this.getMistakeBank();
+    const map = new Map<string, MistakeTopicAggregate>();
+
+    bank.forEach((item: MistakeBankItem) => {
+      const key = `${item.subject}::${item.topic}`;
+      const shortTopic = item.topic.split(':')[0].split(',')[0].trim();
+      const existing = map.get(key) || {
+        key,
+        subject: item.subject,
+        topic: item.topic,
+        shortTopic,
+        mistakeCount: 0,
+        totalMissOccurrences: 0,
+      };
+      existing.mistakeCount += 1;
+      existing.totalMissOccurrences += item.timesMissed;
+      map.set(key, existing);
+    });
+
+    return Array.from(map.values()).sort(
+      (a, b) =>
+        b.totalMissOccurrences - a.totalMissOccurrences ||
+        b.mistakeCount - a.mistakeCount
+    );
+  },
+
+  // =========================================================
+  // EXAM HISTORY & ANALYTICS (Starts Empty: 0 Exams, 0 Analytics)
+  // =========================================================
+  getExamHistory(): CompletedExamRecord[] {
+    const stored = safeReadJson<CompletedExamRecord[]>(
+      STORAGE_KEYS.EXAM_HISTORY,
+      []
+    );
+    return Array.isArray(stored) ? stored : [];
+  },
+
+  saveExamHistory(records: CompletedExamRecord[]): void {
+    safeWriteJson(STORAGE_KEYS.EXAM_HISTORY, records);
+  },
+
+  appendExamRecord(record: CompletedExamRecord): CompletedExamRecord[] {
+    const current = this.getExamHistory();
+    const updated = [...current, record];
+    this.saveExamHistory(updated);
+    return updated;
+  },
+
+  getPerformanceAnalytics(): PersistedPerformanceAnalytics | null {
+    return safeReadJson<PersistedPerformanceAnalytics | null>(
+      STORAGE_KEYS.PERFORMANCE_ANALYTICS,
+      null
+    );
+  },
+
+  savePerformanceAnalytics(analytics: PersistedPerformanceAnalytics): void {
+    safeWriteJson(STORAGE_KEYS.PERFORMANCE_ANALYTICS, analytics);
+  },
+
+  getDashboardStats(): PersistedDashboardStats | null {
+    return safeReadJson<PersistedDashboardStats | null>(
+      STORAGE_KEYS.DASHBOARD_STATS,
+      null
+    );
+  },
+
+  saveDashboardStats(stats: PersistedDashboardStats): void {
+    safeWriteJson(STORAGE_KEYS.DASHBOARD_STATS, stats);
+  },
+
+  getBookmarks(): string[] {
+    return safeReadJson<string[]>(STORAGE_KEYS.BOOKMARKS, []);
+  },
+
+  saveBookmarks(bookmarks: string[]): void {
+    safeWriteJson(STORAGE_KEYS.BOOKMARKS, bookmarks);
+  },
+
+  getCompletedTasks(): string[] {
+    return safeReadJson<string[]>(STORAGE_KEYS.COMPLETED_TASKS, []);
+  },
+
+  saveCompletedTasks(taskIds: string[]): void {
+    safeWriteJson(STORAGE_KEYS.COMPLETED_TASKS, taskIds);
+  },
+
+  getUploadedStudyFiles(): UploadedStudyFile[] {
+    const raw = safeReadJson<UploadedStudyFile[]>(STORAGE_KEYS.STUDY_FILES, []);
+    return raw.map((f) => ({
+      ...f,
+      title: f.title || f.fileName,
+      content: f.content || f.extractedTextPreview || '',
+    }));
+  },
+
+  saveUploadedStudyFile(fileRecord: UploadedStudyFile): UploadedStudyFile[] {
+    const existing = this.getUploadedStudyFiles().filter(
+      (f) => f.id !== fileRecord.id
+    );
+    const updated = [fileRecord, ...existing].slice(0, 25);
+    safeWriteJson(STORAGE_KEYS.STUDY_FILES, updated);
+    return updated;
+  },
+
+  deleteUploadedStudyFile(fileId: string): UploadedStudyFile[] {
+    const updated = this.getUploadedStudyFiles().filter((f) => f.id !== fileId);
+    safeWriteJson(STORAGE_KEYS.STUDY_FILES, updated);
+    return updated;
+  },
+
+  getStudySummaries(): StudySummaryRecord[] {
+    const raw = safeReadJson<StudySummaryRecord[]>(
+      STORAGE_KEYS.STUDY_SUMMARIES,
+      []
+    );
+    return raw.map((s) => ({
+      ...s,
+      shortSummary: s.shortSummary || s.overview || '',
+      revisionChecklist: Array.isArray(s.revisionChecklist)
+        ? s.revisionChecklist
+        : s.examTips || [],
+    }));
+  },
+
+  saveStudySummary(summaryRecord: StudySummaryRecord): StudySummaryRecord[] {
+    const existing = this.getStudySummaries().filter(
+      (s) => s.id !== summaryRecord.id
+    );
+    const updated = [summaryRecord, ...existing].slice(0, 30);
+    safeWriteJson(STORAGE_KEYS.STUDY_SUMMARIES, updated);
+    return updated;
+  },
+
+  getStudyFlashcards(): StudyFlashcard[] {
+    return safeReadJson<StudyFlashcard[]>(STORAGE_KEYS.STUDY_FLASHCARDS, []);
+  },
+
+  saveStudyFlashcards(cards: StudyFlashcard[]): StudyFlashcard[] {
+    safeWriteJson(STORAGE_KEYS.STUDY_FLASHCARDS, cards);
+    return cards;
+  },
+
+  getStudyFlashcardDecks(): StudyFlashcardDeck[] {
+    return safeReadJson<StudyFlashcardDeck[]>(
+      STORAGE_KEYS.STUDY_FLASHCARD_DECKS,
+      []
+    );
+  },
+
+  saveStudyFlashcardDeck(deck: StudyFlashcardDeck): StudyFlashcardDeck[] {
+    const existing = this.getStudyFlashcardDecks().filter(
+      (d) => d.id !== deck.id
+    );
+    const updated = [deck, ...existing].slice(0, 25);
+    safeWriteJson(STORAGE_KEYS.STUDY_FLASHCARD_DECKS, updated);
+    return updated;
+  },
+
+  getStudyPracticeSets(): StudyPracticeSetRecord[] {
+    return safeReadJson<StudyPracticeSetRecord[]>(
+      STORAGE_KEYS.STUDY_PRACTICE_SETS,
+      []
+    );
+  },
+
+  saveStudyPracticeSet(
+    practiceSet: StudyPracticeSetRecord
+  ): StudyPracticeSetRecord[] {
+    const existing = this.getStudyPracticeSets().filter(
+      (p) => p.id !== practiceSet.id
+    );
+    const updated = [practiceSet, ...existing].slice(0, 25);
+    safeWriteJson(STORAGE_KEYS.STUDY_PRACTICE_SETS, updated);
+    return updated;
+  },
+
+  getStudySessions(): StudySessionRecord[] {
+    return safeReadJson<StudySessionRecord[]>(STORAGE_KEYS.STUDY_SESSIONS, []);
+  },
+
+  saveStudySession(session: StudySessionRecord): StudySessionRecord[] {
+    const existing = this.getStudySessions().filter((s) => s.id !== session.id);
+    const updated = [session, ...existing].slice(0, 25);
+    safeWriteJson(STORAGE_KEYS.STUDY_SESSIONS, updated);
+    return updated;
+  },
+
+  clearAllStudentData(): void {
+    this.clearActiveExamSession();
+    this.saveExamHistory([]);
+    this.saveMistakeBank([]);
+    this.saveTopicRecoveryRecords([]);
+    this.saveBookmarks([]);
+    this.saveCompletedTasks([]);
+    this.savePerformanceAnalytics({
+      updatedAtIso: new Date().toISOString(),
+      topicScores: [],
+      strongTopics: [],
+      weakTopics: [],
+      subjectPerformance: [],
+    });
+    this.saveDashboardStats({
+      updatedAtIso: new Date().toISOString(),
+      totalExamsTaken: 0,
+      averageScorePercentage: 0,
+      bestScorePercentage: 0,
+      currentStreakDays: 0,
+      totalQuestionsAnswered: 0,
+      recentActivity: [],
+    });
+  },
+};
