@@ -3,6 +3,7 @@ import {
   CBTQuestion,
   CBTSubjectId,
   ClassLevelId,
+  PastQuestionExamBoard,
 } from '../types';
 import { getQuestionsForConfiguration } from '../data/cbtQuestions';
 import { storageService } from './storageService';
@@ -372,3 +373,204 @@ export async function generateDynamicCBTExam(params: {
     sessionSeed,
   };
 }
+
+// ============================================================================
+// REAL PAST QUESTIONS (ALOC NIGERIAN ARCHIVE) & GEMINI TEACHER EXPLANATIONS
+// ============================================================================
+
+export interface AlocSubjectOption {
+  id: CBTSubjectId;
+  slug: string;
+  code: string;
+  category: 'Compulsory' | 'Sciences' | 'Commercial' | 'Arts' | 'General';
+}
+
+export const ALOC_ARCHIVE_SUBJECTS: AlocSubjectOption[] = [
+  { id: 'Use of English', slug: 'english', code: 'ENG', category: 'Compulsory' },
+  { id: 'Mathematics', slug: 'mathematics', code: 'MTH', category: 'Compulsory' },
+  { id: 'Civic Education', slug: 'civiledu', code: 'CVE', category: 'Compulsory' },
+  { id: 'Physics', slug: 'physics', code: 'PHY', category: 'Sciences' },
+  { id: 'Chemistry', slug: 'chemistry', code: 'CHM', category: 'Sciences' },
+  { id: 'Biology', slug: 'biology', code: 'BIO', category: 'Sciences' },
+  { id: 'Economics', slug: 'economics', code: 'ECO', category: 'Commercial' },
+  { id: 'Commerce', slug: 'commerce', code: 'COM', category: 'Commercial' },
+  { id: 'Financial Accounting', slug: 'accounting', code: 'ACC', category: 'Commercial' },
+  { id: 'Insurance', slug: 'insurance', code: 'INS', category: 'Commercial' },
+  { id: 'Government', slug: 'government', code: 'GOV', category: 'Arts' },
+  { id: 'Literature-in-English', slug: 'englishlit', code: 'LIT', category: 'Arts' },
+  { id: 'Geography', slug: 'geography', code: 'GEO', category: 'Arts' },
+  { id: 'Christian Religious Studies', slug: 'crk', code: 'CRS', category: 'Arts' },
+  { id: 'Islamic Religious Studies', slug: 'irk', code: 'IRS', category: 'Arts' },
+  { id: 'History', slug: 'history', code: 'HIS', category: 'Arts' },
+  { id: 'Current Affairs', slug: 'currentaffairs', code: 'CAF', category: 'General' },
+];
+
+export const PAST_EXAM_BOARDS: {
+  id: PastQuestionExamBoard;
+  label: string;
+  shortLabel: string;
+  subtitle: string;
+}[] = [
+  {
+    id: 'utme',
+    label: 'JAMB (UTME)',
+    shortLabel: 'UTME',
+    subtitle: 'Unified Tertiary Matriculation Examination',
+  },
+  {
+    id: 'wassce',
+    label: 'WAEC (WASSCE)',
+    shortLabel: 'WASSCE',
+    subtitle: 'West African Senior School Certificate Exam',
+  },
+  {
+    id: 'neco',
+    label: 'NECO',
+    shortLabel: 'NECO',
+    subtitle: 'National Examinations Council SSCE Papers',
+  },
+  {
+    id: 'post-utme',
+    label: 'Post-UTME',
+    shortLabel: 'POST-UTME',
+    subtitle: 'University Screening Past Questions',
+  },
+];
+
+export const PAST_EXAM_YEARS: { value: string; label: string }[] = [
+  { value: 'any', label: 'Any Year (Mixed)' },
+  ...Array.from({ length: 2025 - 1998 + 1 }, (_, idx) => {
+    const yr = String(2025 - idx);
+    return { value: yr, label: yr };
+  }),
+];
+
+export interface RealPastQuestionsResult {
+  questions: CBTQuestion[];
+  cached: boolean;
+  totalAvailableInBatch: number;
+  examType: PastQuestionExamBoard;
+  year: string;
+}
+
+export async function fetchRealPastQuestions(params: {
+  subject: CBTSubjectId;
+  examType: PastQuestionExamBoard;
+  year: string;
+  questionCount: number;
+  classLevel: ClassLevelId;
+}): Promise<RealPastQuestionsResult> {
+  const { subject, examType, year, questionCount, classLevel } = params;
+  const excludeIds = storageService.getSeenAlocIdsForSubject(subject, 150);
+
+  const response = await fetch('/api/cbt/past-questions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      subject,
+      examType,
+      year,
+      questionCount,
+      excludeIds,
+      classLevel,
+    }),
+  });
+
+  const rawText = await response.text();
+  let parsed: Record<string, unknown> | null = null;
+
+  if (rawText.trim()) {
+    try {
+      parsed = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      throw new Error(
+        `Past Questions server returned a non-JSON response (HTTP ${response.status}). Please refresh or switch to AI Infinite Practice.`
+      );
+    }
+  }
+
+  if (!response.ok) {
+    const serverMsg =
+      parsed && typeof parsed.error === 'string'
+        ? parsed.error
+        : `Could not load past questions (HTTP ${response.status}).`;
+    throw new Error(serverMsg);
+  }
+
+  if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
+    throw new Error(
+      'No verified past questions were returned for this selection. Try another year/board or switch to AI Infinite Practice.'
+    );
+  }
+
+  const questions = parsed.questions as CBTQuestion[];
+  storageService.recordSeenAlocIds(
+    subject,
+    questions.map((q) => q.id)
+  );
+
+  return {
+    questions,
+    cached: Boolean(parsed.cached),
+    totalAvailableInBatch: Number(parsed.totalAvailableInBatch) || questions.length,
+    examType,
+    year,
+  };
+}
+
+export interface GeminiQuestionExplanation {
+  explanation: string;
+  commonTrap: string;
+  keyTakeaway: string;
+  model?: string;
+}
+
+export async function explainQuestionWithGeminiTeacher(params: {
+  subject: string;
+  question: string;
+  options: Record<CBTOptionKey, string>;
+  correctOption: CBTOptionKey;
+  studentSelectedOption?: CBTOptionKey | null;
+  sourceBadge?: string;
+}): Promise<GeminiQuestionExplanation> {
+  const response = await fetch('/api/cbt/explain-question', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+
+  const rawText = await response.text();
+  let parsed: Record<string, unknown> | null = null;
+
+  if (rawText.trim()) {
+    try {
+      parsed = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      throw new Error(
+        `Explanation server returned a non-JSON response (HTTP ${response.status}).`
+      );
+    }
+  }
+
+  if (!response.ok) {
+    const errMsg =
+      parsed && typeof parsed.error === 'string'
+        ? parsed.error
+        : `Gemini Teacher explanation failed (HTTP ${response.status}).`;
+    throw new Error(errMsg);
+  }
+
+  if (!parsed || typeof parsed.explanation !== 'string') {
+    throw new Error('Gemini Teacher returned an empty explanation. Please try again.');
+  }
+
+  return {
+    explanation: parsed.explanation,
+    commonTrap:
+      typeof parsed.commonTrap === 'string' ? parsed.commonTrap : '',
+    keyTakeaway:
+      typeof parsed.keyTakeaway === 'string' ? parsed.keyTakeaway : '',
+    model: typeof parsed.model === 'string' ? parsed.model : undefined,
+  };
+}
+

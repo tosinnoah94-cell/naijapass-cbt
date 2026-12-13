@@ -12,6 +12,8 @@ import {
   Clock,
   WifiOff,
   X,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
 import {
   ActiveExamSessionDraft,
@@ -21,6 +23,8 @@ import {
   ClassLevelId,
   ExamStage,
   ExamConfiguration,
+  PastQuestionExamBoard,
+  CBTPracticeSource,
 } from '../types';
 import {
   isValidClassLevel,
@@ -35,7 +39,13 @@ import {
 import { useExamTimer } from '../hooks/useExamTimer';
 import { recordCompletedExamSession } from '../services/progressStorage';
 import { storageService } from '../services/storageService';
-import { generateDynamicCBTExam } from '../services/cbtGeminiClient';
+import {
+  explainQuestionWithGeminiTeacher,
+  fetchRealPastQuestions,
+  generateDynamicCBTExam,
+  GeminiQuestionExplanation,
+  PAST_EXAM_BOARDS,
+} from '../services/cbtGeminiClient';
 import ExamSetup from '../components/cbt/ExamSetup';
 import ExamHeader from '../components/cbt/ExamHeader';
 import QuestionView from '../components/cbt/QuestionView';
@@ -54,6 +64,19 @@ export default function ExamEngine() {
   const initialClassParam = searchParams.get('class');
   const initialSubjectParam = searchParams.get('subject');
   const initialTopicParam = searchParams.get('topic');
+  const initialSourceParam = searchParams.get('source');
+  const initialBoardParam = searchParams.get('board');
+
+  const initialPracticeSource: CBTPracticeSource =
+    initialSourceParam === 'past_questions' ? 'past_questions' : 'ai_infinite';
+
+  const initialPastExamBoard: PastQuestionExamBoard =
+    initialBoardParam === 'wassce' ||
+    initialBoardParam === 'neco' ||
+    initialBoardParam === 'post-utme' ||
+    initialBoardParam === 'utme'
+      ? initialBoardParam
+      : 'utme';
 
   // Read saved student profile for default class level and core subjects
   const savedStudentProfile = useMemo(
@@ -143,6 +166,14 @@ export default function ExamEngine() {
   const [offlineFallbackNotice, setOfflineFallbackNotice] = useState<
     string | null
   >(null);
+  const [setupError, setSetupError] = useState<string | null>(null);
+  const [practiceAiExplanations, setPracticeAiExplanations] = useState<
+    Record<string, GeminiQuestionExplanation>
+  >({});
+  const [explainingQuestionId, setExplainingQuestionId] = useState<
+    string | null
+  >(null);
+  const [explainError, setExplainError] = useState<string | null>(null);
   const [showTopicInExam, setShowTopicInExam] = useState<boolean>(false);
   const [config, setConfig] = useState<ExamConfiguration>({
     classLevel: initialClassLevel,
@@ -154,6 +185,9 @@ export default function ExamEngine() {
     ),
     mode: 'timed_mock',
     durationMinutes: initialSelectedSubjects.length > 1 ? 30 : 15,
+    practiceSource: initialPracticeSource,
+    pastExamBoard: initialPastExamBoard,
+    pastExamYear: 'any',
   });
 
   const [pendingRecoveryDraft, setPendingRecoveryDraft] =
@@ -361,8 +395,23 @@ export default function ExamEngine() {
     setPendingRecoveryDraft(null);
     setResumedQuestions(null);
     setOfflineFallbackNotice(null);
+    setSetupError(null);
+    setPracticeAiExplanations({});
+    setExplainingQuestionId(null);
+    setExplainError(null);
+
+    const isPastQuestions = config.practiceSource === 'past_questions';
+    const activeBoard = config.pastExamBoard || 'utme';
+    const activeYear = config.pastExamYear || 'any';
+    const boardLabel =
+      PAST_EXAM_BOARDS.find((b) => b.id === activeBoard)?.label || 'UTME';
+
     setPreparingMessage(
-      'Generating your unique exam paper from the NAPPS/WAEC syllabus...'
+      isPastQuestions
+        ? `Loading verified ${boardLabel}${
+            activeYear !== 'any' ? ` ${activeYear}` : ''
+          } past questions from the archive...`
+        : 'Generating your unique exam paper from the NAPPS/WAEC syllabus...'
     );
     setIsPreparingPaper(true);
     hasRecordedSessionRef.current = false;
@@ -373,6 +422,40 @@ export default function ExamEngine() {
     setElapsedPracticeSeconds(0);
     setIsSubmitModalOpen(false);
     resetTimer(config.durationMinutes * 60);
+
+    if (isPastQuestions) {
+      try {
+        const subjectToFetch = config.selectedSubjects[0] || 'Use of English';
+        const pastResult = await fetchRealPastQuestions({
+          subject: subjectToFetch,
+          examType: activeBoard,
+          year: activeYear,
+          questionCount: config.questionCount,
+          classLevel: config.classLevel,
+        });
+
+        if (generationRunIdRef.current !== runId) {
+          return;
+        }
+
+        setActiveGeneratedQuestions(pastResult.questions);
+        resetTimer(config.durationMinutes * 60);
+        setIsPreparingPaper(false);
+        setStage('active');
+      } catch (err: unknown) {
+        if (generationRunIdRef.current !== runId) {
+          return;
+        }
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Could not load real past questions from the ALOC archive.';
+        setSetupError(message);
+        setIsPreparingPaper(false);
+        setStage('setup');
+      }
+      return;
+    }
 
     const result = await generateDynamicCBTExam({
       classLevel: config.classLevel,
@@ -407,6 +490,37 @@ export default function ExamEngine() {
     resetTimer(config.durationMinutes * 60);
     setIsPreparingPaper(false);
     setStage('active');
+  };
+
+  const handleExplainPracticeQuestion = async (
+    question: CBTQuestion,
+    selectedOpt?: CBTOptionKey
+  ) => {
+    if (explainingQuestionId === question.id) return;
+    setExplainingQuestionId(question.id);
+    setExplainError(null);
+    try {
+      const result = await explainQuestionWithGeminiTeacher({
+        subject: question.subject,
+        question: question.questionText,
+        options: question.options,
+        correctOption: question.correctOption,
+        studentSelectedOption: selectedOpt || null,
+        sourceBadge: question.sourceBadge,
+      });
+      setPracticeAiExplanations((prev) => ({
+        ...prev,
+        [question.id]: result,
+      }));
+    } catch (err: unknown) {
+      setExplainError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load Gemini Teacher explanation right now.'
+      );
+    } finally {
+      setExplainingQuestionId(null);
+    }
   };
 
   const handleResumePreviousSession = () => {
@@ -651,6 +765,8 @@ export default function ExamEngine() {
             config={config}
             onUpdateConfig={handleUpdateConfig}
             onStartExam={startExamSession}
+            setupError={setupError}
+            onDismissSetupError={() => setSetupError(null)}
           />
         )}
 
@@ -781,6 +897,69 @@ export default function ExamEngine() {
                     <strong>Explanation: </strong>
                     <MathText text={currentQuestion.explanation} />
                   </p>
+
+                  {currentQuestion.isRealPastQuestion && (
+                    <div className="pt-2 space-y-2.5">
+                      {!practiceAiExplanations[currentQuestion.id] ? (
+                        <button
+                          type="button"
+                          disabled={explainingQuestionId === currentQuestion.id}
+                          onClick={() =>
+                            handleExplainPracticeQuestion(
+                              currentQuestion,
+                              currentAnswer
+                            )
+                          }
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-navy hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-extrabold transition-colors"
+                        >
+                          {explainingQuestionId === currentQuestion.id ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-green" />
+                              <span>Asking Gemini Teacher...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+                              <span>Explain with Gemini Teacher</span>
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <div className="p-4 rounded-2xl bg-white border border-brand-green/30 space-y-2 text-xs sm:text-sm text-slate-800">
+                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>Gemini Teacher Breakdown</span>
+                          </div>
+                          <p className="leading-relaxed whitespace-pre-line">
+                            <MathText
+                              text={
+                                practiceAiExplanations[currentQuestion.id]
+                                  .explanation
+                              }
+                            />
+                          </p>
+                          {practiceAiExplanations[currentQuestion.id]
+                            .commonTrap && (
+                            <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-relaxed">
+                              <strong>Exam Trap: </strong>
+                              <MathText
+                                text={
+                                  practiceAiExplanations[currentQuestion.id]
+                                    .commonTrap
+                                }
+                              />
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {explainError && (
+                        <p className="text-xs font-semibold text-rose-700">
+                          {explainError}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

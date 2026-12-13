@@ -214,6 +214,12 @@ export default function Dashboard() {
     }
   }, [searchParams]);
 
+  useEffect(() => {
+    return storageService.subscribeMistakeBank(() => {
+      setHistoryVersion((v) => v + 1);
+    });
+  }, []);
+
   const handleSaveOnboardingProfile = (
     updatedProfile: StudentOnboardingProfile
   ) => {
@@ -433,6 +439,7 @@ export default function Dashboard() {
         setActiveNav(navId);
       }}
       student={headerStudentProfile}
+      mistakeCount={outstandingMistakesCount}
     >
       {showOnboardingModal && (
         <OnboardingWizard

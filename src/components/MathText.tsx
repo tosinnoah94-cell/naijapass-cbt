@@ -141,6 +141,14 @@ const KNOWN_LATEX_COMMANDS = new Set([
   'end',
   'quad',
   'qquad',
+  'hbar',
+  'ell',
+  'rightleftharpoons',
+  'longrightarrow',
+  'simeq',
+  'cong',
+  'sim',
+  'operatorname',
 ]);
 
 function readBraceGroup(str: string, start: number): number {

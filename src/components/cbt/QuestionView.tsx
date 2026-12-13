@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Flag,
   ChevronLeft,
@@ -6,6 +6,7 @@ import {
   RotateCcw,
   Send,
   BookOpen,
+  FileCheck2,
 } from 'lucide-react';
 import { CBTQuestion, CBTOptionKey, ClassLevelId } from '../../types';
 import MathText from '../MathText';
@@ -46,25 +47,37 @@ export default function QuestionView({
   const isFirst = questionIndex === 0;
   const isLast = questionIndex === totalQuestions - 1;
   const activeClass = classLevel || question.classLevel;
+  const [imageFailed, setImageFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [question.id, question.imageUrl]);
 
   return (
     <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs flex flex-col justify-between space-y-7">
-      {/* Top Question Header: Only Class, Subject, Question Number, and Review Flag */}
+      {/* Top Question Header: Class/Archive Badge, Subject, Question Number, and Review Flag */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-3 py-1 rounded-xl bg-brand-navy text-white text-xs font-extrabold">
               Question {questionIndex + 1} of {totalQuestions}
             </span>
-            {activeClass && (
-              <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-brand-navy text-xs font-extrabold border border-slate-200">
-                {activeClass}
+            {question.isRealPastQuestion && question.sourceBadge ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-extrabold border border-emerald-200">
+                <FileCheck2 className="w-3.5 h-3.5 text-brand-green shrink-0" />
+                <span>{question.sourceBadge}</span>
               </span>
+            ) : (
+              activeClass && (
+                <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-brand-navy text-xs font-extrabold border border-slate-200">
+                  {activeClass}
+                </span>
+              )
             )}
             <span className="px-3 py-1 rounded-xl bg-brand-green/10 text-brand-green text-xs font-extrabold">
               {question.subject}
             </span>
-            {showTopicLabel && (
+            {showTopicLabel && !question.isRealPastQuestion && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-brand-bg text-slate-700 text-xs font-bold border border-slate-200/80">
                 <BookOpen className="w-3.5 h-3.5 text-brand-navy shrink-0" />
                 <span className="line-clamp-1">Topic: {question.topic}</span>
@@ -91,10 +104,22 @@ export default function QuestionView({
         </div>
 
         {/* Question Text */}
-        <div className="py-2">
-          <p className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
+        <div className="py-2 space-y-4">
+          <p className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed whitespace-pre-line">
             <MathText text={question.questionText} />
           </p>
+
+          {question.imageUrl && !imageFailed && (
+            <div className="rounded-2xl border border-slate-200 bg-brand-bg/50 p-3 flex justify-center">
+              <img
+                src={question.imageUrl}
+                alt={`${question.subject} diagram for question ${questionIndex + 1}`}
+                loading="lazy"
+                onError={() => setImageFailed(true)}
+                className="max-h-72 w-auto rounded-xl object-contain"
+              />
+            </div>
+          )}
         </div>
 
         {/* Options List (A - D) */}
@@ -180,7 +205,7 @@ export default function QuestionView({
               className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-extrabold text-white bg-brand-green hover:bg-brand-greenDark transition-colors shadow-2xs"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Finish & Submit</span>
+              <span>Finish &amp; Submit</span>
             </button>
           )}
         </div>

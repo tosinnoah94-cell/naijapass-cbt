@@ -41,9 +41,30 @@ export default function Footer() {
               Exam Focus
             </h3>
             <ul className="space-y-2.5 text-sm text-slate-200">
-              <li>UTME CBT Practice (Active)</li>
-              <li className="text-slate-400">SSCE Objective Prep (Coming Soon)</li>
-              <li className="text-slate-400">University Post-UTME (Coming Soon)</li>
+              <li>
+                <Link
+                  to="/dashboard/practice?class=SS3&source=past_questions&board=utme"
+                  className="hover:text-white transition-colors"
+                >
+                  UTME CBT Practice (Active)
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/dashboard/practice?class=SS3&source=past_questions&board=wassce"
+                  className="hover:text-white transition-colors"
+                >
+                  SSCE Objective Prep — WAEC &amp; NECO (Active)
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/dashboard/practice?class=SS3&source=past_questions&board=post-utme"
+                  className="hover:text-white transition-colors"
+                >
+                  University Post-UTME (Active)
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

@@ -53,7 +53,10 @@ export default function QuestionCountSelector({
 
       {/* Preset Buttons */}
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-        {QUESTION_PRESETS.map((preset) => {
+        {(maxAvailableQuestions <= 40
+          ? [10, 15, 20, 25, 30, 40]
+          : QUESTION_PRESETS
+        ).map((preset) => {
           const isSelected = questionCount === preset;
           const exceedsPool = preset > maxAvailableQuestions;
 

@@ -142,6 +142,10 @@ export type ExamMode = 'practice' | 'timed_mock';
 
 export type ExamStage = 'setup' | 'instructions' | 'active' | 'results';
 
+export type CBTPracticeSource = 'past_questions' | 'ai_infinite';
+
+export type PastQuestionExamBoard = 'utme' | 'wassce' | 'neco' | 'post-utme';
+
 export interface CBTQuestion {
   id: string;
   classLevel: ClassLevelId;
@@ -154,6 +158,11 @@ export interface CBTQuestion {
   correctOption: CBTOptionKey;
   correctAnswer?: CBTOptionKey;
   explanation: string;
+  imageUrl?: string;
+  sourceBadge?: string;
+  isRealPastQuestion?: boolean;
+  examType?: PastQuestionExamBoard;
+  examYear?: string;
 }
 
 export interface TopicCurriculumNode {
@@ -193,6 +202,9 @@ export interface ExamConfiguration {
   questionCount: number;
   mode: ExamMode;
   durationMinutes: number;
+  practiceSource?: CBTPracticeSource;
+  pastExamBoard?: PastQuestionExamBoard;
+  pastExamYear?: string;
 }
 
 export interface ActiveExamSessionDraft {

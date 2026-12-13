@@ -710,3 +710,133 @@ export async function generateDynamicCbtExam(
     requestedCount,
   };
 }
+
+export interface ExplainPastQuestionRequest {
+  subject: string;
+  question: string;
+  options: Record<CBTOptionKey, string>;
+  correctOption: CBTOptionKey;
+  studentSelectedOption?: CBTOptionKey | null;
+  sourceBadge?: string;
+}
+
+export interface ExplainPastQuestionResult {
+  explanation: string;
+  keyTakeaway: string;
+  commonTrap: string;
+  model: string;
+}
+
+const EXPLAIN_QUESTION_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    explanation: {
+      type: Type.STRING,
+      description:
+        'Deep, clear, human-teacher step-by-step explanation of why the correct option is right, working through every formula or reasoning step. Use LaTeX inside $...$ for math/science expressions.',
+    },
+    commonTrap: {
+      type: Type.STRING,
+      description:
+        'Explain why the student chosen wrong option (or the most tempting wrong distractor) is a classic WAEC/JAMB/NECO trap.',
+    },
+    keyTakeaway: {
+      type: Type.STRING,
+      description:
+        'One crisp, memorable exam rule or formula takeaway the student should remember for future papers.',
+    },
+  },
+  required: ['explanation', 'commonTrap', 'keyTakeaway'],
+};
+
+export async function explainPastQuestionWithGemini(
+  request: ExplainPastQuestionRequest
+): Promise<ExplainPastQuestionResult> {
+  const subject = (request.subject || 'General Subject').trim().slice(0, 80);
+  const question = (request.question || '').trim().slice(0, 3500);
+  const correctOption = normalizeOptionKey(request.correctOption) || 'A';
+  const studentSelectedOption = request.studentSelectedOption
+    ? normalizeOptionKey(request.studentSelectedOption)
+    : null;
+  const sourceBadge = (request.sourceBadge || 'Official Past Question')
+    .trim()
+    .slice(0, 60);
+
+  if (!question) {
+    throw new Error('Question text is required to generate an explanation.');
+  }
+
+  const optionsText = OPTION_KEYS.map(
+    (k) => `${k}. ${(request.options?.[k] || '').trim().slice(0, 500)}`
+  ).join('\n');
+
+  const studentContext = studentSelectedOption
+    ? studentSelectedOption === correctOption
+      ? `The student answered ${studentSelectedOption} (CORRECT). Reinforce their understanding and point out the main distractor trap other candidates fall for.`
+      : `The student selected ${studentSelectedOption} ("${(
+          request.options?.[studentSelectedOption] || ''
+        ).slice(
+          0,
+          200
+        )}"), which is INCORRECT. Directly and encouragingly explain why ${studentSelectedOption} is a common exam trap and how to avoid it next time.`
+    : 'The student left this question unanswered. Walk them gently from first principles to the correct answer.';
+
+  const systemInstruction = `You are a master Nigerian WAEC / NECO / JAMB UTME lecturer speaking directly to a student reviewing a real past examination question.
+Teach from first principles with clarity, warmth, and precision:
+- Walk step-by-step through the exact reasoning, derivation, or calculation proving why Option ${correctOption} is correct.
+- Format all mathematical, physical, chemical, and algebraic expressions cleanly in LaTeX wrapped inside $...$ (e.g., $F = ma$, $\\frac{x^2 - 1}{x - 1}$, $\\text{H}_2\\text{O}$).
+- Directly address why wrong distractors fail—especially the student's chosen option if they missed it.
+- Keep the tone encouraging, clear, and exam-focused.`;
+
+  const userPrompt = `PAST QUESTION (${sourceBadge}) — Subject: ${subject}
+
+QUESTION:
+${question}
+
+OPTIONS:
+${optionsText}
+
+OFFICIAL CORRECT OPTION: ${correctOption} ("${(
+    request.options?.[correctOption] || ''
+  ).slice(0, 300)}")
+STUDENT STATUS: ${studentContext}
+
+Provide the structured step-by-step teacher explanation in JSON.`;
+
+  const ai = getGeminiClient();
+  const response = await generateWithRetry(() =>
+    ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: userPrompt,
+      config: {
+        systemInstruction,
+        temperature: 0.45,
+        responseMimeType: 'application/json',
+        responseSchema: EXPLAIN_QUESTION_SCHEMA,
+      },
+    })
+  );
+
+  const parsed = parseJsonResponse<{
+    explanation?: string;
+    commonTrap?: string;
+    keyTakeaway?: string;
+  }>(response.text);
+
+  const explanation = (parsed.explanation || '').trim();
+  if (!explanation) {
+    throw new Error('Gemini returned an empty explanation. Please try again.');
+  }
+
+  return {
+    explanation,
+    commonTrap:
+      (parsed.commonTrap || '').trim() ||
+      'Watch out for sign errors, partial steps, or look-alike distractors.',
+    keyTakeaway:
+      (parsed.keyTakeaway || '').trim() ||
+      `Always verify your final step against the core ${subject} principle tested.`,
+    model: GEMINI_MODEL,
+  };
+}
+

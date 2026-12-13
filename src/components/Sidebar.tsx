@@ -21,6 +21,7 @@ interface SidebarProps {
   onSelectTab: (tab: DashboardNavId) => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  mistakeCount?: number;
 }
 
 interface NavItemConfig {
@@ -62,6 +63,7 @@ export default function Sidebar({
   onSelectTab,
   mobileOpen,
   onCloseMobile,
+  mistakeCount = 0,
 }: SidebarProps) {
   const handleNavClick = (id: DashboardNavId) => {
     onSelectTab(id);
@@ -115,16 +117,30 @@ export default function Sidebar({
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{item.label}</span>
                 </span>
-                {item.badge && (
+                {item.id === 'mistake-bank' ? (
                   <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
                       isActive
                         ? 'bg-white text-brand-navy'
+                        : mistakeCount > 0
+                        ? 'bg-rose-500 text-white'
                         : 'bg-brand-green/20 text-brand-green'
                     }`}
                   >
-                    {item.badge}
+                    {mistakeCount > 0 ? mistakeCount : 'Clear'}
                   </span>
+                ) : (
+                  item.badge && (
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        isActive
+                          ? 'bg-white text-brand-navy'
+                          : 'bg-brand-green/20 text-brand-green'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )
                 )}
               </button>
             );

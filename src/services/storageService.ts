@@ -38,6 +38,7 @@ export const STORAGE_KEYS = {
   MISTAKE_BANK: 'naijapass_cbt_mistake_bank_v2',
   TOPIC_RECOVERY: 'naijapass_cbt_topic_recovery_v2',
   SEEN_QUESTION_STEMS: 'naijapass_cbt_seen_question_stems_v1',
+  SEEN_ALOC_QUESTION_IDS: 'naijapass_cbt_seen_aloc_ids_v1',
 } as const;
 
 export interface PersistedPerformanceAnalytics {
@@ -147,6 +148,19 @@ function safeWriteJson<T>(key: string, value: T): void {
   } catch {
     // Ignore storage quota errors in restricted browsing contexts
   }
+}
+
+type MistakeBankListener = (items: MistakeBankItem[]) => void;
+const mistakeBankListeners = new Set<MistakeBankListener>();
+
+function notifyMistakeBankListeners(items: MistakeBankItem[]): void {
+  mistakeBankListeners.forEach((listener) => {
+    try {
+      listener(items);
+    } catch {
+      // Ignore individual subscriber errors
+    }
+  });
 }
 
 export const storageService = {
@@ -359,6 +373,36 @@ export const storageService = {
 
   saveMistakeBank(items: MistakeBankItem[]): void {
     safeWriteJson(STORAGE_KEYS.MISTAKE_BANK, items);
+    notifyMistakeBankListeners(items);
+  },
+
+  subscribeMistakeBank(listener: MistakeBankListener): () => void {
+    mistakeBankListeners.add(listener);
+    return () => {
+      mistakeBankListeners.delete(listener);
+    };
+  },
+
+  removeMistake(mistakeId: string): MistakeBankItem[] {
+    const remaining = this.getMistakeBank().filter(
+      (item: MistakeBankItem) => item.questionId !== mistakeId
+    );
+    this.saveMistakeBank(remaining);
+    return remaining;
+  },
+
+  clearMistakesByIds(mistakeIds: string[]): MistakeBankItem[] {
+    const idSet = new Set(mistakeIds);
+    const remaining = this.getMistakeBank().filter(
+      (item: MistakeBankItem) => !idSet.has(item.questionId)
+    );
+    this.saveMistakeBank(remaining);
+    return remaining;
+  },
+
+  clearAllMistakes(): MistakeBankItem[] {
+    this.saveMistakeBank([]);
+    return [];
   },
 
   captureExamMistakes(
@@ -767,9 +811,46 @@ export const storageService = {
     safeWriteJson(STORAGE_KEYS.SEEN_QUESTION_STEMS, {});
   },
 
+  getSeenAlocIdsForSubject(subject: string, maxIds = 150): string[] {
+    const raw = safeReadJson<Record<string, string[]>>(
+      STORAGE_KEYS.SEEN_ALOC_QUESTION_IDS,
+      {}
+    );
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+    const list = raw[subject];
+    return Array.isArray(list) ? list.slice(0, maxIds) : [];
+  },
+
+  recordSeenAlocIds(subject: string, questionIds: string[], maxIds = 200): void {
+    if (!subject || !Array.isArray(questionIds) || questionIds.length === 0) {
+      return;
+    }
+    const raw = safeReadJson<Record<string, string[]>>(
+      STORAGE_KEYS.SEEN_ALOC_QUESTION_IDS,
+      {}
+    );
+    const map: Record<string, string[]> =
+      raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
+    const existing = Array.isArray(map[subject]) ? map[subject] : [];
+    const incoming = questionIds.filter((id) => id.startsWith('aloc-'));
+    if (incoming.length === 0) return;
+
+    const merged = Array.from(new Set([...incoming, ...existing])).slice(
+      0,
+      maxIds
+    );
+    map[subject] = merged;
+    safeWriteJson(STORAGE_KEYS.SEEN_ALOC_QUESTION_IDS, map);
+  },
+
+  clearSeenAlocIds(): void {
+    safeWriteJson(STORAGE_KEYS.SEEN_ALOC_QUESTION_IDS, {});
+  },
+
   clearAllStudentData(): void {
     this.clearActiveExamSession();
     this.clearSeenQuestionStems();
+    this.clearSeenAlocIds();
     this.saveExamHistory([]);
     this.saveMistakeBank([]);
     this.saveTopicRecoveryRecords([]);

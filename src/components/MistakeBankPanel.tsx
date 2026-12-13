@@ -6,6 +6,7 @@ import {
   RotateCcw,
   Sparkles,
   Target,
+  Trash2,
   XCircle,
   Filter,
   Award,
@@ -17,6 +18,7 @@ import {
   MistakeTopicAggregate,
 } from '../types';
 import { storageService } from '../services/storageService';
+import MathText from './MathText';
 
 interface MistakeBankPanelProps {
   onOpenInStudyAssistant: (
@@ -36,6 +38,7 @@ export default function MistakeBankPanel({
   );
   const [selectedSubject, setSelectedSubject] = useState<string>('ALL');
   const [selectedTopic, setSelectedTopic] = useState<string>('ALL');
+  const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
 
   // Spaced-Repetition Active Review Session State
   const [isReviewSessionActive, setIsReviewSessionActive] =
@@ -187,6 +190,64 @@ export default function MistakeBankPanel({
     setReviewSessionId(`rev-session-${Date.now()}`);
   };
 
+  const hasActiveFilter =
+    selectedSubject !== 'ALL' || selectedTopic !== 'ALL';
+
+  const handleClearAllMistakes = () => {
+    const updated = storageService.clearAllMistakes();
+    setMistakeBank(updated);
+    setSelectedSubject('ALL');
+    setSelectedTopic('ALL');
+    setIsReviewSessionActive(false);
+    setSessionQueue([]);
+    setSessionAnswers({});
+    setShowClearConfirm(false);
+    onMistakeCountChange();
+  };
+
+  const handleClearFilteredMistakes = () => {
+    const idsToRemove = filteredMistakes.map((item) => item.questionId);
+    const updated = storageService.clearMistakesByIds(idsToRemove);
+    setMistakeBank(updated);
+    setSelectedTopic('ALL');
+    if (
+      selectedSubject !== 'ALL' &&
+      !updated.some((item) => item.subject === selectedSubject)
+    ) {
+      setSelectedSubject('ALL');
+    }
+    setIsReviewSessionActive(false);
+    setSessionQueue([]);
+    setSessionAnswers({});
+    setShowClearConfirm(false);
+    onMistakeCountChange();
+  };
+
+  const handleRemoveSingleMistake = (questionId: string) => {
+    const updated = storageService.removeMistake(questionId);
+    setMistakeBank(updated);
+    if (
+      selectedTopic !== 'ALL' &&
+      !updated.some(
+        (item) =>
+          (selectedSubject === 'ALL' || item.subject === selectedSubject) &&
+          item.topic === selectedTopic
+      )
+    ) {
+      setSelectedTopic('ALL');
+    }
+    if (
+      selectedSubject !== 'ALL' &&
+      !updated.some((item) => item.subject === selectedSubject)
+    ) {
+      setSelectedSubject('ALL');
+    }
+    if (updated.length === 0) {
+      setShowClearConfirm(false);
+    }
+    onMistakeCountChange();
+  };
+
   return (
     <div className="space-y-6">
       {/* 1. Header Banner & Spaced Repetition Rule Explanation */}
@@ -209,24 +270,36 @@ export default function MistakeBankPanel({
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {!isReviewSessionActive ? (
-              <button
-                type="button"
-                disabled={filteredMistakes.length === 0}
-                onClick={() =>
-                  handleStartTargetedReview(selectedSubject, selectedTopic)
-                }
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-brand-green hover:bg-brand-greenDark disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-all"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>
-                  Practice{' '}
-                  {selectedSubject === 'ALL' && selectedTopic === 'ALL'
-                    ? `All Mistakes (${mistakeBank.length})`
-                    : `Filtered Mistakes (${filteredMistakes.length})`}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={filteredMistakes.length === 0}
+                  onClick={() =>
+                    handleStartTargetedReview(selectedSubject, selectedTopic)
+                  }
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-brand-green hover:bg-brand-greenDark disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-all"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>
+                    Practice{' '}
+                    {selectedSubject === 'ALL' && selectedTopic === 'ALL'
+                      ? `All Mistakes (${mistakeBank.length})`
+                      : `Filtered Mistakes (${filteredMistakes.length})`}
+                  </span>
+                </button>
+                {mistakeBank.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowClearConfirm((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs sm:text-sm font-extrabold transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Clear All Mistakes</span>
+                  </button>
+                )}
+              </>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleStartNextSpacedSession}
@@ -242,10 +315,79 @@ export default function MistakeBankPanel({
                 >
                   Exit Review
                 </button>
+                {mistakeBank.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowClearConfirm((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-extrabold transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Clear All Mistakes</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
         </div>
+
+        {/* Inline Confirmation Bar for Clearing Mistakes */}
+        {showClearConfirm && mistakeBank.length > 0 && (
+          <div
+            role="alertdialog"
+            aria-label="Confirm clearing mistakes"
+            className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-rose-900 space-y-0.5">
+                <p className="font-extrabold">
+                  Clear all {mistakeBank.length}{' '}
+                  {mistakeBank.length === 1 ? 'mistake' : 'mistakes'}? This
+                  cannot be undone.
+                </p>
+                {hasActiveFilter &&
+                  filteredMistakes.length > 0 &&
+                  filteredMistakes.length < mistakeBank.length && (
+                    <p className="text-rose-700">
+                      You can clear just the {filteredMistakes.length} filtered{' '}
+                      {filteredMistakes.length === 1 ? 'question' : 'questions'}{' '}
+                      or wipe your entire Mistake Bank ({mistakeBank.length}{' '}
+                      total).
+                    </p>
+                  )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowClearConfirm(false)}
+                className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-extrabold text-slate-700 transition-colors"
+              >
+                Cancel
+              </button>
+              {hasActiveFilter &&
+                filteredMistakes.length > 0 &&
+                filteredMistakes.length < mistakeBank.length && (
+                  <button
+                    type="button"
+                    onClick={handleClearFilteredMistakes}
+                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-rose-100 border border-rose-300 text-xs font-extrabold text-rose-700 transition-colors"
+                  >
+                    Clear Filtered ({filteredMistakes.length})
+                  </button>
+                )}
+              <button
+                type="button"
+                onClick={handleClearAllMistakes}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Yes, Clear All</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* 2. Most Missed Topics Analytics Strip */}
         {mostMissedTopics.length > 0 && (
@@ -372,12 +514,12 @@ export default function MistakeBankPanel({
             <Award className="w-7 h-7" />
           </div>
           <h3 className="text-xl font-extrabold text-brand-navy">
-            Your Mistake Bank is 100% Clear!
+            All caught up! No mistakes to review.
           </h3>
           <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            You have zero outstanding mistakes requiring review. Any question
-            you miss or leave unanswered in future CBT examinations will
-            automatically appear here for spaced-repetition mastery.
+            Your Mistake Bank is 100% clear. Any question you miss or leave
+            unanswered in future CBT examinations will automatically appear here
+            for spaced-repetition mastery.
           </p>
         </section>
       )}
@@ -448,8 +590,8 @@ export default function MistakeBankPanel({
                     </div>
                   </div>
 
-                  <p className="text-sm sm:text-base font-bold text-slate-900">
-                    {q.questionText}
+                  <p className="text-sm sm:text-base font-bold text-slate-900 whitespace-pre-line">
+                    <MathText text={q.questionText} />
                   </p>
 
                   <div className="grid sm:grid-cols-2 gap-2.5">
@@ -478,7 +620,9 @@ export default function MistakeBankPanel({
                             <span className="font-mono font-extrabold">
                               {key}.
                             </span>
-                            <span>{q.options[key]}</span>
+                            <span>
+                              <MathText text={q.options[key]} />
+                            </span>
                           </div>
                         </button>
                       );
@@ -509,11 +653,11 @@ export default function MistakeBankPanel({
                           </span>
                         )}
                       </div>
-                      <p className="text-slate-700 leading-relaxed">
+                      <p className="text-slate-700 leading-relaxed whitespace-pre-line">
                         <strong className="text-brand-navy">
                           Explanation:{' '}
                         </strong>
-                        {q.explanation}
+                        <MathText text={q.explanation} />
                       </p>
                     </div>
                   )}
@@ -573,8 +717,8 @@ export default function MistakeBankPanel({
                   </div>
                 </div>
 
-                <p className="text-sm font-bold text-slate-900 leading-relaxed">
-                  {item.question.questionText}
+                <p className="text-sm font-bold text-slate-900 leading-relaxed whitespace-pre-line">
+                  <MathText text={item.question.questionText} />
                 </p>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70 text-xs">
@@ -587,7 +731,16 @@ export default function MistakeBankPanel({
                     </strong>
                   </span>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSingleMistake(item.questionId)}
+                      title="Mark this question mastered and remove it from your Mistake Bank"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:border-brand-green hover:text-brand-green font-extrabold transition-colors"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Mark Mastered</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() =>

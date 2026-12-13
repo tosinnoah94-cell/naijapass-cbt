@@ -7,6 +7,7 @@ interface DashboardLayoutProps {
   activeTab: DashboardNavId;
   onSelectTab: (tab: DashboardNavId) => void;
   student: StudentProfileDemo;
+  mistakeCount?: number;
   children: React.ReactNode;
 }
 
@@ -14,6 +15,7 @@ export default function DashboardLayout({
   activeTab,
   onSelectTab,
   student,
+  mistakeCount = 0,
   children,
 }: DashboardLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -41,6 +43,7 @@ export default function DashboardLayout({
         onSelectTab={onSelectTab}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
+        mistakeCount={mistakeCount}
       />
 
       <div className="flex-1 flex flex-col min-w-0">

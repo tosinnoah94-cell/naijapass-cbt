@@ -11,8 +11,17 @@ import {
   generateLessonDeepDive,
   generateTeacherLecture,
 } from './server/geminiStudyServer.ts';
-import { generateDynamicCbtExam } from './server/geminiCbtServer.ts';
+import {
+  explainPastQuestionWithGemini,
+  generateDynamicCbtExam,
+} from './server/geminiCbtServer.ts';
+import {
+  AlocApiError,
+  fetchAlocPastQuestions,
+  resolvePastQuestionBoard,
+} from './server/alocPastQuestionsServer.ts';
 import { isValidClassLevel } from './src/data/curriculumData.ts';
+import type { CBTOptionKey } from './src/types/index.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -305,6 +314,134 @@ async function startServer() {
       });
 
       res.json(result);
+    } catch (err: unknown) {
+      const formatted = formatGeminiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 6. Real Past Questions Proxy (ALOC Nigerian Past Questions Archive + 24h Cache)
+  app.post('/api/cbt/past-questions', async (req, res) => {
+    try {
+      const { subject, examType, year, questionCount, excludeIds, classLevel } =
+        req.body || {};
+
+      if (!subject || typeof subject !== 'string' || !subject.trim()) {
+        res.status(400).json({
+          error: 'Please select a subject to load real past questions.',
+        });
+        return;
+      }
+
+      const normalizedBoard =
+        examType === undefined || examType === null || examType === ''
+          ? 'utme'
+          : resolvePastQuestionBoard(examType);
+
+      if (!normalizedBoard) {
+        res.status(400).json({
+          error:
+            'Invalid exam board. Choose JAMB (UTME), WAEC (WASSCE), NECO, or Post-UTME.',
+        });
+        return;
+      }
+
+      const result = await fetchAlocPastQuestions({
+        subject: subject.trim(),
+        examType: normalizedBoard,
+        year: typeof year === 'string' || typeof year === 'number' ? String(year) : undefined,
+        questionCount:
+          typeof questionCount === 'number' && Number.isFinite(questionCount)
+            ? questionCount
+            : 20,
+        excludeIds: Array.isArray(excludeIds)
+          ? excludeIds.filter((id): id is string => typeof id === 'string')
+          : undefined,
+        classLevel: isValidClassLevel(typeof classLevel === 'string' ? classLevel : null)
+          ? classLevel
+          : 'SS3',
+      });
+
+      res.json(result);
+    } catch (err: unknown) {
+      if (err instanceof AlocApiError) {
+        res.status(err.status).json({
+          error: err.message,
+          unsupportedSubject: Boolean(err.unsupportedSubject),
+          missingToken: Boolean(err.missingToken),
+        });
+        return;
+      }
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Unexpected error loading real past questions.';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // 7. On-Demand Gemini Teacher Explanation for Real Past Questions
+  app.post('/api/cbt/explain-question', async (req, res) => {
+    try {
+      const {
+        subject,
+        question,
+        options,
+        correctOption,
+        studentSelectedOption,
+        sourceBadge,
+      } = req.body || {};
+
+      if (!question || typeof question !== 'string' || !question.trim()) {
+        res.status(400).json({
+          error: 'Question text is required to generate an explanation.',
+        });
+        return;
+      }
+
+      if (!options || typeof options !== 'object') {
+        res.status(400).json({
+          error: 'Question options (A–D) are required for explanation.',
+        });
+        return;
+      }
+
+      const validKey = (val: unknown): CBTOptionKey | null => {
+        if (typeof val !== 'string') return null;
+        const up = val.trim().toUpperCase();
+        return up === 'A' || up === 'B' || up === 'C' || up === 'D'
+          ? (up as CBTOptionKey)
+          : null;
+      };
+
+      const parsedCorrect = validKey(correctOption);
+      if (!parsedCorrect) {
+        res.status(400).json({
+          error: 'A valid correctOption (A, B, C, or D) is required.',
+        });
+        return;
+      }
+
+      const optsObj = options as Record<string, unknown>;
+      const explanation = await explainPastQuestionWithGemini({
+        subject:
+          typeof subject === 'string' && subject.trim()
+            ? subject.trim()
+            : 'General Subject',
+        question: question.trim(),
+        options: {
+          A: String(optsObj.A ?? ''),
+          B: String(optsObj.B ?? ''),
+          C: String(optsObj.C ?? ''),
+          D: String(optsObj.D ?? ''),
+        },
+        correctOption: parsedCorrect,
+        studentSelectedOption: validKey(studentSelectedOption),
+        sourceBadge:
+          typeof sourceBadge === 'string' ? sourceBadge.trim() : undefined,
+      });
+
+      res.json(explanation);
     } catch (err: unknown) {
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });
