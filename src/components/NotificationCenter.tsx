@@ -185,7 +185,7 @@ export default function NotificationCenter({
           <div
             role="dialog"
             aria-label="Notifications"
-            className="fixed inset-x-3 top-20 sm:inset-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col max-h-[75vh] overflow-hidden"
+            className="animate-modal-in fixed inset-x-3 top-16 sm:inset-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col max-h-[75vh] overflow-hidden"
           >
             {/* Header */}
             <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-white shrink-0">
@@ -232,9 +232,20 @@ export default function NotificationCenter({
             {/* List Body */}
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
               {loading && items.length === 0 ? (
-                <div className="py-10 px-4 flex flex-col items-center gap-2 text-slate-500 text-xs font-semibold">
-                  <Loader2 className="w-5 h-5 animate-spin text-brand-navy" />
-                  <span>Checking for updates...</span>
+                <div className="p-4 space-y-3" aria-busy="true">
+                  {[0, 1, 2].map((idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-3 animate-pulse"
+                    >
+                      <span className="w-2 h-2 rounded-full bg-slate-200 mt-1.5 shrink-0" />
+                      <div className="flex-1 space-y-1.5">
+                        <div className="h-3.5 w-36 bg-slate-200 rounded" />
+                        <div className="h-3 w-full bg-slate-100 rounded" />
+                        <div className="h-3 w-2/3 bg-slate-100 rounded" />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : error ? (
                 <div className="p-5 text-center space-y-2.5">

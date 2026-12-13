@@ -112,6 +112,103 @@ const alocRateLimiter = createSlidingWindowRateLimiter({
   windowMs: TEN_MINUTES_MS,
 });
 
+const notifyRateLimiter = createSlidingWindowRateLimiter({
+  bucketName: 'admin-notify',
+  maxRequests: 10,
+  windowMs: TEN_MINUTES_MS,
+});
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeField(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen);
+}
+
+function sanitizeMultiline(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLen);
+}
+
+function isSafeEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function formatNigeriaTimestamp(date: Date = new Date()): string {
+  try {
+    return `${date.toLocaleString('en-NG', {
+      timeZone: 'Africa/Lagos',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })} WAT`;
+  } catch {
+    return date.toISOString();
+  }
+}
+
+async function sendAdminResendEmail(params: {
+  subject: string;
+  html: string;
+  replyTo?: string | null;
+}): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+  const apiKey = (process.env.RESEND_API_KEY || '').trim();
+  const adminEmail = (process.env.ADMIN_NOTIFY_EMAIL || '').trim();
+
+  if (!apiKey || !adminEmail) {
+    return { ok: true, skipped: true };
+  }
+
+  try {
+    const payload: Record<string, unknown> = {
+      from: 'NaijaPass CBT <onboarding@resend.dev>',
+      to: [adminEmail],
+      subject: params.subject,
+      html: params.html,
+    };
+
+    if (params.replyTo && isSafeEmail(params.replyTo)) {
+      payload.reply_to = params.replyTo;
+    }
+
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      console.error(
+        `[NaijaPass Notify] Resend API returned ${response.status}:`,
+        errText.slice(0, 300)
+      );
+      return {
+        ok: false,
+        error: `Email delivery failed (${response.status}).`,
+      };
+    }
+
+    return { ok: true, skipped: false };
+  } catch (err) {
+    console.error('[NaijaPass Notify] Resend fetch failed:', err);
+    return { ok: false, error: 'Email delivery request failed.' };
+  }
+}
+
 // Lightweight serverless health check (exempt from rate limiting; booleans only)
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -536,6 +633,153 @@ app.get('/api/study/health', (_req, res) => {
     } catch (err: unknown) {
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // ==========================================================================
+  // ADMIN EMAIL NOTIFICATIONS (Resend API — zero external packages)
+  // ==========================================================================
+  app.post('/api/notify/signup', notifyRateLimiter, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const fullName = sanitizeField(body.fullName, 120) || 'New Student';
+      const email = sanitizeField(body.email, 160).toLowerCase();
+      const classLevel = sanitizeField(body.classLevel, 24) || 'Unspecified';
+      const department = sanitizeField(body.department, 60) || 'General';
+
+      if (!email || !isSafeEmail(email)) {
+        res.status(400).json({ error: 'Valid student email is required.' });
+        return;
+      }
+
+      const timestamp = formatNigeriaTimestamp();
+      const subject = `New NaijaPass Signup: ${fullName} (${classLevel})`;
+      const html = `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; color: #0f172a;">
+          <div style="background: #123D83; padding: 20px 24px; color: #ffffff;">
+            <p style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399;">NaijaPass CBT Alert</p>
+            <h2 style="margin: 6px 0 0; font-size: 20px; font-weight: 800;">New Student Signup</h2>
+          </div>
+          <div style="padding: 24px; background: #ffffff;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+              <tr>
+                <td style="padding: 8px 0; color: #64748b; font-weight: 600; width: 130px;">Full Name</td>
+                <td style="padding: 8px 0; font-weight: 700; color: #123D83;">${escapeHtml(fullName)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #64748b; font-weight: 600;">Email</td>
+                <td style="padding: 8px 0;"><a href="mailto:${encodeURIComponent(email)}" style="color: #19A66A; font-weight: 700; text-decoration: none;">${escapeHtml(email)}</a></td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #64748b; font-weight: 600;">Class Level</td>
+                <td style="padding: 8px 0; font-weight: 700;">${escapeHtml(classLevel)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #64748b; font-weight: 600;">Department</td>
+                <td style="padding: 8px 0;">${escapeHtml(department)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #64748b; font-weight: 600;">Signed Up</td>
+                <td style="padding: 8px 0; color: #475569;">${escapeHtml(timestamp)}</td>
+              </tr>
+            </table>
+          </div>
+        </div>
+      `;
+
+      const result = await sendAdminResendEmail({
+        subject,
+        html,
+        replyTo: email,
+      });
+      res.json(result);
+    } catch (err) {
+      console.error('[NaijaPass Notify] /api/notify/signup error:', err);
+      res.status(500).json({ ok: false, error: 'Could not process signup alert.' });
+    }
+  });
+
+  app.post('/api/notify/feedback', notifyRateLimiter, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const studentName = sanitizeField(body.studentName, 120) || 'Guest Student';
+      const email = sanitizeField(body.email, 160).toLowerCase();
+      const category = sanitizeField(body.category, 40) || 'general';
+      const subjectName = sanitizeField(body.subject, 120);
+      const topic = sanitizeField(body.topic, 180);
+      const message = sanitizeMultiline(body.message, 2500);
+      const pageUrl = sanitizeField(body.pageUrl, 240) || '/';
+
+      if (!message) {
+        res.status(400).json({ error: 'Feedback message is required.' });
+        return;
+      }
+
+      const validReplyEmail = isSafeEmail(email) ? email : null;
+      const timestamp = formatNigeriaTimestamp();
+      const emailSubject = `[NaijaPass ${category}] New Student Message`;
+      const replySubject = encodeURIComponent(
+        `Re: Your NaijaPass CBT ${category.replace('_', ' ')} report`
+      );
+
+      const html = `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; color: #0f172a;">
+          <div style="background: #123D83; padding: 20px 24px; color: #ffffff;">
+            <p style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399;">Student Feedback · ${escapeHtml(category)}</p>
+            <h2 style="margin: 6px 0 0; font-size: 20px; font-weight: 800;">New Student Message</h2>
+          </div>
+          <div style="padding: 24px; background: #ffffff;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 16px;">
+              <tr>
+                <td style="padding: 6px 0; color: #64748b; font-weight: 600; width: 120px;">Student</td>
+                <td style="padding: 6px 0; font-weight: 700; color: #123D83;">${escapeHtml(studentName)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Email</td>
+                <td style="padding: 6px 0;">${
+                  validReplyEmail
+                    ? `<a href="mailto:${encodeURIComponent(validReplyEmail)}?subject=${replySubject}" style="color: #19A66A; font-weight: 700; text-decoration: none;">${escapeHtml(validReplyEmail)}</a>`
+                    : '<span style="color: #94a3b8;">Guest (no email)</span>'
+                }</td>
+              </tr>
+              ${
+                subjectName
+                  ? `<tr>
+                <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Subject</td>
+                <td style="padding: 6px 0; font-weight: 600;">${escapeHtml(subjectName)}${topic ? ` · ${escapeHtml(topic)}` : ''}</td>
+              </tr>`
+                  : ''
+              }
+              <tr>
+                <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Page</td>
+                <td style="padding: 6px 0; color: #475569;">${escapeHtml(pageUrl)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Submitted</td>
+                <td style="padding: 6px 0; color: #475569;">${escapeHtml(timestamp)}</td>
+              </tr>
+            </table>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; font-size: 14px; line-height: 1.6; white-space: pre-wrap;">${escapeHtml(message)}</div>
+            ${
+              validReplyEmail
+                ? `<div style="margin-top: 20px;">
+              <a href="mailto:${encodeURIComponent(validReplyEmail)}?subject=${replySubject}" style="display: inline-block; background: #19A66A; color: #ffffff; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none;">Reply to ${escapeHtml(studentName)}</a>
+            </div>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+
+      const result = await sendAdminResendEmail({
+        subject: emailSubject,
+        html,
+        replyTo: validReplyEmail,
+      });
+      res.json(result);
+    } catch (err) {
+      console.error('[NaijaPass Notify] /api/notify/feedback error:', err);
+      res.status(500).json({ ok: false, error: 'Could not process feedback alert.' });
     }
   });
 

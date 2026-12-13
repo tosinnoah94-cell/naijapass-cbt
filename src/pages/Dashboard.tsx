@@ -679,39 +679,41 @@ export default function Dashboard() {
         onAuthSuccess={() => setShowOnboardingModal(false)}
       />
 
-      <div className="space-y-7">
+      <div className="space-y-6 sm:space-y-7">
         {/* Top Personalised Welcome & Quick Mock Launch Banner */}
-        <section className="bg-brand-navy text-white rounded-3xl p-5 sm:p-8 shadow-md relative overflow-hidden">
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-2.5 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-brand-green text-xs font-extrabold">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>
-                    {studentProfile.classLevel} • {studentProfile.department}{' '}
-                    Department
-                  </span>
+        <section className="bg-gradient-to-br from-[#123D83] to-[#0B2757] text-white rounded-3xl p-5 sm:p-7 lg:p-8 shadow-sm border border-white/10 relative overflow-hidden">
+          <div
+            className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full bg-[#19A66A]/15 blur-2xl"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
+            <div className="space-y-2.5 max-w-2xl min-w-0">
+              <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-emerald-300 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>
+                  {studentProfile.classLevel} · {studentProfile.department}
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-green/20 text-white text-xs font-extrabold">
-                  <Target className="w-3.5 h-3.5 text-brand-green" />
-                  <span>Goal: {studentProfile.academicGoal}</span>
+                <span className="text-white/40" aria-hidden="true">
+                  |
                 </span>
-              </div>
+                <span className="text-slate-200 normal-case font-bold tracking-normal">
+                  Goal: {studentProfile.academicGoal}
+                </span>
+              </p>
 
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
                 Welcome, {studentProfile.studentName}!
               </h1>
-              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-                Your Target Subjects:{' '}
-                <strong className="text-white">
+              <p className="text-xs sm:text-sm text-slate-200/95 leading-relaxed">
+                Target Subjects:{' '}
+                <strong className="text-white font-bold">
                   {studentProfile.targetSubjects.join(', ')}
                 </strong>
-                . Practise your CBT combination, clear your Mistake Bank, or
-                open the Study Assistant to learn better.
+                . Practise timed mocks, clear your Mistake Bank, or study any
+                weak topic with guided explanations.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() =>
@@ -723,18 +725,18 @@ export default function Dashboard() {
                     )}`
                   )
                 }
-                className="inline-flex items-center gap-2 px-5 sm:px-6 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold text-white bg-brand-green hover:bg-brand-greenDark shadow-sm transition-all"
+                className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold text-white bg-[#19A66A] hover:bg-[#148857] shadow-sm transition-colors"
               >
-                <Play className="w-4 h-4 fill-current" />
+                <Play className="w-4 h-4 fill-current shrink-0" />
                 <span>Practise My {studentProfile.classLevel} Subjects</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveNav('settings')}
-                className="inline-flex items-center gap-2 px-4 sm:px-5 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold text-white bg-white/10 hover:bg-white/20 border border-white/15 transition-all"
+                className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold text-white bg-white/10 hover:bg-white/20 border border-white/15 transition-colors"
               >
-                <Edit3 className="w-4 h-4 text-brand-green" />
+                <Edit3 className="w-4 h-4 text-[#34D399] shrink-0" />
                 <span>Edit Profile</span>
               </button>
             </div>
@@ -2431,54 +2433,64 @@ export default function Dashboard() {
           activeNav === 'settings' &&
           (() => {
             const support = getSupportContacts();
-            if (!support.hasAnyContact) return null;
-            const whatsappHref = support.buildWhatsAppUrl(
-              `Hello NaijaPass CBT Support, I'm ${studentProfile.studentName} (${studentProfile.classLevel}) and I need help.`
-            );
-            const emailHref = support.buildMailtoUrl(
-              `NaijaPass CBT Support — ${studentProfile.studentName}`
-            );
+            const whatsappHref = support.buildStudentWhatsAppUrl({
+              studentName: studentProfile.studentName,
+              classLevel: studentProfile.classLevel,
+              section: 'Settings',
+            });
+            const emailHref = support.buildStudentEmailUrl({
+              studentName: studentProfile.studentName,
+              classLevel: studentProfile.classLevel,
+              section: 'Settings',
+            });
 
             return (
               <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div className="space-y-1">
-                    <h2 className="text-base sm:text-lg font-extrabold text-brand-navy">
-                      Direct Student Support
+                    <h2 className="text-base sm:text-lg font-extrabold text-[#123D83]">
+                      Need a Fast Reply? Direct Student Support
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-600">
                       Need help with your account, past questions, or UTME mock
-                      settings? Reach the NaijaPass team directly.
+                      settings? Reach the NaijaPass team directly on WhatsApp or
+                      email.
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                    {whatsappHref && (
-                      <a
-                        href={whatsappHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold transition-colors"
-                      >
-                        <MessageCircle className="w-4 h-4 shrink-0" />
-                        <span>Chat on WhatsApp</span>
-                      </a>
-                    )}
-                    {emailHref && (
-                      <a
-                        href={emailHref}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-bg hover:bg-slate-200/70 border border-slate-200 text-brand-navy text-xs sm:text-sm font-extrabold transition-colors"
-                      >
-                        <Mail className="w-4 h-4 text-brand-green shrink-0" />
-                        <span>Email Support</span>
-                      </a>
-                    )}
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#19A66A] hover:bg-[#148857] text-white text-xs sm:text-sm font-extrabold transition-colors"
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" />
+                      <span>Chat on WhatsApp</span>
+                    </a>
+                    <a
+                      href={emailHref}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-[#123D83]/5 border border-[#123D83]/25 text-[#123D83] text-xs sm:text-sm font-extrabold transition-colors"
+                    >
+                      <Mail className="w-4 h-4 text-[#123D83] shrink-0" />
+                      <span>Email Support</span>
+                    </a>
                   </div>
                 </div>
               </section>
             );
           })()}
       </div>
+
+      {settingsSavedNotice && (
+        <div
+          role="status"
+          className="animate-toast-in fixed bottom-5 right-4 sm:right-5 z-50 max-w-sm bg-[#123D83] text-white px-4 py-3 rounded-2xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-bold"
+        >
+          <CheckCircle2 className="w-4 h-4 text-[#19A66A] shrink-0" />
+          <span>{settingsSavedNotice}</span>
+        </div>
+      )}
     </DashboardLayout>
   );
 }

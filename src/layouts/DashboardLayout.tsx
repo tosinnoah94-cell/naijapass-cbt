@@ -93,31 +93,32 @@ export default function DashboardLayout({
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
         mistakeCount={mistakeCount}
+        studentName={student.displayName}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 h-16 sm:h-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2.5 rounded-xl text-slate-600 hover:text-brand-navy hover:bg-slate-100 shrink-0"
+              className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-brand-navy hover:bg-slate-100 shrink-0 transition-colors"
               aria-label="Open Navigation Menu"
             >
-              <Menu className="w-6 h-6" />
+              <Menu className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
 
             {subjectComboLabel && (
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand-bg border border-slate-200/80 min-w-0">
+              <div className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand-bg border border-slate-200/80 min-w-0">
                 <Sparkles className="w-3.5 h-3.5 text-brand-green shrink-0" />
-                <span className="text-xs font-bold text-brand-navy truncate max-w-[360px]">
+                <span className="text-xs font-bold text-brand-navy truncate max-w-[320px]">
                   {subjectComboLabel}
                 </span>
               </div>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {canPromptInstall && (
               <div className="inline-flex items-center rounded-xl bg-brand-navy/8 border border-brand-navy/15 overflow-hidden shrink-0">
                 <button
@@ -149,12 +150,13 @@ export default function DashboardLayout({
                 setSyncPopoverOpen(false);
                 setFeedbackOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-brand-bg hover:bg-slate-200/70 border border-slate-200/80 text-xs font-extrabold text-brand-navy transition-colors shrink-0"
-              title="Send feedback or report a bug"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-brand-bg hover:bg-slate-200/70 border border-slate-200/80 text-xs font-extrabold text-brand-navy transition-colors shrink-0"
+              title="Support, Feedback or Report Bug"
+              aria-label="Support and Feedback"
             >
               <MessageSquarePlus className="w-4 h-4 text-brand-green shrink-0" />
-              <span className="hidden xl:inline">Feedback / Report Bug</span>
-              <span className="hidden sm:inline xl:hidden">Feedback</span>
+              <span className="hidden lg:inline">Support / Feedback</span>
+              <span className="hidden sm:inline lg:hidden">Support</span>
             </button>
 
             {user && (
@@ -168,9 +170,29 @@ export default function DashboardLayout({
               />
             )}
 
-            <div className="flex items-center gap-3 pl-3 border-l border-slate-200">
-              <div className="w-10 h-10 rounded-xl bg-brand-navy text-white font-extrabold text-sm flex items-center justify-center shadow-xs shrink-0">
-                {student.avatarInitials}
+            <div className="flex items-center gap-2 sm:gap-3 pl-2 sm:pl-3 border-l border-slate-200">
+              <div className="relative shrink-0">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-brand-navy text-white font-extrabold text-xs sm:text-sm flex items-center justify-center shadow-xs">
+                  {student.avatarInitials}
+                </div>
+                {user && (
+                  <span
+                    className={`md:hidden absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
+                      syncStatus === 'offline'
+                        ? 'bg-amber-500'
+                        : syncStatus === 'syncing'
+                        ? 'bg-blue-500'
+                        : 'bg-brand-green'
+                    }`}
+                    title={
+                      syncStatus === 'offline'
+                        ? 'Offline Cache'
+                        : syncStatus === 'syncing'
+                        ? 'Syncing...'
+                        : 'Cloud Synced'
+                    }
+                  />
+                )}
               </div>
               <div className="hidden md:block text-left min-w-0 relative">
                 <div className="flex items-center gap-1.5">
@@ -345,15 +367,16 @@ export default function DashboardLayout({
       <FeedbackModal
         isOpen={feedbackOpen}
         onClose={() => setFeedbackOpen(false)}
+        activeSection={activeTab}
         onSubmitted={handleFeedbackSubmitted}
       />
 
       {feedbackToast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 max-w-sm bg-brand-navy text-white px-4 py-3 rounded-2xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-bold"
+          className="animate-toast-in fixed bottom-5 right-4 sm:right-5 z-50 max-w-sm bg-[#123D83] text-white px-4 py-3 rounded-2xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-bold"
         >
-          <CheckCircle2 className="w-4 h-4 text-brand-green shrink-0" />
+          <CheckCircle2 className="w-4 h-4 text-[#19A66A] shrink-0" />
           <span>{feedbackToast}</span>
           <button
             type="button"

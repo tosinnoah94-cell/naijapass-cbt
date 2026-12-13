@@ -4,6 +4,8 @@ import {
   isSupabaseConfigured,
   supabase,
 } from './supabase';
+import { notifyAdminFeedback } from './adminNotifyClient';
+import { storageService } from './storageService';
 
 export type FeedbackCategory =
   | 'bug'
@@ -13,6 +15,8 @@ export type FeedbackCategory =
 
 export interface FeedbackReportInput {
   userId: string | null;
+  studentName?: string | null;
+  email?: string | null;
   category: FeedbackCategory;
   message: string;
   subject?: string | null;
@@ -26,7 +30,10 @@ export interface SubmitFeedbackResult {
   error: string | null;
 }
 
-function trimOrNull(value: string | null | undefined, maxLen: number): string | null {
+function trimOrNull(
+  value: string | null | undefined,
+  maxLen: number
+): string | null {
   if (typeof value !== 'string') return null;
   const cleaned = value.trim();
   if (!cleaned) return null;
@@ -38,13 +45,17 @@ export async function submitFeedbackReport(
 ): Promise<SubmitFeedbackResult> {
   const cleanedMessage = input.message.trim();
   if (!cleanedMessage) {
-    return { ok: false, error: 'Please enter a short description before submitting.' };
+    return {
+      ok: false,
+      error: 'Please enter a short description before submitting.',
+    };
   }
 
   if (cleanedMessage.length > 2000) {
     return {
       ok: false,
-      error: 'Feedback message is too long. Please keep it under 2,000 characters.',
+      error:
+        'Feedback message is too long. Please keep it under 2,000 characters.',
     };
   }
 
@@ -58,7 +69,7 @@ export async function submitFeedbackReport(
 
   const pageUrl =
     input.pageUrl ??
-    (typeof window !== 'undefined' ? window.location.pathname : null);
+    (typeof window !== 'undefined' ? window.location.pathname : '/');
 
   const rowPayload = {
     user_id: input.userId || null,
@@ -68,6 +79,25 @@ export async function submitFeedbackReport(
     topic: trimOrNull(input.topic, 180),
     question_preview: trimOrNull(input.questionPreview, 320),
     page_url: trimOrNull(pageUrl, 240),
+  };
+
+  const resolvedStudentName =
+    (input.studentName || '').trim() ||
+    storageService.getStudentProfile().studentName ||
+    'Guest Student';
+
+  const triggerAdminEmailAlert = () => {
+    notifyAdminFeedback({
+      studentName: resolvedStudentName,
+      email: input.email ?? null,
+      category: input.category,
+      subject: rowPayload.subject,
+      topic: rowPayload.topic,
+      message: rowPayload.question_preview
+        ? `${cleanedMessage}\n\nQuestion Snippet:\n${rowPayload.question_preview}`
+        : cleanedMessage,
+      pageUrl: rowPayload.page_url || '/',
+    });
   };
 
   try {
@@ -93,6 +123,7 @@ export async function submitFeedbackReport(
           };
         }
         if (result.response && !result.response.error) {
+          triggerAdminEmailAlert();
           return { ok: true, error: null };
         }
         if (result.response?.error) {
@@ -107,7 +138,9 @@ export async function submitFeedbackReport(
     }
 
     // Guest submission (or fallback if session expired) with user_id: null
-    const guestPayload = input.userId ? { ...rowPayload, user_id: null } : rowPayload;
+    const guestPayload = input.userId
+      ? { ...rowPayload, user_id: null }
+      : rowPayload;
     const { error } = await supabase
       .from('feedback_reports')
       .insert(guestPayload);
@@ -121,6 +154,7 @@ export async function submitFeedbackReport(
       };
     }
 
+    triggerAdminEmailAlert();
     return { ok: true, error: null };
   } catch (err) {
     const msg =

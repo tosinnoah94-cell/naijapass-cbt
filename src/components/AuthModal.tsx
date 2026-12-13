@@ -152,7 +152,7 @@ export default function AuthModal({
         }
       }}
     >
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden my-auto">
+      <div className="animate-modal-in bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden my-auto">
         {/* Brand Navy Header */}
         <div className="bg-[#123D83] text-white px-6 py-5 space-y-4">
           <div className="flex items-start justify-between gap-3">

@@ -12,10 +12,13 @@ import {
   Settings,
   GraduationCap,
   LogOut,
+  MessageCircle,
   Trophy,
   X,
 } from 'lucide-react';
 import { DashboardNavId } from '../types';
+import { getSupportContacts } from '../utils/supportConfig';
+import { storageService } from '../services/storageService';
 
 interface SidebarProps {
   activeTab: DashboardNavId;
@@ -23,6 +26,8 @@ interface SidebarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
   mistakeCount?: number;
+  studentName?: string;
+  classLevel?: string;
 }
 
 interface NavItemConfig {
@@ -70,11 +75,21 @@ export default function Sidebar({
   mobileOpen,
   onCloseMobile,
   mistakeCount = 0,
+  studentName,
+  classLevel,
 }: SidebarProps) {
   const handleNavClick = (id: DashboardNavId) => {
     onSelectTab(id);
     onCloseMobile();
   };
+
+  const localProfile = storageService.getStudentProfile();
+  const support = getSupportContacts();
+  const whatsappHelpUrl = support.buildStudentWhatsAppUrl({
+    studentName: studentName || localProfile.studentName,
+    classLevel: classLevel || localProfile.classLevel,
+    section: activeTab,
+  });
 
   const sidebarContent = (
     <div className="flex flex-col justify-between h-full bg-brand-navy text-white w-64 select-none">
@@ -154,19 +169,25 @@ export default function Sidebar({
         </nav>
       </div>
 
-      <div className="p-4 border-t border-white/10 space-y-3">
-        <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-brand-green">
-            Curriculum Engine Active
-          </p>
-          <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-            JSS 1 – SS 3 syllabus practice, Mistake Bank & Study Assistant ready.
-          </p>
-        </div>
+      <div className="p-4 border-t border-white/10 space-y-2.5">
+        <a
+          href={whatsappHelpUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#19A66A]/15 hover:bg-[#19A66A] text-emerald-100 hover:text-white border border-[#19A66A]/35 text-xs font-extrabold transition-colors"
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <MessageCircle className="w-4 h-4 shrink-0" />
+            <span className="truncate">Help / WhatsApp</span>
+          </span>
+          <span className="text-[10px] font-bold opacity-80 shrink-0">
+            Fast reply
+          </span>
+        </a>
 
         <Link
           to="/"
-          className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+          className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
         >
           <LogOut className="w-4 h-4" />
           <span>Back to Homepage</span>

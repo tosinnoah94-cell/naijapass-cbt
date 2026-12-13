@@ -27,6 +27,7 @@ import {
   setActiveCloudSyncUser,
   subscribeCloudSyncState,
 } from '../services/cloudSyncService';
+import { notifyAdminSignup } from '../services/adminNotifyClient';
 import { isValidClassLevel } from '../data/curriculumData';
 import type {
   AcademicGoalOption,
@@ -927,6 +928,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           target_exam: targetExam,
           core_subjects: coreSubjects,
         };
+
+        // Fire-and-forget admin email notification (never delays or blocks signup)
+        notifyAdminSignup({
+          fullName: trimmedName,
+          email: trimmedEmail,
+          classLevel: safeClass,
+          department: department.trim() || appDept,
+        });
 
         if (data.session && data.user) {
           setSessionExpiredNotice(null);

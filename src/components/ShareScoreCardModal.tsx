@@ -160,7 +160,7 @@ export default function ShareScoreCardModal({
         aria-hidden="true"
       />
 
-      <div className="relative z-10 w-full max-w-lg max-h-[92vh] bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+      <div className="animate-modal-in relative z-10 w-full max-w-lg max-h-[92vh] bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 bg-brand-navy text-white flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
