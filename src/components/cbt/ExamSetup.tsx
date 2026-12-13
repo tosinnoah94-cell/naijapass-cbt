@@ -16,6 +16,8 @@ import {
   Calendar,
   Search,
   AlertCircle,
+  Trophy,
+  Lock,
 } from 'lucide-react';
 import {
   CBTPracticeSource,
@@ -25,6 +27,7 @@ import {
   ExamConfiguration,
   ExamMode,
   PastQuestionExamBoard,
+  UtmeMockPresetId,
 } from '../../types';
 import { NAPPS_CURRICULUM_SYLLABUS } from '../../data/curriculumData';
 import {
@@ -35,6 +38,11 @@ import {
   ALOC_ARCHIVE_SUBJECTS,
   PAST_EXAM_BOARDS,
   PAST_EXAM_YEARS,
+  UTME_COMPULSORY_SUBJECT,
+  UTME_MOCK_PRESETS,
+  UTME_MOCK_PRESET_LIST,
+  getDefaultUtmeElectivesForProfile,
+  getUtmeElectiveSubjects,
 } from '../../services/cbtGeminiClient';
 import ClassLevelSelector from './ClassLevelSelector';
 import SubjectSelector from './SubjectSelector';
@@ -46,6 +54,8 @@ import DurationSelector from './DurationSelector';
 interface ExamSetupProps {
   subjects: CBTSubjectConfig[];
   config: ExamConfiguration;
+  profileCoreSubjects?: string[] | null;
+  profileDepartment?: string | null;
   onUpdateConfig: (updated: ExamConfiguration) => void;
   onStartExam: () => void;
   setupError?: string | null;
@@ -60,17 +70,24 @@ export function calculateSuggestedDuration(questionCount: number): number {
 export default function ExamSetup({
   subjects,
   config,
+  profileCoreSubjects,
+  profileDepartment,
   onUpdateConfig,
   onStartExam,
   setupError,
   onDismissSetupError,
 }: ExamSetupProps) {
+  const isUtmeMockMode = Boolean(config.isUtmeMock);
   const practiceSource: CBTPracticeSource =
     config.practiceSource || 'ai_infinite';
-  const isPastQuestionsMode = practiceSource === 'past_questions';
+  const isPastQuestionsMode = !isUtmeMockMode && practiceSource === 'past_questions';
+  const isAiInfiniteMode = !isUtmeMockMode && practiceSource === 'ai_infinite';
   const pastExamBoard: PastQuestionExamBoard = config.pastExamBoard || 'utme';
   const pastExamYear = config.pastExamYear || 'any';
   const activeSelectedTopics = config.selectedTopics || {};
+  const utmePresetId: UtmeMockPresetId = config.utmeMockPreset || 'quick_40';
+  const activeUtmePreset =
+    UTME_MOCK_PRESETS[utmePresetId] || UTME_MOCK_PRESETS.quick_40;
 
   const [alocSearch, setAlocSearch] = useState<string>('');
   const [alocCategory, setAlocCategory] = useState<string>('ALL');
@@ -79,6 +96,33 @@ export default function ExamSetup({
     () => new Set(ALOC_ARCHIVE_SUBJECTS.map((s) => s.id)),
     []
   );
+
+  const utmeElectiveOptions = useMemo(
+    () => getUtmeElectiveSubjects(practiceSource),
+    [practiceSource]
+  );
+
+  const utmeElectives = useMemo<[CBTSubjectId, CBTSubjectId, CBTSubjectId]>(() => {
+    const allowedSet = new Set(utmeElectiveOptions.map((s) => s.id));
+    const fromConfig = config.selectedSubjects
+      .filter((s) => s !== UTME_COMPULSORY_SUBJECT && allowedSet.has(s))
+      .slice(0, 3);
+    if (fromConfig.length === 3) {
+      return [fromConfig[0], fromConfig[1], fromConfig[2]];
+    }
+    const defaults = getDefaultUtmeElectivesForProfile({
+      profileSubjects: [...fromConfig, ...(profileCoreSubjects || [])],
+      department: profileDepartment,
+      source: practiceSource,
+    });
+    return defaults;
+  }, [
+    config.selectedSubjects,
+    utmeElectiveOptions,
+    profileCoreSubjects,
+    profileDepartment,
+    practiceSource,
+  ]);
 
   const selectedPastSubject = useMemo(() => {
     const firstValid = config.selectedSubjects.find((id) =>
@@ -101,6 +145,7 @@ export default function ExamSetup({
   }, [alocCategory, alocSearch]);
 
   const maxAvailableQuestions = useMemo(() => {
+    if (isUtmeMockMode) return activeUtmePreset.totalQuestions;
     if (isPastQuestionsMode) return 40;
     return getAvailablePoolCount(
       config.classLevel,
@@ -108,6 +153,8 @@ export default function ExamSetup({
       config.selectedTopics
     );
   }, [
+    isUtmeMockMode,
+    activeUtmePreset.totalQuestions,
     isPastQuestionsMode,
     config.classLevel,
     config.selectedSubjects,
@@ -137,7 +184,11 @@ export default function ExamSetup({
   );
 
   // Input Validations
-  const subjectError = isPastQuestionsMode
+  const subjectError = isUtmeMockMode
+    ? new Set([UTME_COMPULSORY_SUBJECT, ...utmeElectives]).size < 4
+      ? 'Please choose 3 distinct elective subjects alongside Use of English.'
+      : null
+    : isPastQuestionsMode
     ? !selectedPastSubject
       ? 'Please select an ALOC-supported subject to continue.'
       : null
@@ -145,7 +196,9 @@ export default function ExamSetup({
     ? 'Please select at least one subject to continue.'
     : null;
 
-  const questionError = subjectError
+  const questionError = isUtmeMockMode
+    ? null
+    : subjectError
     ? 'Select a subject first.'
     : config.questionCount <= 0
     ? 'Question count must be a positive number (at least 1).'
@@ -153,12 +206,106 @@ export default function ExamSetup({
     ? `Requested ${config.questionCount} questions exceeds the available limit (${maxAvailableQuestions} Questions). Reduce the count to continue.`
     : null;
 
-  const durationError =
-    config.durationMinutes <= 0 || config.durationMinutes > 240
-      ? 'Duration must be a positive number between 1 and 240 minutes.'
-      : null;
+  const durationError = isUtmeMockMode
+    ? null
+    : config.durationMinutes <= 0 || config.durationMinutes > 240
+    ? 'Duration must be a positive number between 1 and 240 minutes.'
+    : null;
 
   const isConfigValid = !subjectError && !questionError && !durationError;
+
+  const handleEnterUtmeMockMode = () => {
+    if (onDismissSetupError) onDismissSetupError();
+    const nextSource: CBTPracticeSource =
+      config.practiceSource || 'past_questions';
+    const nextPresetId: UtmeMockPresetId = config.utmeMockPreset || 'quick_40';
+    const nextPreset = UTME_MOCK_PRESETS[nextPresetId];
+    const electives = getDefaultUtmeElectivesForProfile({
+      profileSubjects: profileCoreSubjects,
+      department: profileDepartment,
+      source: nextSource,
+    });
+    onUpdateConfig({
+      ...config,
+      classLevel: 'SS3',
+      isUtmeMock: true,
+      utmeMockPreset: nextPresetId,
+      practiceSource: nextSource,
+      pastExamBoard: 'utme',
+      pastExamYear: config.pastExamYear || 'any',
+      selectedSubjects: [UTME_COMPULSORY_SUBJECT, ...electives],
+      selectedTopics: {},
+      mode: 'timed_mock',
+      questionCount: nextPreset.totalQuestions,
+      durationMinutes: nextPreset.durationMinutes,
+    });
+  };
+
+  const handleUtmeSourceChange = (nextSource: CBTPracticeSource) => {
+    if (onDismissSetupError) onDismissSetupError();
+    const electives = getDefaultUtmeElectivesForProfile({
+      profileSubjects: [...utmeElectives, ...(profileCoreSubjects || [])],
+      department: profileDepartment,
+      source: nextSource,
+    });
+    onUpdateConfig({
+      ...config,
+      isUtmeMock: true,
+      classLevel: 'SS3',
+      practiceSource: nextSource,
+      pastExamBoard: 'utme',
+      selectedSubjects: [UTME_COMPULSORY_SUBJECT, ...electives],
+    });
+  };
+
+  const handleUtmeElectiveSwap = (slotIdx: 0 | 1 | 2, newSubject: CBTSubjectId) => {
+    if (onDismissSetupError) onDismissSetupError();
+    const nextElectives: [CBTSubjectId, CBTSubjectId, CBTSubjectId] = [
+      ...utmeElectives,
+    ] as [CBTSubjectId, CBTSubjectId, CBTSubjectId];
+
+    // If student picks a subject already in another slot, swap cleanly so all 3 stay distinct
+    const existingIdx = nextElectives.indexOf(newSubject);
+    if (existingIdx !== -1 && existingIdx !== slotIdx) {
+      nextElectives[existingIdx] = nextElectives[slotIdx];
+    }
+    nextElectives[slotIdx] = newSubject;
+
+    onUpdateConfig({
+      ...config,
+      isUtmeMock: true,
+      classLevel: 'SS3',
+      selectedSubjects: [UTME_COMPULSORY_SUBJECT, ...nextElectives],
+    });
+  };
+
+  const handleUtmeQuickTrack = (track: 'Science' | 'Commercial' | 'Arts') => {
+    if (onDismissSetupError) onDismissSetupError();
+    const electives = getDefaultUtmeElectivesForProfile({
+      profileSubjects: [],
+      department: track,
+      source: practiceSource,
+    });
+    onUpdateConfig({
+      ...config,
+      isUtmeMock: true,
+      classLevel: 'SS3',
+      selectedSubjects: [UTME_COMPULSORY_SUBJECT, ...electives],
+    });
+  };
+
+  const handleUtmePresetChange = (nextPresetId: UtmeMockPresetId) => {
+    if (onDismissSetupError) onDismissSetupError();
+    const nextPreset = UTME_MOCK_PRESETS[nextPresetId];
+    onUpdateConfig({
+      ...config,
+      isUtmeMock: true,
+      utmeMockPreset: nextPresetId,
+      mode: 'timed_mock',
+      questionCount: nextPreset.totalQuestions,
+      durationMinutes: nextPreset.durationMinutes,
+    });
+  };
 
   const handleSwitchPracticeSource = (nextSource: CBTPracticeSource) => {
     if (onDismissSetupError) onDismissSetupError();
@@ -167,9 +314,10 @@ export default function ExamSetup({
       const validAlocSub =
         config.selectedSubjects.find((id) => alocSubjectIds.has(id)) ||
         'Use of English';
-      const nextCount = Math.min(config.questionCount, 40);
+      const nextCount = Math.min(Math.max(10, config.questionCount), 40);
       onUpdateConfig({
         ...config,
+        isUtmeMock: false,
         practiceSource: 'past_questions',
         pastExamBoard: config.pastExamBoard || 'utme',
         pastExamYear: config.pastExamYear || 'any',
@@ -193,10 +341,15 @@ export default function ExamSetup({
                   ? 'English Studies'
                   : 'Use of English'),
             ];
+      const nextPool = getAvailablePoolCount(config.classLevel, nextSubjects);
+      const nextCount = Math.min(Math.max(10, config.questionCount), Math.max(10, Math.min(40, nextPool)));
       onUpdateConfig({
         ...config,
+        isUtmeMock: false,
         practiceSource: 'ai_infinite',
         selectedSubjects: nextSubjects,
+        questionCount: nextCount,
+        durationMinutes: calculateSuggestedDuration(nextCount),
       });
     }
   };
@@ -389,7 +542,9 @@ export default function ExamSetup({
 
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-navy text-white text-xs font-extrabold">
           <span>
-            {isPastQuestionsMode
+            {isUtmeMockMode
+              ? `JAMB UTME Mock • 4 Subjects • ${activeUtmePreset.totalQuestions} Questions • /400`
+              : isPastQuestionsMode
               ? `${activeBoardMeta.label} • ${
                   pastExamYear === 'any' ? 'Mixed Years' : pastExamYear
                 }`
@@ -398,18 +553,63 @@ export default function ExamSetup({
         </div>
       </div>
 
-      {/* 2-Tab CBT Mode Switcher: Real Past Questions vs AI Infinite Practice */}
+      {/* 3-Tab CBT Mode Switcher: Full UTME Mock, Real Past Questions, AI Infinite Practice */}
       <div
         role="tablist"
-        aria-label="CBT Question Source Mode"
-        className="bg-white rounded-3xl border border-slate-200/90 p-2.5 shadow-xs grid sm:grid-cols-2 gap-2.5"
+        aria-label="CBT Examination Mode"
+        className="bg-white rounded-3xl border border-slate-200/90 p-2.5 shadow-xs grid md:grid-cols-3 gap-2.5"
       >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isUtmeMockMode}
+          onClick={handleEnterUtmeMockMode}
+          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border-2 ${
+            isUtmeMockMode
+              ? 'bg-brand-navy text-white border-brand-navy shadow-sm'
+              : 'bg-brand-bg/50 text-brand-navy border-transparent hover:border-slate-200'
+          }`}
+        >
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              isUtmeMockMode
+                ? 'bg-brand-green text-white'
+                : 'bg-white text-brand-navy border border-slate-200'
+            }`}
+          >
+            <Trophy className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-sm font-extrabold leading-tight">
+                Full UTME Mock
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
+                  isUtmeMockMode
+                    ? 'bg-brand-green/25 text-emerald-200'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                4 Subjects • /400
+              </span>
+            </div>
+            <p
+              className={`text-[11px] mt-1 leading-relaxed ${
+                isUtmeMockMode ? 'text-slate-300' : 'text-slate-500'
+              }`}
+            >
+              Timed JAMB hall simulation with Use of English + 3 electives, CBT calculator &amp; /400 score.
+            </p>
+          </div>
+        </button>
+
         <button
           type="button"
           role="tab"
           aria-selected={isPastQuestionsMode}
           onClick={() => handleSwitchPracticeSource('past_questions')}
-          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3.5 border-2 ${
+          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border-2 ${
             isPastQuestionsMode
               ? 'bg-brand-navy text-white border-brand-navy shadow-sm'
               : 'bg-brand-bg/50 text-brand-navy border-transparent hover:border-slate-200'
@@ -425,8 +625,8 @@ export default function ExamSetup({
             <FileCheck2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm sm:text-base font-extrabold">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-sm font-extrabold leading-tight">
                 Real Past Questions
               </span>
               <span
@@ -440,11 +640,11 @@ export default function ExamSetup({
               </span>
             </div>
             <p
-              className={`text-xs mt-0.5 leading-relaxed ${
+              className={`text-[11px] mt-1 leading-relaxed ${
                 isPastQuestionsMode ? 'text-slate-300' : 'text-slate-500'
               }`}
             >
-              Authentic JAMB (UTME), WAEC (WASSCE), NECO &amp; Post-UTME past papers (1998–2025) with on-demand Gemini Teacher explanations.
+              Single-subject JAMB, WAEC, NECO &amp; Post-UTME past papers (1998–2025) with Gemini Teacher explanations.
             </p>
           </div>
         </button>
@@ -452,17 +652,17 @@ export default function ExamSetup({
         <button
           type="button"
           role="tab"
-          aria-selected={!isPastQuestionsMode}
+          aria-selected={isAiInfiniteMode}
           onClick={() => handleSwitchPracticeSource('ai_infinite')}
-          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3.5 border-2 ${
-            !isPastQuestionsMode
+          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border-2 ${
+            isAiInfiniteMode
               ? 'bg-brand-navy text-white border-brand-navy shadow-sm'
               : 'bg-brand-bg/50 text-brand-navy border-transparent hover:border-slate-200'
           }`}
         >
           <div
             className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              !isPastQuestionsMode
+              isAiInfiniteMode
                 ? 'bg-brand-green text-white'
                 : 'bg-white text-brand-navy border border-slate-200'
             }`}
@@ -470,13 +670,13 @@ export default function ExamSetup({
             <Sparkles className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm sm:text-base font-extrabold">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-sm font-extrabold leading-tight">
                 AI Infinite Practice
               </span>
               <span
                 className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
-                  !isPastQuestionsMode
+                  isAiInfiniteMode
                     ? 'bg-brand-green/25 text-emerald-200'
                     : 'bg-brand-navy/10 text-brand-navy'
                 }`}
@@ -485,17 +685,17 @@ export default function ExamSetup({
               </span>
             </div>
             <p
-              className={`text-xs mt-0.5 leading-relaxed ${
-                !isPastQuestionsMode ? 'text-slate-300' : 'text-slate-500'
+              className={`text-[11px] mt-1 leading-relaxed ${
+                isAiInfiniteMode ? 'text-slate-300' : 'text-slate-500'
               }`}
             >
-              Fresh, unique exam-grade questions generated dynamically by Gemini across every NAPPS/NERDC class level, subject, and topic.
+              Fresh exam-grade questions generated dynamically by Gemini across every NAPPS/NERDC class and topic.
             </p>
           </div>
         </button>
       </div>
 
-      {/* Inline Setup Error Banner (e.g., ALOC token missing / empty year / unsupported subject) */}
+      {/* Inline Setup Error Banner */}
       {setupError && (
         <div
           role="alert"
@@ -514,14 +714,22 @@ export default function ExamSetup({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {isPastQuestionsMode && (
+            {(isPastQuestionsMode || (isUtmeMockMode && practiceSource === 'past_questions')) && (
               <button
                 type="button"
-                onClick={() => handleSwitchPracticeSource('ai_infinite')}
+                onClick={() =>
+                  isUtmeMockMode
+                    ? handleUtmeSourceChange('ai_infinite')
+                    : handleSwitchPracticeSource('ai_infinite')
+                }
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-navy hover:bg-slate-800 text-white text-xs font-extrabold transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5 text-brand-green" />
-                <span>Switch to AI Infinite Practice</span>
+                <span>
+                  {isUtmeMockMode
+                    ? 'Use AI Infinite for Mock'
+                    : 'Switch to AI Infinite Practice'}
+                </span>
               </button>
             )}
             {onDismissSetupError && (
@@ -540,7 +748,249 @@ export default function ExamSetup({
       {/* Main Responsive Grid */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-6">
-          {isPastQuestionsMode ? (
+          {isUtmeMockMode ? (
+            <>
+              {/* UTME MOCK STEP 1: 4-Subject Combination */}
+              <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                  <div>
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                      Step 1 • Official 4-Subject JAMB Combination
+                    </span>
+                    <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+                      Confirm Your 4 UTME Subjects
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Use of English is compulsory. Your 3 electives are pre-filled from your profile — swap any elective before starting.
+                    </p>
+                  </div>
+
+                  {/* Quick Pathway Presets */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {(['Science', 'Commercial', 'Arts'] as const).map((track) => (
+                      <button
+                        key={track}
+                        type="button"
+                        onClick={() => handleUtmeQuickTrack(track)}
+                        className="px-3 py-1.5 rounded-xl bg-brand-bg hover:bg-brand-navy hover:text-white text-brand-navy border border-slate-200 text-[11px] font-extrabold transition-colors"
+                      >
+                        {track}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3.5">
+                  {/* Locked Compulsory Use of English */}
+                  <div className="p-4 rounded-2xl border-2 border-brand-green bg-brand-green/10 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+                        <Lock className="w-3.5 h-3.5" />
+                        Subject 1 • Compulsory
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-brand-green text-white text-[10px] font-extrabold">
+                        {activeUtmePreset.englishCount} Qs • /100
+                      </span>
+                    </div>
+                    <p className="text-base font-extrabold text-brand-navy">
+                      {UTME_COMPULSORY_SUBJECT}
+                    </p>
+                    <p className="text-[11px] text-slate-600 font-medium">
+                      Required for all JAMB UTME candidates
+                    </p>
+                  </div>
+
+                  {/* 3 Swappable Elective Slots */}
+                  {([0, 1, 2] as const).map((slotIdx) => {
+                    const currentVal = utmeElectives[slotIdx];
+                    return (
+                      <div
+                        key={`utme-elective-${slotIdx}`}
+                        className="p-4 rounded-2xl border-2 border-slate-200 bg-brand-bg/50 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <label
+                            htmlFor={`utme-elective-select-${slotIdx}`}
+                            className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500"
+                          >
+                            Subject {slotIdx + 2} • Elective {slotIdx + 1}
+                          </label>
+                          <span className="px-2 py-0.5 rounded-md bg-brand-navy text-white text-[10px] font-extrabold">
+                            {activeUtmePreset.electiveCount} Qs • /100
+                          </span>
+                        </div>
+
+                        <select
+                          id={`utme-elective-select-${slotIdx}`}
+                          value={currentVal}
+                          onChange={(e) =>
+                            handleUtmeElectiveSwap(slotIdx, e.target.value)
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border-2 border-slate-200 text-xs sm:text-sm font-extrabold text-brand-navy focus:outline-none focus:border-brand-green"
+                        >
+                          {utmeElectiveOptions.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.id} ({opt.category})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* UTME MOCK STEP 2: Question Source (ALOC vs Gemini) */}
+              <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-4">
+                <div className="pb-3 border-b border-slate-100">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                    Step 2 • Mock Question Source
+                  </span>
+                  <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+                    Choose Question Bank Engine
+                  </h2>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3.5">
+                  <button
+                    type="button"
+                    aria-pressed={practiceSource === 'past_questions'}
+                    onClick={() => handleUtmeSourceChange('past_questions')}
+                    className={`p-4 rounded-2xl border-2 text-left transition-all space-y-1.5 ${
+                      practiceSource === 'past_questions'
+                        ? 'border-brand-green bg-brand-green/10 shadow-2xs'
+                        : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 text-sm font-extrabold text-brand-navy">
+                        <FileCheck2 className="w-4 h-4 text-brand-green" />
+                        Real Past Questions (ALOC)
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-brand-navy text-white text-[10px] font-extrabold">
+                        UTME Archive
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Authentic verified JAMB UTME past questions batched cleanly across all 4 subjects.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={practiceSource === 'ai_infinite'}
+                    onClick={() => handleUtmeSourceChange('ai_infinite')}
+                    className={`p-4 rounded-2xl border-2 text-left transition-all space-y-1.5 ${
+                      practiceSource === 'ai_infinite'
+                        ? 'border-brand-green bg-brand-green/10 shadow-2xs'
+                        : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 text-sm font-extrabold text-brand-navy">
+                        <Sparkles className="w-4 h-4 text-brand-green" />
+                        AI Infinite Practice (Gemini)
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-brand-green text-white text-[10px] font-extrabold">
+                        100% Fresh
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Brand-new UTME-standard questions generated per subject in safe batches with zero repeats.
+                    </p>
+                  </button>
+                </div>
+
+                {practiceSource === 'past_questions' && (
+                  <div className="p-4 rounded-2xl bg-brand-bg border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-xl bg-brand-navy text-white flex items-center justify-center shrink-0">
+                        <Calendar className="w-4 h-4 text-brand-green" />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="utme-mock-year-select"
+                          className="text-xs font-extrabold text-brand-navy block"
+                        >
+                          UTME Past Paper Year
+                        </label>
+                        <p className="text-[11px] text-slate-500">
+                          Recommended: &ldquo;Any Year (Mixed)&rdquo; for full 4-subject mock coverage.
+                        </p>
+                      </div>
+                    </div>
+
+                    <select
+                      id="utme-mock-year-select"
+                      value={pastExamYear}
+                      onChange={(e) =>
+                        onUpdateConfig({
+                          ...config,
+                          pastExamYear: e.target.value,
+                        })
+                      }
+                      className="px-4 py-2.5 rounded-xl bg-white border-2 border-slate-200 text-xs font-extrabold text-brand-navy focus:outline-none focus:border-brand-green min-w-[180px]"
+                    >
+                      {PAST_EXAM_YEARS.map((yr) => (
+                        <option key={yr.value} value={yr.value}>
+                          {yr.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </section>
+
+              {/* UTME MOCK STEP 3: Mock Length Preset */}
+              <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-4">
+                <div className="pb-3 border-b border-slate-100">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                    Step 3 • Mock Length &amp; Timing Preset
+                  </span>
+                  <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+                    Select UTME Mock Duration
+                  </h2>
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-3.5">
+                  {UTME_MOCK_PRESET_LIST.map((preset) => {
+                    const isSelected = utmePresetId === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => handleUtmePresetChange(preset.id)}
+                        className={`p-4 rounded-2xl border-2 text-left transition-all flex flex-col justify-between gap-2.5 ${
+                          isSelected
+                            ? 'border-brand-green bg-brand-green/10 shadow-2xs'
+                            : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                              isSelected
+                                ? 'bg-brand-green text-white'
+                                : 'bg-brand-navy text-white'
+                            }`}
+                          >
+                            {preset.badge}
+                          </span>
+                          <h3 className="text-sm sm:text-base font-extrabold text-brand-navy">
+                            {preset.label}
+                          </h3>
+                        </div>
+                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                          {preset.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          ) : isPastQuestionsMode ? (
             <>
               {/* PAST QUESTIONS STEP 1: Exam Board & Year Selector */}
               <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
@@ -780,28 +1230,30 @@ export default function ExamSetup({
             </>
           )}
 
-          {/* Question Volume */}
-          <QuestionCountSelector
-            questionCount={config.questionCount}
-            maxAvailableQuestions={maxAvailableQuestions}
-            onChangeQuestionCount={handleChangeQuestionCount}
-            validationError={questionError}
-          />
+          {/* Question Volume, Exam Mode & Duration (Shown for single/multi-subject modes; UTME Mock uses presets) */}
+          {!isUtmeMockMode && (
+            <>
+              <QuestionCountSelector
+                questionCount={config.questionCount}
+                maxAvailableQuestions={maxAvailableQuestions}
+                onChangeQuestionCount={handleChangeQuestionCount}
+                validationError={questionError}
+              />
 
-          {/* Examination Modes */}
-          <ExamModeSelector
-            selectedMode={config.mode}
-            onSelectMode={handleChangeMode}
-          />
+              <ExamModeSelector
+                selectedMode={config.mode}
+                onSelectMode={handleChangeMode}
+              />
 
-          {/* Duration Configuration */}
-          <DurationSelector
-            durationMinutes={config.durationMinutes}
-            suggestedMinutes={suggestedMinutes}
-            mode={config.mode}
-            onChangeDuration={handleChangeDuration}
-            validationError={durationError}
-          />
+              <DurationSelector
+                durationMinutes={config.durationMinutes}
+                suggestedMinutes={suggestedMinutes}
+                mode={config.mode}
+                onChangeDuration={handleChangeDuration}
+                validationError={durationError}
+              />
+            </>
+          )}
         </div>
 
         {/* Sticky Configuration Summary Sidebar */}
@@ -809,15 +1261,19 @@ export default function ExamSetup({
           <div className="bg-brand-navy text-white rounded-3xl p-6 sm:p-7 shadow-lg space-y-6">
             <div className="pb-4 border-b border-white/15">
               <span className="text-[11px] font-extrabold uppercase tracking-widest text-brand-green">
-                {isPastQuestionsMode
+                {isUtmeMockMode
+                  ? 'JAMB UTME 4-Subject Mock'
+                  : isPastQuestionsMode
                   ? 'Verified Past Paper Mode'
                   : 'AI Infinite Practice Mode'}
               </span>
               <h2 className="text-xl font-extrabold mt-1">
-                Configuration Summary
+                {isUtmeMockMode ? 'UTME Mock Summary' : 'Configuration Summary'}
               </h2>
               <p className="text-xs text-slate-300 mt-0.5">
-                {isPastQuestionsMode
+                {isUtmeMockMode
+                  ? `${activeUtmePreset.label} • Aggregate Score out of 400`
+                  : isPastQuestionsMode
                   ? `${activeBoardMeta.label} • ${
                       pastExamYear === 'any' ? 'Any Year (Mixed)' : pastExamYear
                     }`
@@ -826,7 +1282,65 @@ export default function ExamSetup({
             </div>
 
             <div className="space-y-3.5 text-xs">
-              {isPastQuestionsMode ? (
+              {isUtmeMockMode ? (
+                <>
+                  {/* 4 UTME Subjects Breakdown */}
+                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 space-y-2">
+                    <div className="flex items-center justify-between text-slate-300 font-bold">
+                      <span className="flex items-center gap-1.5">
+                        <Trophy className="w-3.5 h-3.5 text-brand-green" />
+                        4 UTME Subjects
+                      </span>
+                      <span className="text-brand-green font-extrabold">
+                        100 pts each
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 pt-1">
+                      {[UTME_COMPULSORY_SUBJECT, ...utmeElectives].map(
+                        (sub, idx) => (
+                          <div
+                            key={`${sub}-${idx}`}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/10 text-[11px]"
+                          >
+                            <span className="font-extrabold text-white truncate">
+                              {idx + 1}. {sub}
+                            </span>
+                            <span className="font-mono font-bold text-brand-green shrink-0">
+                              {idx === 0
+                                ? `${activeUtmePreset.englishCount} Qs`
+                                : `${activeUtmePreset.electiveCount} Qs`}
+                            </span>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Mock Source */}
+                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-slate-300 font-bold">
+                      <FileCheck2 className="w-4 h-4 text-brand-green" />
+                      Question Source
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-brand-green text-white font-extrabold text-[11px]">
+                      {practiceSource === 'past_questions'
+                        ? 'Real Past Qs (ALOC)'
+                        : 'AI Infinite (Gemini)'}
+                    </span>
+                  </div>
+
+                  {/* Scoring Scale */}
+                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-slate-300 font-bold">
+                      <GraduationCap className="w-4 h-4 text-brand-green" />
+                      Scoring Scale
+                    </span>
+                    <span className="text-sm font-extrabold text-white">
+                      Aggregate / 400
+                    </span>
+                  </div>
+                </>
+              ) : isPastQuestionsMode ? (
                 <>
                   {/* Exam Board & Year */}
                   <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between">
@@ -956,7 +1470,9 @@ export default function ExamSetup({
                   Number of Questions
                 </span>
                 <span className="text-sm font-extrabold text-white">
-                  {config.questionCount} / {maxAvailableQuestions}
+                  {isUtmeMockMode
+                    ? `${activeUtmePreset.totalQuestions} Questions`
+                    : `${config.questionCount} / ${maxAvailableQuestions}`}
                 </span>
               </div>
 
@@ -967,7 +1483,9 @@ export default function ExamSetup({
                   Examination Mode
                 </span>
                 <span className="px-2.5 py-1 rounded-lg bg-white/15 text-brand-green font-extrabold">
-                  {config.mode === 'practice'
+                  {isUtmeMockMode
+                    ? 'Timed JAMB CBT Hall'
+                    : config.mode === 'practice'
                     ? 'Practice Mode'
                     : 'Timed Mock CBT'}
                 </span>
@@ -980,7 +1498,9 @@ export default function ExamSetup({
                   Allocated Duration
                 </span>
                 <span className="text-sm font-extrabold text-white">
-                  {config.mode === 'practice'
+                  {isUtmeMockMode
+                    ? `${activeUtmePreset.durationMinutes} Minutes`
+                    : config.mode === 'practice'
                     ? `${config.durationMinutes} Mins (Untimed Pace)`
                     : `${config.durationMinutes} Minutes`}
                 </span>
@@ -1009,7 +1529,9 @@ export default function ExamSetup({
             >
               <Play className="w-4 h-4 fill-current" />
               <span>
-                {isPastQuestionsMode
+                {isUtmeMockMode
+                  ? `Start 4-Subject UTME Mock (${activeUtmePreset.totalQuestions} Qs)`
+                  : isPastQuestionsMode
                   ? `Start ${activeBoardMeta.shortLabel} Past Questions`
                   : `Start ${config.classLevel} AI Examination`}
               </span>
@@ -1019,7 +1541,11 @@ export default function ExamSetup({
           <div className="bg-white rounded-2xl p-4 border border-slate-200/90 flex items-start gap-2.5 text-[11px] text-slate-600">
             <ShieldAlert className="w-4 h-4 text-brand-green shrink-0 mt-0.5" />
             <p>
-              {isPastQuestionsMode ? (
+              {isUtmeMockMode ? (
+                <>
+                  <strong>Real JAMB CBT Hall Experience:</strong> Switch freely between all 4 subject tabs, use the built-in scientific calculator, and recover your exam automatically if you refresh mid-test.
+                </>
+              ) : isPastQuestionsMode ? (
                 <>
                   <strong>Official Past Questions Archive:</strong> Verified{' '}
                   {activeBoardMeta.label} questions are cached for 24 hours with

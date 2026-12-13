@@ -11,8 +11,50 @@ import {
   TopicMasteryRecord,
   TopicMasteryTier,
   TopicRecoveryRecord,
+  UtmeSubjectScoreBreakdown,
 } from '../types';
 import { storageService } from './storageService';
+
+export function calculateUtmeScoreBreakdown(
+  selectedSubjects: CBTSubjectId[],
+  questions: CBTQuestion[],
+  answers: Record<string, CBTOptionKey>
+): {
+  subjectScores: UtmeSubjectScoreBreakdown[];
+  aggregateScore: number;
+} {
+  const subjectScores: UtmeSubjectScoreBreakdown[] = [];
+
+  selectedSubjects.forEach((subject) => {
+    let total = 0;
+    let correct = 0;
+
+    questions.forEach((q) => {
+      if (q.subject === subject) {
+        total += 1;
+        if (answers[q.id] === q.correctOption) {
+          correct += 1;
+        }
+      }
+    });
+
+    if (total > 0) {
+      subjectScores.push({
+        subject,
+        correct,
+        total,
+        scoreOutOf100: Math.round((correct / total) * 100),
+      });
+    }
+  });
+
+  const aggregateScore = subjectScores.reduce(
+    (sum, item) => sum + item.scoreOutOf100,
+    0
+  );
+
+  return { subjectScores, aggregateScore };
+}
 
 function classifyMasteryTier(accuracyPercentage: number): TopicMasteryTier {
   if (accuracyPercentage >= 85) return 'Mastered';
@@ -44,6 +86,7 @@ export function recordCompletedExamSession(params: {
   questions: CBTQuestion[];
   answers: Record<string, CBTOptionKey>;
   timeSpentSeconds: number;
+  isUtmeMock?: boolean;
 }): CompletedExamRecord {
   const {
     classLevel,
@@ -52,6 +95,7 @@ export function recordCompletedExamSession(params: {
     questions,
     answers,
     timeSpentSeconds,
+    isUtmeMock = false,
   } = params;
 
   const totalQuestions = questions.length;
@@ -88,6 +132,10 @@ export function recordCompletedExamSession(params: {
   const scorePercentage =
     totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0;
 
+  const utmeScoring = isUtmeMock
+    ? calculateUtmeScoreBreakdown(selectedSubjects, questions, answers)
+    : null;
+
   const now = new Date();
   const snapshots = Array.from(topicMap.values());
 
@@ -98,7 +146,9 @@ export function recordCompletedExamSession(params: {
     classLevel,
     subjects: selectedSubjects,
     primarySubject:
-      selectedSubjects.length === 1
+      isUtmeMock && utmeScoring
+        ? `UTME Mock (${utmeScoring.aggregateScore}/400)`
+        : selectedSubjects.length === 1
         ? selectedSubjects[0]
         : `${selectedSubjects[0]} +${selectedSubjects.length - 1}`,
     mode,
@@ -108,6 +158,13 @@ export function recordCompletedExamSession(params: {
     scorePercentage,
     timeSpentSeconds,
     topicSnapshots: snapshots,
+    ...(isUtmeMock && utmeScoring
+      ? {
+          isUtmeMock: true,
+          utmeAggregateScore: utmeScoring.aggregateScore,
+          utmeSubjectScores: utmeScoring.subjectScores,
+        }
+      : {}),
   };
 
   storageService.appendExamRecord(newRecord);

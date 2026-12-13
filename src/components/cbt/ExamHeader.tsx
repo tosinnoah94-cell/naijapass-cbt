@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, Send, Layers } from 'lucide-react';
+import { Clock, Send, Layers, Calculator } from 'lucide-react';
 import { CBTSubjectId, ExamMode } from '../../types';
 
 interface SubjectRangePill {
@@ -12,24 +12,32 @@ interface SubjectRangePill {
 
 interface ExamHeaderProps {
   currentSubject: CBTSubjectId;
+  activeSubjectId?: CBTSubjectId;
   subjectRanges: SubjectRangePill[];
   mode: ExamMode;
+  isUtmeMock?: boolean;
   formattedTime: string;
   isLowTime: boolean;
   answeredCount: number;
   totalQuestions: number;
+  isCalculatorOpen?: boolean;
+  onToggleCalculator?: () => void;
   onJumpToSubject: (questionIndex: number) => void;
   onRequestSubmit: () => void;
 }
 
 export default function ExamHeader({
   currentSubject,
+  activeSubjectId,
   subjectRanges,
   mode,
+  isUtmeMock = false,
   formattedTime,
   isLowTime,
   answeredCount,
   totalQuestions,
+  isCalculatorOpen = false,
+  onToggleCalculator,
   onJumpToSubject,
   onRequestSubmit,
 }: ExamHeaderProps) {
@@ -48,7 +56,11 @@ export default function ExamHeader({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-brand-green">
-                  {mode === 'practice' ? 'Practice Mode' : 'Timed Mock CBT'}
+                  {isUtmeMock
+                    ? 'JAMB UTME 4-Subject Mock (/400)'
+                    : mode === 'practice'
+                    ? 'Practice Mode'
+                    : 'Timed Mock CBT'}
                 </span>
                 <span className="text-xs text-slate-300 font-bold hidden sm:inline">
                   • {answeredCount}/{totalQuestions} Answered ({progressPct}%)
@@ -60,8 +72,26 @@ export default function ExamHeader({
             </div>
           </div>
 
-          {/* Right Controls: Tabular Timer & Submit Button */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Right Controls: Calculator Toggle, Tabular Timer & Submit Button */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {onToggleCalculator && (
+              <button
+                type="button"
+                onClick={onToggleCalculator}
+                aria-pressed={isCalculatorOpen}
+                aria-label="Toggle CBT Calculator"
+                title="Open Scientific CBT Calculator"
+                className={`px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-colors ${
+                  isCalculatorOpen
+                    ? 'bg-brand-green text-white border-brand-green shadow-xs'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
+                }`}
+              >
+                <Calculator className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Calculator</span>
+              </button>
+            )}
+
             <div
               role="timer"
               aria-live="off"
@@ -86,7 +116,7 @@ export default function ExamHeader({
           </div>
         </div>
 
-        {/* Multi-Subject Switcher Strip */}
+        {/* Multi-Subject Switcher Strip (JAMB CBT Hall Tabs) */}
         {subjectRanges.length > 1 && (
           <div
             className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar pt-1 border-t border-white/10"
@@ -94,7 +124,9 @@ export default function ExamHeader({
             aria-label="Examination subjects"
           >
             {subjectRanges.map((item) => {
-              const isCurrent = currentSubject.includes(item.subject);
+              const isCurrent = activeSubjectId
+                ? activeSubjectId === item.subject
+                : currentSubject.endsWith(item.subject);
               return (
                 <button
                   key={item.subject}
@@ -102,9 +134,9 @@ export default function ExamHeader({
                   role="tab"
                   aria-selected={isCurrent}
                   onClick={() => onJumpToSubject(item.startIndex)}
-                  className={`px-3 py-1 rounded-lg text-xs font-extrabold shrink-0 transition-all flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold shrink-0 transition-all flex items-center gap-1.5 ${
                     isCurrent
-                      ? 'bg-brand-green text-white'
+                      ? 'bg-brand-green text-white shadow-xs'
                       : 'bg-white/10 text-slate-200 hover:bg-white/20'
                   }`}
                 >

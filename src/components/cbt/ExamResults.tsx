@@ -17,6 +17,7 @@ import {
   Target,
   FileCheck2,
   Loader2,
+  Trophy,
 } from 'lucide-react';
 import { CBTQuestion, CBTOptionKey, CBTSubjectId } from '../../types';
 import {
@@ -31,6 +32,7 @@ interface ExamResultsProps {
   answers: Record<string, CBTOptionKey>;
   flaggedIds: string[];
   timeSpentSeconds: number;
+  isUtmeMock?: boolean;
   onRetake: () => void;
   onReconfigure: () => void;
 }
@@ -66,6 +68,7 @@ export default function ExamResults({
   answers,
   flaggedIds,
   timeSpentSeconds,
+  isUtmeMock = false,
   onRetake,
   onReconfigure,
 }: ExamResultsProps) {
@@ -196,6 +199,20 @@ export default function ExamResults({
 
     return rows;
   }, [selectedSubjects, questions, answers]);
+
+  // 2b. UTME Aggregate Score out of 400 (Each of 4 subjects normalized out of 100)
+  const utmeAggregateScore = useMemo(() => {
+    if (!isUtmeMock) return null;
+    return subjectBreakdown.reduce((sum, row) => sum + row.percentage, 0);
+  }, [isUtmeMock, subjectBreakdown]);
+
+  const utmePerformanceRemark = useMemo(() => {
+    if (utmeAggregateScore === null) return '';
+    if (utmeAggregateScore >= 300) return 'Distinction • Top Merit Cut-off';
+    if (utmeAggregateScore >= 260) return 'Strong Competitive Merit';
+    if (utmeAggregateScore >= 200) return 'Above General Cut-off';
+    return 'Keep Practising to Hit 250+';
+  }, [utmeAggregateScore]);
 
   // 3. Dynamic Topic Performance Breakdown (Zero hardcoded topics; supports JSS1-SS3)
   const topicBreakdown = useMemo<TopicPerformanceRow[]>(() => {
@@ -352,43 +369,83 @@ export default function ExamResults({
       <div className="bg-brand-navy text-white rounded-3xl p-6 sm:p-8 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2.5">
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-brand-green text-xs font-extrabold">
-            <Award className="w-4 h-4" /> Official NaijaPass CBT Assessment
-            Summary ({activeClassLevel})
+            {isUtmeMock ? (
+              <>
+                <Trophy className="w-4 h-4" /> Official JAMB UTME 4-Subject Mock Report
+              </>
+            ) : (
+              <>
+                <Award className="w-4 h-4" /> Official NaijaPass CBT Assessment Summary ({activeClassLevel})
+              </>
+            )}
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold">
-            Examination Completed
+            {isUtmeMock ? 'UTME Mock Examination Completed' : 'Examination Completed'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-200 max-w-xl leading-relaxed">
             Subjects Tested:{' '}
             <strong className="text-white">
               {selectedSubjects.join(', ')}
             </strong>
-            . Review your topic-level diagnostic analytics, strengths, and
-            personalized study recommendations below.
+            .{' '}
+            {isUtmeMock
+              ? 'Each subject has been scored out of 100 and summed to compute your JAMB UTME aggregate out of 400.'
+              : 'Review your topic-level diagnostic analytics, strengths, and personalized study recommendations below.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-4 shrink-0">
-          <div className="bg-white/10 border border-white/15 rounded-2xl p-5 text-center min-w-[140px]">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-brand-green">
-              Total Score
-            </p>
-            <p className="text-3xl sm:text-4xl font-extrabold mt-1">
-              {correctCount}{' '}
-              <span className="text-lg text-slate-300">/ {totalQuestions}</span>
-            </p>
-            <p className="text-xs text-slate-300 mt-1">Questions Correct</p>
-          </div>
+        <div className="flex flex-wrap items-center gap-3.5 shrink-0">
+          {isUtmeMock && utmeAggregateScore !== null ? (
+            <>
+              <div className="bg-brand-green rounded-2xl p-5 text-center min-w-[164px] shadow-sm">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/90">
+                  UTME Aggregate
+                </p>
+                <p className="text-3xl sm:text-4xl font-extrabold mt-1 text-white">
+                  {utmeAggregateScore}{' '}
+                  <span className="text-lg text-white/80">/ 400</span>
+                </p>
+                <p className="text-[11px] font-bold text-white/95 mt-1">
+                  {utmePerformanceRemark}
+                </p>
+              </div>
 
-          <div className="bg-brand-green rounded-2xl p-5 text-center min-w-[140px] shadow-sm">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/90">
-              Overall Score
-            </p>
-            <p className="text-3xl sm:text-4xl font-extrabold mt-1 text-white">
-              {percentage}%
-            </p>
-            <p className="text-xs text-white/90 mt-1">Accuracy Rate</p>
-          </div>
+              <div className="bg-white/10 border border-white/15 rounded-2xl p-5 text-center min-w-[138px]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-brand-green">
+                  Overall Accuracy
+                </p>
+                <p className="text-3xl sm:text-4xl font-extrabold mt-1">
+                  {percentage}%
+                </p>
+                <p className="text-xs text-slate-300 mt-1">
+                  {correctCount} / {totalQuestions} Correct
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="bg-white/10 border border-white/15 rounded-2xl p-5 text-center min-w-[140px]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-brand-green">
+                  Total Score
+                </p>
+                <p className="text-3xl sm:text-4xl font-extrabold mt-1">
+                  {correctCount}{' '}
+                  <span className="text-lg text-slate-300">/ {totalQuestions}</span>
+                </p>
+                <p className="text-xs text-slate-300 mt-1">Questions Correct</p>
+              </div>
+
+              <div className="bg-brand-green rounded-2xl p-5 text-center min-w-[140px] shadow-sm">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/90">
+                  Overall Score
+                </p>
+                <p className="text-3xl sm:text-4xl font-extrabold mt-1 text-white">
+                  {percentage}%
+                </p>
+                <p className="text-xs text-white/90 mt-1">Accuracy Rate</p>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -449,21 +506,34 @@ export default function ExamResults({
 
       {/* Subject-by-Subject Performance Breakdown */}
       <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
-        <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-brand-navy/10 text-brand-navy flex items-center justify-center">
-              <BarChart3 className="w-5 h-5" />
+              {isUtmeMock ? (
+                <Trophy className="w-5 h-5 text-brand-green" />
+              ) : (
+                <BarChart3 className="w-5 h-5" />
+              )}
             </div>
             <div>
               <h2 className="text-lg font-extrabold text-brand-navy">
-                Subject-by-Subject Performance
+                {isUtmeMock
+                  ? 'UTME Subject-by-Subject Score Card (/100 Each)'
+                  : 'Subject-by-Subject Performance'}
               </h2>
               <p className="text-xs text-slate-500">
-                Sequential score breakdown across your selected{' '}
-                {activeClassLevel} subject combination
+                {isUtmeMock
+                  ? 'Normalized JAMB UTME score out of 100 per subject summing to your /400 aggregate'
+                  : `Sequential score breakdown across your selected ${activeClassLevel} subject combination`}
               </p>
             </div>
           </div>
+
+          {isUtmeMock && utmeAggregateScore !== null && (
+            <span className="px-3.5 py-1.5 rounded-xl bg-brand-navy text-white text-xs font-extrabold">
+              Total Aggregate: <span className="text-brand-green">{utmeAggregateScore} / 400</span>
+            </span>
+          )}
         </div>
 
         <div className="grid md:grid-cols-2 gap-4">
@@ -482,12 +552,29 @@ export default function ExamResults({
                   </h3>
                 </div>
                 <div className="text-right">
-                  <span className="text-lg font-extrabold text-brand-navy">
-                    {row.correct} / {row.total}
-                  </span>
-                  <span className="block text-xs font-extrabold text-brand-green">
-                    {row.percentage}%
-                  </span>
+                  {isUtmeMock ? (
+                    <>
+                      <span className="text-xl font-extrabold text-brand-navy">
+                        {row.percentage}
+                        <span className="text-xs font-bold text-slate-500">
+                          {' '}
+                          / 100
+                        </span>
+                      </span>
+                      <span className="block text-xs font-bold text-brand-green">
+                        {row.correct} / {row.total} raw correct
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-lg font-extrabold text-brand-navy">
+                        {row.correct} / {row.total}
+                      </span>
+                      <span className="block text-xs font-extrabold text-brand-green">
+                        {row.percentage}%
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -1049,7 +1136,7 @@ export default function ExamResults({
                       <MathText text={q.explanation} />
                     </div>
 
-                    {q.isRealPastQuestion && (
+                    {(q.isRealPastQuestion || isUtmeMock) && (
                       <div className="pt-2 border-t border-slate-200/80 space-y-3">
                         {!aiExplanations[q.id] ? (
                           <button

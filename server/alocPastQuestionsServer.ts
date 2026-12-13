@@ -8,7 +8,7 @@ import type {
 
 const ALOC_V1_ENDPOINT = 'https://dev.aloc.com.ng/api/v1/questions';
 const ALOC_PAGE_LIMIT = 15;
-const MAX_PAGES_PER_FETCH = 3; // Cap at 3 pages (45 questions max) to protect free credits
+const MAX_PAGES_PER_FETCH = 4; // Cap at 4 pages (60 questions max) for Full UTME Use of English while protecting free credits
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_CACHE_ENTRIES = 160;
 const OPTION_KEYS: CBTOptionKey[] = ['A', 'B', 'C', 'D'];
@@ -766,7 +766,7 @@ export async function fetchAlocPastQuestions(
 
   const questionCount = Math.max(
     1,
-    Math.min(45, Math.floor(Number(request.questionCount) || 20))
+    Math.min(60, Math.floor(Number(request.questionCount) || 20))
   );
 
   const excludeSet = new Set(

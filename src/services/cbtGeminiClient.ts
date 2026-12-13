@@ -1,9 +1,11 @@
 import {
   CBTOptionKey,
+  CBTPracticeSource,
   CBTQuestion,
   CBTSubjectId,
   ClassLevelId,
   PastQuestionExamBoard,
+  UtmeMockPresetId,
 } from '../types';
 import { getQuestionsForConfiguration } from '../data/cbtQuestions';
 import { storageService } from './storageService';
@@ -573,4 +575,389 @@ export async function explainQuestionWithGeminiTeacher(params: {
     model: typeof parsed.model === 'string' ? parsed.model : undefined,
   };
 }
+
+// ============================================================================
+// FULL JAMB UTME 4-SUBJECT MOCK PRESETS & SAFE BATCHED GENERATOR
+// ============================================================================
+
+export interface UtmeMockPresetConfig {
+  id: UtmeMockPresetId;
+  label: string;
+  badge: string;
+  description: string;
+  englishCount: number;
+  electiveCount: number;
+  totalQuestions: number;
+  durationMinutes: number;
+}
+
+export const UTME_COMPULSORY_SUBJECT: CBTSubjectId = 'Use of English';
+
+export const UTME_MOCK_PRESETS: Record<UtmeMockPresetId, UtmeMockPresetConfig> = {
+  quick_40: {
+    id: 'quick_40',
+    label: 'Quick Mock',
+    badge: '40 Qs • 30 Mins',
+    description: '10 questions per subject — fast diagnostic UTME sprint.',
+    englishCount: 10,
+    electiveCount: 10,
+    totalQuestions: 40,
+    durationMinutes: 30,
+  },
+  half_80: {
+    id: 'half_80',
+    label: 'Half Mock',
+    badge: '80 Qs • 60 Mins',
+    description: '20 questions per subject — balanced mid-length exam practice.',
+    englishCount: 20,
+    electiveCount: 20,
+    totalQuestions: 80,
+    durationMinutes: 60,
+  },
+  full_180: {
+    id: 'full_180',
+    label: 'Full UTME Simulation',
+    badge: '180 Qs • 120 Mins',
+    description: 'Official JAMB format: 60 Use of English + 40 per elective.',
+    englishCount: 60,
+    electiveCount: 40,
+    totalQuestions: 180,
+    durationMinutes: 120,
+  },
+};
+
+export const UTME_MOCK_PRESET_LIST: UtmeMockPresetConfig[] = [
+  UTME_MOCK_PRESETS.quick_40,
+  UTME_MOCK_PRESETS.half_80,
+  UTME_MOCK_PRESETS.full_180,
+];
+
+const EXTRA_AI_UTME_ELECTIVES: AlocSubjectOption[] = [
+  { id: 'Further Mathematics', slug: 'furthermaths', code: 'FTH', category: 'Sciences' },
+  { id: 'Agricultural Science', slug: 'agric', code: 'AGR', category: 'Sciences' },
+  { id: 'Computer Studies', slug: 'computer', code: 'CMP', category: 'Sciences' },
+  { id: 'Data Processing', slug: 'dataprocessing', code: 'DPR', category: 'Commercial' },
+  { id: 'Marketing', slug: 'marketing', code: 'MKT', category: 'Commercial' },
+  { id: 'French', slug: 'french', code: 'FRE', category: 'Arts' },
+];
+
+export function getUtmeElectiveSubjects(
+  source: CBTPracticeSource
+): AlocSubjectOption[] {
+  const alocElectives = ALOC_ARCHIVE_SUBJECTS.filter(
+    (s) => s.id !== UTME_COMPULSORY_SUBJECT && s.id !== 'Current Affairs'
+  );
+  if (source === 'past_questions') {
+    return alocElectives;
+  }
+  return [...alocElectives, ...EXTRA_AI_UTME_ELECTIVES];
+}
+
+export function getDefaultUtmeElectivesForProfile(params: {
+  profileSubjects?: string[] | null;
+  department?: string | null;
+  source: CBTPracticeSource;
+}): [CBTSubjectId, CBTSubjectId, CBTSubjectId] {
+  const allowed = getUtmeElectiveSubjects(params.source);
+  const allowedSet = new Set(allowed.map((s) => s.id));
+  const lowerToCanonical = new Map<string, CBTSubjectId>(
+    allowed.map((s) => [s.id.toLowerCase(), s.id])
+  );
+
+  const normalizeCandidate = (raw: string): CBTSubjectId | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (allowedSet.has(trimmed)) return trimmed;
+    const lower = trimmed.toLowerCase();
+    if (lowerToCanonical.has(lower)) return lowerToCanonical.get(lower)!;
+    if (lower.includes('crs') || lower.includes('christian religious')) {
+      return 'Christian Religious Studies';
+    }
+    if (lower.includes('irs') || lower.includes('islamic religious')) {
+      return 'Islamic Religious Studies';
+    }
+    if (lower.includes('account')) return 'Financial Accounting';
+    if (lower.includes('literature')) return 'Literature-in-English';
+    if (lower.includes('math') && !lower.includes('further')) return 'Mathematics';
+    return null;
+  };
+
+  const picked: CBTSubjectId[] = [];
+  const pushUnique = (sub: CBTSubjectId | null) => {
+    if (!sub || sub === UTME_COMPULSORY_SUBJECT) return;
+    if (!allowedSet.has(sub)) return;
+    if (!picked.includes(sub)) picked.push(sub);
+  };
+
+  if (Array.isArray(params.profileSubjects)) {
+    params.profileSubjects.forEach((s) => pushUnique(normalizeCandidate(s)));
+  }
+
+  const dept = (params.department || '').toLowerCase();
+  const departmentDefaults: CBTSubjectId[] = dept.includes('art')
+    ? ['Literature-in-English', 'Government', 'Christian Religious Studies']
+    : dept.includes('comm')
+    ? ['Mathematics', 'Economics', 'Financial Accounting']
+    : ['Mathematics', 'Physics', 'Chemistry'];
+
+  departmentDefaults.forEach((s) => pushUnique(s));
+
+  // Final safety fill in case any combination still has fewer than 3
+  for (const fallback of ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'Economics', 'Government']) {
+    if (picked.length >= 3) break;
+    pushUnique(fallback);
+  }
+
+  return [picked[0], picked[1], picked[2]];
+}
+
+export interface UtmeMockGenerationResult {
+  questions: CBTQuestion[];
+  source: CBTPracticeSource;
+  notice?: string;
+}
+
+const UTME_AI_CHUNK_SIZE = 20;
+
+async function generateAiBatchForUtmeSubject(params: {
+  subject: CBTSubjectId;
+  count: number;
+  sessionSeed: string;
+  subjectIndex: number;
+  totalSubjects: number;
+  seenNormalized: Set<string>;
+  onProgress?: (message: string) => void;
+}): Promise<{ questions: CBTQuestion[]; hadFallback: boolean }> {
+  const {
+    subject,
+    count,
+    sessionSeed,
+    subjectIndex,
+    totalSubjects,
+    seenNormalized,
+    onProgress,
+  } = params;
+
+  const historyExclude =
+    storageService.getSeenQuestionStemsForSubjects([subject], 40)[subject] || [];
+
+  const collected: CBTQuestion[] = [];
+  const totalBatches = Math.max(1, Math.ceil(count / UTME_AI_CHUNK_SIZE));
+  let hadError = false;
+
+  for (let batchIdx = 0; batchIdx < totalBatches; batchIdx += 1) {
+    const remaining = count - collected.length;
+    if (remaining <= 0) break;
+
+    const batchSize = Math.min(UTME_AI_CHUNK_SIZE, remaining);
+    if (onProgress) {
+      onProgress(
+        totalBatches > 1
+          ? `Generating ${subject} — Part ${batchIdx + 1} of ${totalBatches} (Subject ${
+              subjectIndex + 1
+            } of ${totalSubjects})...`
+          : `Generating ${subject} (${batchSize} UTME questions • Subject ${
+              subjectIndex + 1
+            } of ${totalSubjects})...`
+      );
+    }
+
+    const excludeList = [
+      ...collected.map((q) => q.questionText),
+      ...historyExclude,
+    ].slice(0, 45);
+
+    try {
+      const res = await callCbtGenerateEndpoint({
+        classLevel: 'SS3',
+        subjects: [subject],
+        questionCount: batchSize,
+        sessionSeed: `${sessionSeed}-s${subjectIndex + 1}-b${batchIdx + 1}`,
+        excludeStems: { [subject]: excludeList },
+      });
+
+      for (const rawQ of res.questions) {
+        const norm = normalizeStem(rawQ.questionText);
+        if (seenNormalized.has(norm)) continue;
+        seenNormalized.add(norm);
+        collected.push({
+          ...rawQ,
+          subject,
+          classLevel: 'SS3',
+          id: `${rawQ.id}-utme-${subjectIndex}-${collected.length}`,
+        });
+        if (collected.length >= count) break;
+      }
+    } catch {
+      hadError = true;
+      break;
+    }
+  }
+
+  let hadFallback = hadError;
+  if (collected.length < count) {
+    hadFallback = true;
+    const shortfall = count - collected.length;
+    const fallbackPool = buildShuffledFallbackExam({
+      classLevel: 'SS3',
+      selectedSubjects: [subject],
+      questionCount: shortfall,
+      excludeNormalizedStems: seenNormalized,
+    });
+
+    for (let i = 0; i < fallbackPool.length && collected.length < count; i += 1) {
+      const q = fallbackPool[i];
+      seenNormalized.add(normalizeStem(q.questionText));
+      collected.push({
+        ...q,
+        subject,
+        classLevel: 'SS3',
+        id: `${q.id}-utme-fb-${subjectIndex}-${collected.length}`,
+      });
+    }
+  }
+
+  return {
+    questions: collected.slice(0, count),
+    hadFallback,
+  };
+}
+
+export async function generateUtmeMockExam(params: {
+  subjects: CBTSubjectId[];
+  presetId: UtmeMockPresetId;
+  source: CBTPracticeSource;
+  pastExamYear?: string;
+  onProgress?: (message: string) => void;
+}): Promise<UtmeMockGenerationResult> {
+  const { subjects, presetId, source, pastExamYear = 'any', onProgress } = params;
+  const preset = UTME_MOCK_PRESETS[presetId] || UTME_MOCK_PRESETS.quick_40;
+  const orderedSubjects = subjects.slice(0, 4);
+  const sessionSeed = createUniqueSessionSeed();
+  const seenNormalized = new Set<string>();
+  const allQuestions: CBTQuestion[] = [];
+  const toppedUpSubjects: string[] = [];
+  let alocFailureCount = 0;
+  let firstAlocError: Error | null = null;
+
+  for (let subIdx = 0; subIdx < orderedSubjects.length; subIdx += 1) {
+    const subject = orderedSubjects[subIdx];
+    const targetCount =
+      subIdx === 0 ? preset.englishCount : preset.electiveCount;
+
+    if (source === 'past_questions') {
+      if (onProgress) {
+        onProgress(
+          `Loading Subject ${subIdx + 1} of ${orderedSubjects.length}: ${subject} (${targetCount} JAMB past questions)...`
+        );
+      }
+
+      let subjectQuestions: CBTQuestion[] = [];
+      try {
+        const res = await fetchRealPastQuestions({
+          subject,
+          examType: 'utme',
+          year: pastExamYear,
+          questionCount: targetCount,
+          classLevel: 'SS3',
+        });
+
+        for (const q of res.questions) {
+          const norm = normalizeStem(q.questionText);
+          if (seenNormalized.has(norm)) continue;
+          seenNormalized.add(norm);
+          subjectQuestions.push({
+            ...q,
+            subject,
+            classLevel: 'SS3',
+          });
+          if (subjectQuestions.length >= targetCount) break;
+        }
+      } catch (err: unknown) {
+        alocFailureCount += 1;
+        if (!firstAlocError) {
+          firstAlocError =
+            err instanceof Error
+              ? err
+              : new Error(`Could not load past questions for ${subject}.`);
+        }
+
+        // If the very first subject fails due to a missing/invalid ALOC API token, surface immediately
+        const msgLower = firstAlocError.message.toLowerCase();
+        if (
+          msgLower.includes('api key') ||
+          msgLower.includes('not configured') ||
+          msgLower.includes('rejected')
+        ) {
+          throw firstAlocError;
+        }
+      }
+
+      // If ALOC returned fewer than targetCount for this subject (e.g., 45 out of 60 available), top up cleanly
+      if (subjectQuestions.length < targetCount) {
+        const shortfall = targetCount - subjectQuestions.length;
+        if (onProgress) {
+          onProgress(
+            `Completing ${subject} (${subjectQuestions.length}/${targetCount} from archive — generating ${shortfall} extra UTME questions)...`
+          );
+        }
+        const topUp = await generateAiBatchForUtmeSubject({
+          subject,
+          count: shortfall,
+          sessionSeed: `${sessionSeed}-topup`,
+          subjectIndex: subIdx,
+          totalSubjects: orderedSubjects.length,
+          seenNormalized,
+        });
+        subjectQuestions = [...subjectQuestions, ...topUp.questions];
+        toppedUpSubjects.push(subject);
+      }
+
+      allQuestions.push(...subjectQuestions.slice(0, targetCount));
+    } else {
+      const generated = await generateAiBatchForUtmeSubject({
+        subject,
+        count: targetCount,
+        sessionSeed,
+        subjectIndex: subIdx,
+        totalSubjects: orderedSubjects.length,
+        seenNormalized,
+        onProgress,
+      });
+
+      if (generated.hadFallback) {
+        toppedUpSubjects.push(subject);
+      }
+
+      allQuestions.push(...generated.questions);
+    }
+  }
+
+  if (source === 'past_questions' && alocFailureCount >= orderedSubjects.length && firstAlocError) {
+    throw firstAlocError;
+  }
+
+  storageService.recordSeenQuestionStems(allQuestions);
+
+  let notice: string | undefined;
+  if (toppedUpSubjects.length > 0) {
+    notice =
+      source === 'past_questions'
+        ? `Some archive counts were smaller than the ${preset.label} target (${toppedUpSubjects.join(
+            ', '
+          )}), so NaijaPass topped them up with fresh UTME-standard questions to deliver your full ${
+            allQuestions.length
+          }-question mock.`
+        : `Live AI generation needed offline syllabus top-up for ${toppedUpSubjects.join(
+            ', '
+          )} to complete all ${allQuestions.length} questions.`;
+  }
+
+  return {
+    questions: allQuestions,
+    source,
+    notice,
+  };
+}
+
 

@@ -146,6 +146,15 @@ export type CBTPracticeSource = 'past_questions' | 'ai_infinite';
 
 export type PastQuestionExamBoard = 'utme' | 'wassce' | 'neco' | 'post-utme';
 
+export type UtmeMockPresetId = 'quick_40' | 'half_80' | 'full_180';
+
+export interface UtmeSubjectScoreBreakdown {
+  subject: CBTSubjectId;
+  correct: number;
+  total: number;
+  scoreOutOf100: number;
+}
+
 export interface CBTQuestion {
   id: string;
   classLevel: ClassLevelId;
@@ -205,6 +214,8 @@ export interface ExamConfiguration {
   practiceSource?: CBTPracticeSource;
   pastExamBoard?: PastQuestionExamBoard;
   pastExamYear?: string;
+  isUtmeMock?: boolean;
+  utmeMockPreset?: UtmeMockPresetId;
 }
 
 export interface ActiveExamSessionDraft {
@@ -267,6 +278,9 @@ export interface CompletedExamRecord {
   scorePercentage: number;
   timeSpentSeconds: number;
   topicSnapshots: TopicAttemptSnapshot[];
+  isUtmeMock?: boolean;
+  utmeAggregateScore?: number;
+  utmeSubjectScores?: UtmeSubjectScoreBreakdown[];
 }
 
 export interface TopicMasteryRecord {

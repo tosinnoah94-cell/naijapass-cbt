@@ -29,7 +29,6 @@ import {
 import {
   isValidClassLevel,
   getDefaultSubjectForClass,
-  getDefaultMockSubjectsForClass,
 } from '../data/curriculumData';
 import {
   getSubjectsForClass,
@@ -43,11 +42,17 @@ import {
   explainQuestionWithGeminiTeacher,
   fetchRealPastQuestions,
   generateDynamicCBTExam,
+  generateUtmeMockExam,
+  getDefaultUtmeElectivesForProfile,
   GeminiQuestionExplanation,
   PAST_EXAM_BOARDS,
+  UTME_COMPULSORY_SUBJECT,
+  UTME_MOCK_PRESETS,
 } from '../services/cbtGeminiClient';
+import { useAuth } from '../context/AuthContext';
 import ExamSetup from '../components/cbt/ExamSetup';
 import ExamHeader from '../components/cbt/ExamHeader';
+import CBTCalculator from '../components/cbt/CBTCalculator';
 import QuestionView from '../components/cbt/QuestionView';
 import QuestionPalette from '../components/cbt/QuestionPalette';
 import SubmitModal from '../components/cbt/SubmitModal';
@@ -61,14 +66,24 @@ export default function ExamEngine() {
   }, []);
 
   const [searchParams, setSearchParams] = useSearchParams();
+  const { profile: authProfile } = useAuth();
   const initialClassParam = searchParams.get('class');
   const initialSubjectParam = searchParams.get('subject');
   const initialTopicParam = searchParams.get('topic');
   const initialSourceParam = searchParams.get('source');
   const initialBoardParam = searchParams.get('board');
+  const initialModeParam = searchParams.get('mode');
+
+  const isInitialUtmeMock =
+    initialModeParam === 'utme-mock' ||
+    initialSubjectParam === 'Full 4-Subject UTME Mock';
 
   const initialPracticeSource: CBTPracticeSource =
-    initialSourceParam === 'past_questions' ? 'past_questions' : 'ai_infinite';
+    initialSourceParam === 'past_questions'
+      ? 'past_questions'
+      : isInitialUtmeMock
+      ? 'past_questions'
+      : 'ai_infinite';
 
   const initialPastExamBoard: PastQuestionExamBoard =
     initialBoardParam === 'wassce' ||
@@ -84,9 +99,22 @@ export default function ExamEngine() {
     []
   );
 
-  const initialClassLevel: ClassLevelId = isValidClassLevel(initialClassParam)
+  const effectiveCoreSubjects = useMemo(
+    () =>
+      authProfile?.core_subjects && authProfile.core_subjects.length > 0
+        ? authProfile.core_subjects
+        : savedStudentProfile.targetSubjects,
+    [authProfile?.core_subjects, savedStudentProfile.targetSubjects]
+  );
+
+  const effectiveDepartment =
+    authProfile?.department || savedStudentProfile.department;
+
+  const initialClassLevel: ClassLevelId = isInitialUtmeMock
+    ? 'SS3'
+    : isValidClassLevel(initialClassParam)
     ? initialClassParam
-    : savedStudentProfile.classLevel || 'SS1';
+    : authProfile?.class_level || savedStudentProfile.classLevel || 'SS1';
 
   const initialClassSubjects = useMemo(
     () => getSubjectsForClass(initialClassLevel),
@@ -94,19 +122,16 @@ export default function ExamEngine() {
   );
 
   const initialSelectedSubjects = useMemo<CBTSubjectId[]>(() => {
-    const validIds = new Set(initialClassSubjects.map((s) => s.id));
-    if (initialSubjectParam === 'Full 4-Subject UTME Mock') {
-      const profileMock = savedStudentProfile.targetSubjects
-        .filter((s: string) => validIds.has(s))
-        .slice(0, 4);
-      if (profileMock.length >= 2) return profileMock;
-
-      const mockDefaults = getDefaultMockSubjectsForClass(
-        initialClassLevel,
-        4
-      ).filter((s: string) => validIds.has(s));
-      if (mockDefaults.length > 0) return mockDefaults;
+    if (isInitialUtmeMock) {
+      const electives = getDefaultUtmeElectivesForProfile({
+        profileSubjects: effectiveCoreSubjects,
+        department: effectiveDepartment,
+        source: initialPracticeSource,
+      });
+      return [UTME_COMPULSORY_SUBJECT, ...electives];
     }
+
+    const validIds = new Set(initialClassSubjects.map((s) => s.id));
     if (initialSubjectParam) {
       const requested = initialSubjectParam
         .split(',')
@@ -116,7 +141,7 @@ export default function ExamEngine() {
     }
 
     // Default Exam Settings: Pre-select the student's core subjects from their profile
-    const profileCoreSubjects = savedStudentProfile.targetSubjects
+    const profileCoreSubjects = effectiveCoreSubjects
       .filter((s: string) => validIds.has(s))
       .slice(0, 4);
     if (profileCoreSubjects.length > 0) {
@@ -125,10 +150,13 @@ export default function ExamEngine() {
 
     return [getDefaultSubjectForClass(initialClassLevel)];
   }, [
+    isInitialUtmeMock,
+    effectiveCoreSubjects,
+    effectiveDepartment,
+    initialPracticeSource,
     initialSubjectParam,
     initialClassSubjects,
     initialClassLevel,
-    savedStudentProfile.targetSubjects,
   ]);
 
   const initialSelectedTopics = useMemo<Record<CBTSubjectId, string[]>>(() => {
@@ -175,19 +203,28 @@ export default function ExamEngine() {
   >(null);
   const [explainError, setExplainError] = useState<string | null>(null);
   const [showTopicInExam, setShowTopicInExam] = useState<boolean>(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState<boolean>(false);
   const [config, setConfig] = useState<ExamConfiguration>({
     classLevel: initialClassLevel,
     selectedSubjects: initialSelectedSubjects,
     selectedTopics: initialSelectedTopics,
-    questionCount: Math.min(
-      Math.max(1, initialPoolSize),
-      initialSelectedSubjects.length > 1 ? 40 : 20
-    ),
+    questionCount: isInitialUtmeMock
+      ? UTME_MOCK_PRESETS.quick_40.totalQuestions
+      : Math.min(
+          Math.max(1, initialPoolSize),
+          initialSelectedSubjects.length > 1 ? 40 : 20
+        ),
     mode: 'timed_mock',
-    durationMinutes: initialSelectedSubjects.length > 1 ? 30 : 15,
+    durationMinutes: isInitialUtmeMock
+      ? UTME_MOCK_PRESETS.quick_40.durationMinutes
+      : initialSelectedSubjects.length > 1
+      ? 30
+      : 15,
     practiceSource: initialPracticeSource,
     pastExamBoard: initialPastExamBoard,
     pastExamYear: 'any',
+    isUtmeMock: isInitialUtmeMock,
+    utmeMockPreset: 'quick_40',
   });
 
   const [pendingRecoveryDraft, setPendingRecoveryDraft] =
@@ -273,6 +310,7 @@ export default function ExamEngine() {
   const handleTimeUp = useCallback(() => {
     storageService.clearActiveExamSession();
     setPendingRecoveryDraft(null);
+    setIsCalculatorOpen(false);
     setIsSubmitted(true);
     setIsSubmitModalOpen(false);
     setStage('results');
@@ -291,7 +329,19 @@ export default function ExamEngine() {
       ? Math.max(0, totalExamSeconds - remainingSeconds)
       : elapsedPracticeSeconds;
 
+  const remainingSecondsRef = useRef<number>(remainingSeconds);
+  const elapsedPracticeSecondsRef = useRef<number>(elapsedPracticeSeconds);
+  const lastTimerPersistAtRef = useRef<number>(0);
+
   useEffect(() => {
+    remainingSecondsRef.current = remainingSeconds;
+  }, [remainingSeconds]);
+
+  useEffect(() => {
+    elapsedPracticeSecondsRef.current = elapsedPracticeSeconds;
+  }, [elapsedPracticeSeconds]);
+
+  const persistCurrentActiveSnapshot = useCallback(() => {
     if (
       stage !== 'active' ||
       isSubmitted ||
@@ -308,9 +358,10 @@ export default function ExamEngine() {
       answers,
       flaggedIds,
       currentIndex,
-      remainingSeconds,
-      elapsedPracticeSeconds,
+      remainingSeconds: remainingSecondsRef.current,
+      elapsedPracticeSeconds: elapsedPracticeSecondsRef.current,
     });
+    lastTimerPersistAtRef.current = Date.now();
   }, [
     stage,
     isSubmitted,
@@ -320,13 +371,70 @@ export default function ExamEngine() {
     answers,
     flaggedIds,
     currentIndex,
+  ]);
+
+  // Save immediately whenever answers, flags, question index, or question paper change
+  useEffect(() => {
+    persistCurrentActiveSnapshot();
+  }, [persistCurrentActiveSnapshot]);
+
+  // Throttle timer-only writes to every 5 seconds to avoid excessive localStorage churn
+  useEffect(() => {
+    if (
+      stage !== 'active' ||
+      isSubmitted ||
+      isPreparingPaper ||
+      sessionQuestions.length === 0
+    ) {
+      return;
+    }
+
+    if (Date.now() - lastTimerPersistAtRef.current >= 5000) {
+      persistCurrentActiveSnapshot();
+    }
+  }, [
     remainingSeconds,
     elapsedPracticeSeconds,
+    stage,
+    isSubmitted,
+    isPreparingPaper,
+    sessionQuestions.length,
+    persistCurrentActiveSnapshot,
+  ]);
+
+  // Flush exact remaining time right before a page refresh or tab close
+  useEffect(() => {
+    if (
+      stage !== 'active' ||
+      isSubmitted ||
+      isPreparingPaper ||
+      sessionQuestions.length === 0
+    ) {
+      return;
+    }
+
+    const handlePageFlush = () => {
+      persistCurrentActiveSnapshot();
+    };
+
+    window.addEventListener('beforeunload', handlePageFlush);
+    window.addEventListener('pagehide', handlePageFlush);
+    return () => {
+      window.removeEventListener('beforeunload', handlePageFlush);
+      window.removeEventListener('pagehide', handlePageFlush);
+    };
+  }, [
+    stage,
+    isSubmitted,
+    isPreparingPaper,
+    sessionQuestions.length,
+    persistCurrentActiveSnapshot,
   ]);
 
   const submitExam = useCallback(() => {
     storageService.clearActiveExamSession();
     setPendingRecoveryDraft(null);
+    setIsCalculatorOpen(false);
 
     if (!hasRecordedSessionRef.current && sessionQuestions.length > 0) {
       hasRecordedSessionRef.current = true;
@@ -337,6 +445,7 @@ export default function ExamEngine() {
         questions: sessionQuestions,
         answers,
         timeSpentSeconds,
+        isUtmeMock: Boolean(config.isUtmeMock),
       });
     }
     setIsSubmitted(true);
@@ -346,6 +455,7 @@ export default function ExamEngine() {
     config.classLevel,
     config.selectedSubjects,
     config.mode,
+    config.isUtmeMock,
     sessionQuestions,
     answers,
     timeSpentSeconds,
@@ -359,6 +469,7 @@ export default function ExamEngine() {
     ) {
       storageService.clearActiveExamSession();
       setPendingRecoveryDraft(null);
+      setIsCalculatorOpen(false);
       hasRecordedSessionRef.current = true;
       recordCompletedExamSession({
         classLevel: config.classLevel,
@@ -367,6 +478,7 @@ export default function ExamEngine() {
         questions: sessionQuestions,
         answers,
         timeSpentSeconds,
+        isUtmeMock: Boolean(config.isUtmeMock),
       });
     }
   }, [
@@ -374,6 +486,7 @@ export default function ExamEngine() {
     config.classLevel,
     config.selectedSubjects,
     config.mode,
+    config.isUtmeMock,
     sessionQuestions,
     answers,
     timeSpentSeconds,
@@ -399,7 +512,9 @@ export default function ExamEngine() {
     setPracticeAiExplanations({});
     setExplainingQuestionId(null);
     setExplainError(null);
+    setIsCalculatorOpen(false);
 
+    const isUtmeMock = Boolean(config.isUtmeMock);
     const isPastQuestions = config.practiceSource === 'past_questions';
     const activeBoard = config.pastExamBoard || 'utme';
     const activeYear = config.pastExamYear || 'any';
@@ -407,7 +522,9 @@ export default function ExamEngine() {
       PAST_EXAM_BOARDS.find((b) => b.id === activeBoard)?.label || 'UTME';
 
     setPreparingMessage(
-      isPastQuestions
+      isUtmeMock
+        ? `Preparing your 4-Subject JAMB UTME Mock (${config.questionCount} questions across 4 subjects)...`
+        : isPastQuestions
         ? `Loading verified ${boardLabel}${
             activeYear !== 'any' ? ` ${activeYear}` : ''
           } past questions from the archive...`
@@ -422,6 +539,44 @@ export default function ExamEngine() {
     setElapsedPracticeSeconds(0);
     setIsSubmitModalOpen(false);
     resetTimer(config.durationMinutes * 60);
+
+    if (isUtmeMock) {
+      try {
+        const utmeResult = await generateUtmeMockExam({
+          subjects: config.selectedSubjects,
+          presetId: config.utmeMockPreset || 'quick_40',
+          source: config.practiceSource || 'past_questions',
+          pastExamYear: activeYear,
+          onProgress: (msg) => {
+            if (generationRunIdRef.current === runId) {
+              setPreparingMessage(msg);
+            }
+          },
+        });
+
+        if (generationRunIdRef.current !== runId) {
+          return;
+        }
+
+        setActiveGeneratedQuestions(utmeResult.questions);
+        setOfflineFallbackNotice(utmeResult.notice || null);
+        resetTimer(config.durationMinutes * 60);
+        setIsPreparingPaper(false);
+        setStage('active');
+      } catch (err: unknown) {
+        if (generationRunIdRef.current !== runId) {
+          return;
+        }
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Could not prepare the 4-subject UTME mock paper. Please retry or switch question source.';
+        setSetupError(message);
+        setIsPreparingPaper(false);
+        setStage('setup');
+      }
+      return;
+    }
 
     if (isPastQuestions) {
       try {
@@ -615,7 +770,14 @@ export default function ExamEngine() {
   }, [sessionQuestions.length]);
 
   useEffect(() => {
-    if (stage !== 'active' || isSubmitModalOpen || isSubmitted) return;
+    if (
+      stage !== 'active' ||
+      isSubmitModalOpen ||
+      isSubmitted ||
+      isCalculatorOpen
+    ) {
+      return;
+    }
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -646,6 +808,7 @@ export default function ExamEngine() {
     stage,
     isSubmitModalOpen,
     isSubmitted,
+    isCalculatorOpen,
     handleSelectOption,
     handleNext,
     handlePrev,
@@ -670,9 +833,15 @@ export default function ExamEngine() {
     <div className="min-h-screen bg-brand-bg text-slate-900 flex flex-col">
       {stage === 'active' && !isPreparingPaper && (
         <ExamHeader
-          currentSubject={`${config.classLevel} • ${currentSubjectLabel}`}
+          currentSubject={
+            config.isUtmeMock
+              ? currentSubjectLabel
+              : `${config.classLevel} • ${currentSubjectLabel}`
+          }
+          activeSubjectId={currentSubjectLabel}
           subjectRanges={subjectRanges}
           mode={config.mode}
+          isUtmeMock={Boolean(config.isUtmeMock)}
           formattedTime={
             config.mode === 'practice'
               ? `Elapsed ${practiceFormattedTime}`
@@ -681,6 +850,8 @@ export default function ExamEngine() {
           isLowTime={config.mode === 'timed_mock' && isLowTime}
           answeredCount={answeredCount}
           totalQuestions={sessionQuestions.length}
+          isCalculatorOpen={isCalculatorOpen}
+          onToggleCalculator={() => setIsCalculatorOpen((prev) => !prev)}
           onJumpToSubject={(idx) => setCurrentIndex(idx)}
           onRequestSubmit={() => setIsSubmitModalOpen(true)}
         />
@@ -697,30 +868,40 @@ export default function ExamEngine() {
         {!isPreparingPaper && stage === 'setup' && pendingRecoveryDraft && (
           <div
             role="region"
-            aria-label="Resume Previous Examination"
+            aria-label="Resume Unfinished Exam"
             className="max-w-4xl mx-auto mb-6 bg-brand-navy text-white rounded-3xl p-6 sm:p-7 shadow-lg border-2 border-brand-green/60 flex flex-col md:flex-row md:items-center justify-between gap-6"
           >
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-green/20 text-brand-green text-xs font-extrabold">
-                <Clock className="w-3.5 h-3.5" />
-                <span>Saved Session Detected</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-green/20 text-brand-green text-xs font-extrabold">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Unfinished Exam Saved</span>
+                </span>
+                {pendingRecoveryDraft.config.isUtmeMock && (
+                  <span className="px-2.5 py-1 rounded-full bg-amber-400/20 text-amber-200 text-xs font-extrabold">
+                    4-Subject UTME Mock (/400)
+                  </span>
+                )}
               </div>
               <h2 className="text-xl sm:text-2xl font-extrabold">
-                Resume Previous Examination?
+                Resume Unfinished Exam
               </h2>
               <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
                 <strong>
-                  {pendingRecoveryDraft.config.classLevel} •{' '}
-                  {pendingRecoveryDraft.config.selectedSubjects.join(', ')}
+                  {pendingRecoveryDraft.config.isUtmeMock
+                    ? pendingRecoveryDraft.config.selectedSubjects.join(' • ')
+                    : `${pendingRecoveryDraft.config.classLevel} • ${pendingRecoveryDraft.config.selectedSubjects.join(', ')}`}
                 </strong>{' '}
                 (
-                {pendingRecoveryDraft.config.mode === 'timed_mock'
+                {pendingRecoveryDraft.config.isUtmeMock
+                  ? 'JAMB UTME Timed Mock'
+                  : pendingRecoveryDraft.config.mode === 'timed_mock'
                   ? 'Timed Mock CBT'
                   : 'Practice Mode'}
                 ) —{' '}
                 <span className="text-brand-green font-bold">
                   {Object.keys(pendingRecoveryDraft.answers || {}).length} of{' '}
-                  {pendingRecoveryDraft.questions.length} Answered
+                  {pendingRecoveryDraft.questions.length} Saved Answers
                 </span>{' '}
                 • Question {(pendingRecoveryDraft.currentIndex || 0) + 1} •{' '}
                 {pendingRecoveryDraft.config.mode === 'timed_mock'
@@ -744,7 +925,7 @@ export default function ExamEngine() {
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>Resume</span>
+                <span>Resume Exam</span>
               </button>
 
               <button
@@ -763,6 +944,8 @@ export default function ExamEngine() {
           <ExamSetup
             subjects={availableSubjectsForClass}
             config={config}
+            profileCoreSubjects={effectiveCoreSubjects}
+            profileDepartment={effectiveDepartment}
             onUpdateConfig={handleUpdateConfig}
             onStartExam={startExamSession}
             setupError={setupError}
@@ -983,17 +1166,26 @@ export default function ExamEngine() {
             answers={answers}
             flaggedIds={flaggedIds}
             timeSpentSeconds={timeSpentSeconds}
+            isUtmeMock={Boolean(config.isUtmeMock)}
             onRetake={startExamSession}
             onReconfigure={() => {
               storageService.clearActiveExamSession();
               setPendingRecoveryDraft(null);
               setResumedQuestions(null);
               setIsSubmitted(false);
+              setIsCalculatorOpen(false);
               setStage('setup');
             }}
           />
         )}
       </main>
+
+      {stage === 'active' && !isPreparingPaper && (
+        <CBTCalculator
+          isOpen={isCalculatorOpen}
+          onClose={() => setIsCalculatorOpen(false)}
+        />
+      )}
 
       <SubmitModal
         isOpen={isSubmitModalOpen}
