@@ -1,0 +1,8 @@
+{
+  "name": "NaijaPass CBT",
+  "description": "Prepare smarter and practise better with NaijaPass CBT — interactive CBT mock exams, Mistake Bank, and Gemini Study Assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

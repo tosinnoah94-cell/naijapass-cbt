@@ -303,17 +303,8 @@ export interface StudentGrowthReport {
 }
 
 // ==========================================
-// 5. PLATFORM HIERARCHY & GEMINI API TEACHER
+// 5. DOCUMENT KNOWLEDGE & STUDY ASSISTANT
 // ==========================================
-export type AIProviderId = 'gemini' | 'openai' | 'claude' | 'grok';
-
-export interface AIProviderMetadata {
-  id: AIProviderId;
-  name: string;
-  vendor: string;
-  modelLabel: string;
-  personaTagline?: string;
-}
 
 export type DocumentContentType =
   | 'Topic'
@@ -488,48 +479,34 @@ export interface UploadedStudyFile {
   uploadedAtIso: string;
 }
 
-export interface LecturerTopicLesson {
-  topicId: string;
+export type StudyScopeType =
+  | 'entire-document'
+  | 'specific-topic'
+  | 'specific-subtopic';
+
+export interface StudyTeacherLesson {
   topicTitle: string;
-  parentSubject?: string;
-  academicCategory?: AcceptedAcademicTopicType;
-  confidenceScore?: number;
-  locationLabel?: string;
-  subtopicsList?: string[];
-  conceptsList?: HierarchyConceptNode[];
-  formulaNodes?: HierarchyFormulaNode[];
-  workedExampleNodes?: HierarchyWorkedExampleNode[];
   conceptExplanation: string;
-  keyFormulasAndDerivations?: string[];
+  keyFormulas: string[];
   whyStudentsGetConfused: string;
   commonMisconceptions: string;
   examinerTricks: string;
   realLifeApplications: string;
-  whatCanAppearInExams: string;
-  compareSimilarConcepts: string;
   studyTips: string;
 }
 
-export interface TeacherInsightCard {
-  topicId?: string;
-  topic: string;
-  beyondTheNotesInsights: string[];
-}
-
-export interface HumanLecturerGuide {
-  teachingScope: 'entire-document' | 'specific-topic' | 'specific-subtopic';
-  selectedTopicId?: string;
+export interface StudyTeacherLecture {
+  scope: StudyScopeType;
+  scopeLabel: string;
+  subject: string;
   lecturerIntro: string;
-  learningHierarchy?: SubjectLearningHierarchy;
-  topicLessons: LecturerTopicLesson[];
-  teacherInsights: TeacherInsightCard[];
+  lessons: StudyTeacherLesson[];
 }
 
 export interface StudySummaryRecord {
   id: string;
   mode: 'note-summary' | 'topic-explanation' | 'revision-notes';
   studyMode: 'curriculum' | 'document';
-  providerId?: AIProviderId;
   classLevel?: ClassLevelId;
   subject?: string;
   topic?: string;
@@ -540,7 +517,7 @@ export interface StudySummaryRecord {
   title: string;
   overview: string;
   shortSummary: string;
-  lecturerGuide?: HumanLecturerGuide;
+  teacherLecture?: StudyTeacherLecture;
   keyTakeaways: string[];
   detailedSections: {
     heading: string;
@@ -554,7 +531,6 @@ export interface StudySummaryRecord {
 export interface StudyFlashcard {
   id: string;
   studyMode: 'curriculum' | 'document';
-  providerId?: AIProviderId;
   classLevel?: ClassLevelId;
   subject?: string;
   topic?: string;

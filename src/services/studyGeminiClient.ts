@@ -1,0 +1,319 @@
+import {
+  CBTOptionKey,
+  CBTQuestion,
+  ClassLevelId,
+  QuestionDifficulty,
+  StudyFlashcard,
+  StudyScopeType,
+  StudySummaryRecord,
+  StudyTeacherLecture,
+  SubjectLearningHierarchy,
+  UploadedStudyFile,
+} from '../types';
+import { storageService } from './storageService';
+
+async function postStudyApi<T>(
+  endpoint: string,
+  payload: Record<string, unknown>
+): Promise<T> {
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  const rawText = await response.text();
+  let parsed: Record<string, unknown> | null = null;
+
+  if (rawText.trim()) {
+    try {
+      parsed = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      if (!response.ok) {
+        throw new Error(
+          `Study server returned HTTP ${response.status} instead of JSON. Please refresh or restart the preview server.`
+        );
+      }
+      throw new Error(
+        'Study server returned an unexpected non-JSON response. Please refresh and try again.'
+      );
+    }
+  }
+
+  if (!response.ok) {
+    const serverErr =
+      parsed && typeof parsed.error === 'string'
+        ? parsed.error
+        : `Request to ${endpoint} failed with status ${response.status}.`;
+    throw new Error(serverErr);
+  }
+
+  if (!parsed) {
+    throw new Error('Study server returned an empty response.');
+  }
+
+  return parsed as T;
+}
+
+function stableHash(input: string): string {
+  let hash = 2166136261;
+  const normalized = input.toLowerCase().replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < normalized.length; i += 1) {
+    hash ^= normalized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function normalizeOptionKey(raw: string): CBTOptionKey {
+  const upper = (raw || 'A').trim().toUpperCase().charAt(0);
+  if (upper === 'A' || upper === 'B' || upper === 'C' || upper === 'D') {
+    return upper;
+  }
+  return 'A';
+}
+
+function normalizeDifficulty(raw: string): QuestionDifficulty {
+  const lower = (raw || 'medium').trim().toLowerCase();
+  if (lower === 'easy' || lower === 'medium' || lower === 'hard') {
+    return lower;
+  }
+  return 'medium';
+}
+
+interface HierarchyApiResponse {
+  hierarchy: SubjectLearningHierarchy;
+}
+
+interface LectureApiResponse {
+  lecture: {
+    title: string;
+    overview: string;
+    shortSummary: string;
+    lecturerIntro: string;
+    scope: StudyScopeType;
+    scopeLabel: string;
+    subject: string;
+    lessons: StudyTeacherLecture['lessons'];
+    keyTakeaways: string[];
+    revisionChecklist: string[];
+    examTips: string[];
+  };
+}
+
+interface FlashcardsApiResponse {
+  cards: {
+    frontPrompt: string;
+    backAnswer: string;
+    topic: string;
+  }[];
+}
+
+interface QuizApiResponse {
+  questions: {
+    topic: string;
+    difficulty: string;
+    questionText: string;
+    optionA: string;
+    optionB: string;
+    optionC: string;
+    optionD: string;
+    correctOption: string;
+    explanation: string;
+  }[];
+}
+
+export interface StudyScopeRequest {
+  sourceFile?: UploadedStudyFile | null;
+  subject: string;
+  classLevel?: ClassLevelId;
+  scope: StudyScopeType;
+  topicTitle?: string;
+  subtopicTitle?: string;
+  count?: number;
+}
+
+export const studyGeminiClient = {
+  async extractLearningHierarchy(params: {
+    fullText: string;
+    documentTitle: string;
+    pageCount?: number;
+  }): Promise<SubjectLearningHierarchy> {
+    const data = await postStudyApi<HierarchyApiResponse>(
+      '/api/study/hierarchy',
+      {
+        fullText: params.fullText,
+        documentTitle: params.documentTitle,
+        pageCount: params.pageCount,
+      }
+    );
+    if (!data.hierarchy || !Array.isArray(data.hierarchy.topics)) {
+      throw new Error('Gemini did not return a valid topic hierarchy.');
+    }
+    return data.hierarchy;
+  },
+
+  async generateLecture(params: StudyScopeRequest): Promise<{
+    summaryRecord: StudySummaryRecord;
+    savedLibrary: StudySummaryRecord[];
+  }> {
+    const data = await postStudyApi<LectureApiResponse>('/api/study/lecture', {
+      fullText: params.sourceFile?.content,
+      documentTitle: params.sourceFile?.title,
+      subject: params.subject,
+      classLevel: params.classLevel || 'SS3',
+      scope: params.scope,
+      topicTitle: params.topicTitle,
+      subtopicTitle: params.subtopicTitle,
+    });
+
+    const lecture = data.lecture;
+    const isDocument = Boolean(params.sourceFile);
+    const nowIso = new Date().toISOString();
+
+    const summaryRecord: StudySummaryRecord = {
+      id: `study-lec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      mode:
+        params.scope === 'entire-document'
+          ? 'note-summary'
+          : 'topic-explanation',
+      studyMode: isDocument ? 'document' : 'curriculum',
+      classLevel: params.classLevel || 'SS3',
+      subject: lecture.subject || params.subject,
+      topic:
+        params.subtopicTitle ||
+        params.topicTitle ||
+        params.sourceFile?.title ||
+        params.subject,
+      detectedSubject: lecture.subject || params.subject,
+      detectedTopics: lecture.lessons.map((l) => l.topicTitle),
+      sourceFileId: params.sourceFile?.id,
+      sourceFileTitle: params.sourceFile?.title,
+      title: lecture.title || `${params.subject} Study Lecture`,
+      overview: lecture.overview || lecture.shortSummary || '',
+      shortSummary: lecture.shortSummary || lecture.overview || '',
+      teacherLecture: {
+        scope: lecture.scope,
+        scopeLabel: lecture.scopeLabel,
+        subject: lecture.subject || params.subject,
+        lecturerIntro: lecture.lecturerIntro || '',
+        lessons: lecture.lessons || [],
+      },
+      keyTakeaways: Array.isArray(lecture.keyTakeaways)
+        ? lecture.keyTakeaways
+        : [],
+      detailedSections: (lecture.lessons || []).map((lesson) => ({
+        heading: lesson.topicTitle,
+        body: lesson.conceptExplanation,
+      })),
+      revisionChecklist: Array.isArray(lecture.revisionChecklist)
+        ? lecture.revisionChecklist
+        : [],
+      examTips: Array.isArray(lecture.examTips) ? lecture.examTips : [],
+      createdAtIso: nowIso,
+    };
+
+    const savedLibrary = storageService.saveStudySummary(summaryRecord);
+    return { summaryRecord, savedLibrary };
+  },
+
+  async generateFlashcards(
+    params: StudyScopeRequest
+  ): Promise<StudyFlashcard[]> {
+    const data = await postStudyApi<FlashcardsApiResponse>(
+      '/api/study/flashcards',
+      {
+        fullText: params.sourceFile?.content,
+        documentTitle: params.sourceFile?.title,
+        subject: params.subject,
+        classLevel: params.classLevel || 'SS3',
+        scope: params.scope,
+        topicTitle: params.topicTitle,
+        subtopicTitle: params.subtopicTitle,
+        count: params.count || 8,
+      }
+    );
+
+    const isDocument = Boolean(params.sourceFile);
+    const nowIso = new Date().toISOString();
+
+    return (data.cards || []).map((card, idx) => ({
+      id: `ai-card-${Date.now()}-${idx}`,
+      studyMode: isDocument ? 'document' : 'curriculum',
+      classLevel: params.classLevel || 'SS3',
+      subject: params.subject,
+      topic:
+        card.topic ||
+        params.subtopicTitle ||
+        params.topicTitle ||
+        params.sourceFile?.title ||
+        params.subject,
+      detectedSubject: params.subject,
+      sourceFileId: params.sourceFile?.id,
+      sourceFileTitle: params.sourceFile?.title,
+      frontPrompt: card.frontPrompt,
+      backAnswer: card.backAnswer,
+      confidenceLevel: 'learning',
+      createdAtIso: nowIso,
+    }));
+  },
+
+  async generatePracticeQuiz(
+    params: StudyScopeRequest
+  ): Promise<CBTQuestion[]> {
+    const data = await postStudyApi<QuizApiResponse>('/api/study/quiz', {
+      fullText: params.sourceFile?.content,
+      documentTitle: params.sourceFile?.title,
+      subject: params.subject,
+      classLevel: params.classLevel || 'SS3',
+      scope: params.scope,
+      topicTitle: params.topicTitle,
+      subtopicTitle: params.subtopicTitle,
+      count: params.count || 6,
+    });
+
+    const classLevel: ClassLevelId = params.classLevel || 'SS3';
+    const subject = params.subject;
+
+    return (data.questions || []).map((raw) => {
+      const topic =
+        raw.topic?.trim() ||
+        params.subtopicTitle ||
+        params.topicTitle ||
+        params.sourceFile?.title ||
+        subject;
+      const correctOption = normalizeOptionKey(raw.correctOption);
+      const id = `study-cbt-${stableHash(
+        `${classLevel}|${subject}|${topic}|${raw.questionText}`
+      )}`;
+
+      return {
+        id,
+        classLevel,
+        subject,
+        topic,
+        difficulty: normalizeDifficulty(raw.difficulty),
+        estimatedTime: 45,
+        questionText: raw.questionText.trim(),
+        options: {
+          A: raw.optionA.trim(),
+          B: raw.optionB.trim(),
+          C: raw.optionC.trim(),
+          D: raw.optionD.trim(),
+        },
+        correctOption,
+        correctAnswer: correctOption,
+        explanation: raw.explanation.trim(),
+      };
+    });
+  },
+
+  recordQuizMistake(question: CBTQuestion, selectedOption: CBTOptionKey): void {
+    if (selectedOption === question.correctOption) {
+      return;
+    }
+    storageService.captureExamMistakes([question], {
+      [question.id]: selectedOption,
+    });
+  },
+};
