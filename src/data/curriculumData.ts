@@ -1,4 +1,4 @@
-import type { ClassLevelId, SubjectDepartment } from '../types';
+import type { ClassLevelId, SubjectDepartment } from '../types/index.js';
 
 export interface RawSubjectSyllabus {
   code: string;

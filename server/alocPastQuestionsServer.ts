@@ -4,7 +4,7 @@ import type {
   CBTQuestion,
   ClassLevelId,
   PastQuestionExamBoard,
-} from '../src/types/index.ts';
+} from '../src/types/index.js';
 
 const ALOC_V1_ENDPOINT = 'https://dev.aloc.com.ng/api/v1/questions';
 const ALOC_PAGE_LIMIT = 15;

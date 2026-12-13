@@ -9,18 +9,18 @@ import {
   generateLearningHierarchy,
   generateLessonDeepDive,
   generateTeacherLecture,
-} from './server/geminiStudyServer.ts';
+} from './server/geminiStudyServer.js';
 import {
   explainPastQuestionWithGemini,
   generateDynamicCbtExam,
-} from './server/geminiCbtServer.ts';
+} from './server/geminiCbtServer.js';
 import {
   AlocApiError,
   fetchAlocPastQuestions,
   resolvePastQuestionBoard,
-} from './server/alocPastQuestionsServer.ts';
-import { isValidClassLevel } from './src/data/curriculumData.ts';
-import type { CBTOptionKey } from './src/types/index.ts';
+} from './server/alocPastQuestionsServer.js';
+import { isValidClassLevel } from './src/data/curriculumData.js';
+import type { CBTOptionKey } from './src/types/index.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';

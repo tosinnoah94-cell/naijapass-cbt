@@ -3,13 +3,13 @@ import { GoogleGenAI, Type } from '@google/genai';
 import {
   NAPPS_CURRICULUM_SYLLABUS,
   VALID_CLASS_LEVELS,
-} from '../src/data/curriculumData.ts';
+} from '../src/data/curriculumData.js';
 import type {
   CBTOptionKey,
   CBTQuestion,
   ClassLevelId,
   QuestionDifficulty,
-} from '../src/types/index.ts';
+} from '../src/types/index.js';
 
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const OPTION_KEYS: CBTOptionKey[] = ['A', 'B', 'C', 'D'];
