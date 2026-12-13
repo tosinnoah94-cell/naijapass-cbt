@@ -1,6 +1,17 @@
 import React, { useState } from 'react';
-import { Bell, Menu, Sparkles, CheckCircle2 } from 'lucide-react';
+import {
+  Bell,
+  Menu,
+  Sparkles,
+  CheckCircle2,
+  Cloud,
+  CloudOff,
+  LogIn,
+  LogOut,
+  Loader2,
+} from 'lucide-react';
 import Sidebar from '../components/Sidebar';
+import { useAuth } from '../context/AuthContext';
 import { DashboardNavId, StudentProfileDemo } from '../types';
 
 interface DashboardLayoutProps {
@@ -8,6 +19,7 @@ interface DashboardLayoutProps {
   onSelectTab: (tab: DashboardNavId) => void;
   student: StudentProfileDemo;
   mistakeCount?: number;
+  onOpenAuthModal?: (tab?: 'login' | 'signup') => void;
   children: React.ReactNode;
 }
 
@@ -16,10 +28,20 @@ export default function DashboardLayout({
   onSelectTab,
   student,
   mistakeCount = 0,
+  onOpenAuthModal,
   children,
 }: DashboardLayoutProps) {
+  const { user, loading: authLoading, syncStatus, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    await signOut();
+    setSigningOut(false);
+  };
 
   const demoNotifications = [
     {
@@ -118,17 +140,70 @@ export default function DashboardLayout({
             </div>
 
             <div className="flex items-center gap-3 pl-3 border-l border-slate-200">
-              <div className="w-10 h-10 rounded-xl bg-brand-navy text-white font-extrabold text-sm flex items-center justify-center shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-brand-navy text-white font-extrabold text-sm flex items-center justify-center shadow-xs shrink-0">
                 {student.avatarInitials}
               </div>
-              <div className="hidden md:block text-left">
-                <p className="text-sm font-extrabold text-brand-navy leading-none">
-                  {student.displayName}
-                </p>
-                <p className="text-[11px] font-medium text-slate-500 mt-1">
-                  {student.pathway}
+              <div className="hidden md:block text-left min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <p className="text-sm font-extrabold text-brand-navy leading-none truncate max-w-[160px]">
+                    {student.displayName}
+                  </p>
+                  {syncStatus === 'syncing' ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-extrabold shrink-0">
+                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                      <span>Syncing...</span>
+                    </span>
+                  ) : user && syncStatus === 'offline' ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-extrabold shrink-0">
+                      <CloudOff className="w-2.5 h-2.5" />
+                      <span>Offline Cache</span>
+                    </span>
+                  ) : user ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-green/15 border border-brand-green/30 text-brand-green text-[10px] font-extrabold shrink-0">
+                      <Cloud className="w-2.5 h-2.5" />
+                      <span>Cloud Synced</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-extrabold shrink-0">
+                      <span>Guest (Local Only)</span>
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] font-medium text-slate-500 mt-1 truncate max-w-[230px]">
+                  {student.planLabel}
                 </p>
               </div>
+
+              {!authLoading &&
+                (user ? (
+                  <button
+                    type="button"
+                    disabled={signingOut}
+                    onClick={handleSignOut}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-brand-bg hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 border border-slate-200 text-xs font-extrabold text-brand-navy transition-colors shrink-0"
+                  >
+                    {signingOut ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <LogOut className="w-3.5 h-3.5" />
+                    )}
+                    <span className="hidden sm:inline">Sign Out</span>
+                  </button>
+                ) : (
+                  onOpenAuthModal && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenAuthModal('signup')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-extrabold shadow-xs transition-colors shrink-0"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">
+                        Sign In / Save Progress
+                      </span>
+                      <span className="sm:hidden">Sign In</span>
+                    </button>
+                  )
+                ))}
             </div>
           </div>
         </header>

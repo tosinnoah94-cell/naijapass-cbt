@@ -151,7 +151,22 @@ function safeWriteJson<T>(key: string, value: T): void {
 }
 
 type MistakeBankListener = (items: MistakeBankItem[]) => void;
+type StorageSyncListener = () => void;
+
+export interface CloudSyncBridge {
+  onExamRecorded?: (record: CompletedExamRecord) => void;
+  onMistakesUpserted?: (items: MistakeBankItem[]) => void;
+  onMistakeDeleted?: (mistakeId: string) => void;
+  onMistakesBatchDeleted?: (mistakeIds: string[]) => void;
+  onMistakesCleared?: () => void;
+  onStudySummarySaved?: (summary: StudySummaryRecord) => void;
+  onStudySummaryDeleted?: (summaryId: string) => void;
+  onAllProgressCleared?: () => void;
+}
+
 const mistakeBankListeners = new Set<MistakeBankListener>();
+const storageSyncListeners = new Set<StorageSyncListener>();
+let cloudSyncBridge: CloudSyncBridge = {};
 
 function notifyMistakeBankListeners(items: MistakeBankItem[]): void {
   mistakeBankListeners.forEach((listener) => {
@@ -163,7 +178,32 @@ function notifyMistakeBankListeners(items: MistakeBankItem[]): void {
   });
 }
 
+function notifyStorageSyncListeners(): void {
+  storageSyncListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // Ignore individual subscriber errors
+    }
+  });
+}
+
 export const storageService = {
+  registerCloudSyncBridge(bridge: CloudSyncBridge): void {
+    cloudSyncBridge = bridge;
+  },
+
+  subscribeStorageSync(listener: StorageSyncListener): () => void {
+    storageSyncListeners.add(listener);
+    return () => {
+      storageSyncListeners.delete(listener);
+    };
+  },
+
+  notifySyncUpdated(): void {
+    notifyMistakeBankListeners(this.getMistakeBank());
+    notifyStorageSyncListeners();
+  },
   // =========================================================
   // PERSONALIZED STUDENT ONBOARDING PROFILE
   // =========================================================
@@ -374,6 +414,7 @@ export const storageService = {
   saveMistakeBank(items: MistakeBankItem[]): void {
     safeWriteJson(STORAGE_KEYS.MISTAKE_BANK, items);
     notifyMistakeBankListeners(items);
+    notifyStorageSyncListeners();
   },
 
   subscribeMistakeBank(listener: MistakeBankListener): () => void {
@@ -388,6 +429,7 @@ export const storageService = {
       (item: MistakeBankItem) => item.questionId !== mistakeId
     );
     this.saveMistakeBank(remaining);
+    cloudSyncBridge.onMistakeDeleted?.(mistakeId);
     return remaining;
   },
 
@@ -397,11 +439,13 @@ export const storageService = {
       (item: MistakeBankItem) => !idSet.has(item.questionId)
     );
     this.saveMistakeBank(remaining);
+    cloudSyncBridge.onMistakesBatchDeleted?.(mistakeIds);
     return remaining;
   },
 
   clearAllMistakes(): MistakeBankItem[] {
     this.saveMistakeBank([]);
+    cloudSyncBridge.onMistakesCleared?.();
     return [];
   },
 
@@ -419,6 +463,8 @@ export const storageService = {
     const nowIso = now.toISOString();
     const dateLabel = formatDateLabel(now);
 
+    const touchedItems: MistakeBankItem[] = [];
+
     questions.forEach((q: CBTQuestion) => {
       const userAns = answers[q.id];
       const isCorrect = userAns === q.correctOption;
@@ -433,7 +479,7 @@ export const storageService = {
       const prev = map.get(q.id);
 
       if (prev) {
-        map.set(q.id, {
+        const nextItem: MistakeBankItem = {
           ...prev,
           question: q,
           failureReason,
@@ -442,9 +488,11 @@ export const storageService = {
           consecutiveCorrectReviews: 0,
           lastAttemptedIso: nowIso,
           lastAttemptedDateLabel: dateLabel,
-        });
+        };
+        map.set(q.id, nextItem);
+        touchedItems.push(nextItem);
       } else {
-        map.set(q.id, {
+        const nextItem: MistakeBankItem = {
           questionId: q.id,
           question: q,
           classLevel: q.classLevel,
@@ -457,7 +505,9 @@ export const storageService = {
           firstMissedIso: nowIso,
           lastAttemptedIso: nowIso,
           lastAttemptedDateLabel: dateLabel,
-        });
+        };
+        map.set(q.id, nextItem);
+        touchedItems.push(nextItem);
       }
     });
 
@@ -467,6 +517,9 @@ export const storageService = {
         b.lastAttemptedIso.localeCompare(a.lastAttemptedIso)
     );
     this.saveMistakeBank(updated);
+    if (touchedItems.length > 0) {
+      cloudSyncBridge.onMistakesUpserted?.(touchedItems);
+    }
     return updated;
   },
 
@@ -511,6 +564,7 @@ export const storageService = {
           (m: MistakeBankItem) => m.questionId !== questionId
         );
         this.saveMistakeBank(remaining);
+        cloudSyncBridge.onMistakeDeleted?.(questionId);
         return {
           updatedBank: remaining,
           isCorrect: true,
@@ -519,18 +573,24 @@ export const storageService = {
         };
       }
 
-      const updatedBank = bank.map((m: MistakeBankItem) =>
-        m.questionId === questionId
-          ? {
-              ...m,
-              consecutiveCorrectReviews: nextConsecutive,
-              lastReviewedSessionId: reviewSessionId,
-              lastAttemptedIso: nowIso,
-              lastAttemptedDateLabel: dateLabel,
-            }
-          : m
-      );
+      let updatedItem: MistakeBankItem | null = null;
+      const updatedBank = bank.map((m: MistakeBankItem) => {
+        if (m.questionId === questionId) {
+          updatedItem = {
+            ...m,
+            consecutiveCorrectReviews: nextConsecutive,
+            lastReviewedSessionId: reviewSessionId,
+            lastAttemptedIso: nowIso,
+            lastAttemptedDateLabel: dateLabel,
+          };
+          return updatedItem;
+        }
+        return m;
+      });
       this.saveMistakeBank(updatedBank);
+      if (updatedItem) {
+        cloudSyncBridge.onMistakesUpserted?.([updatedItem]);
+      }
       return {
         updatedBank,
         isCorrect: true,
@@ -538,21 +598,27 @@ export const storageService = {
         newConsecutiveCount: nextConsecutive,
       };
     } else {
-      const updatedBank = bank.map((m: MistakeBankItem) =>
-        m.questionId === questionId
-          ? {
-              ...m,
-              failureReason: 'incorrect' as const,
-              lastSelectedOption: selectedOption,
-              timesMissed: m.timesMissed + 1,
-              consecutiveCorrectReviews: 0,
-              lastReviewedSessionId: reviewSessionId,
-              lastAttemptedIso: nowIso,
-              lastAttemptedDateLabel: dateLabel,
-            }
-          : m
-      );
+      let updatedItem: MistakeBankItem | null = null;
+      const updatedBank = bank.map((m: MistakeBankItem) => {
+        if (m.questionId === questionId) {
+          updatedItem = {
+            ...m,
+            failureReason: 'incorrect' as const,
+            lastSelectedOption: selectedOption,
+            timesMissed: m.timesMissed + 1,
+            consecutiveCorrectReviews: 0,
+            lastReviewedSessionId: reviewSessionId,
+            lastAttemptedIso: nowIso,
+            lastAttemptedDateLabel: dateLabel,
+          };
+          return updatedItem;
+        }
+        return m;
+      });
       this.saveMistakeBank(updatedBank);
+      if (updatedItem) {
+        cloudSyncBridge.onMistakesUpserted?.([updatedItem]);
+      }
       return {
         updatedBank,
         isCorrect: false,
@@ -602,12 +668,14 @@ export const storageService = {
 
   saveExamHistory(records: CompletedExamRecord[]): void {
     safeWriteJson(STORAGE_KEYS.EXAM_HISTORY, records);
+    notifyStorageSyncListeners();
   },
 
   appendExamRecord(record: CompletedExamRecord): CompletedExamRecord[] {
     const current = this.getExamHistory();
     const updated = [...current, record];
     this.saveExamHistory(updated);
+    cloudSyncBridge.onExamRecorded?.(record);
     return updated;
   },
 
@@ -687,12 +755,29 @@ export const storageService = {
     }));
   },
 
+  saveStudySummaries(summaries: StudySummaryRecord[]): StudySummaryRecord[] {
+    const bounded = summaries.slice(0, 30);
+    safeWriteJson(STORAGE_KEYS.STUDY_SUMMARIES, bounded);
+    notifyStorageSyncListeners();
+    return bounded;
+  },
+
   saveStudySummary(summaryRecord: StudySummaryRecord): StudySummaryRecord[] {
     const existing = this.getStudySummaries().filter(
       (s) => s.id !== summaryRecord.id
     );
     const updated = [summaryRecord, ...existing].slice(0, 30);
     safeWriteJson(STORAGE_KEYS.STUDY_SUMMARIES, updated);
+    notifyStorageSyncListeners();
+    cloudSyncBridge.onStudySummarySaved?.(summaryRecord);
+    return updated;
+  },
+
+  deleteStudySummary(summaryId: string): StudySummaryRecord[] {
+    const updated = this.getStudySummaries().filter((s) => s.id !== summaryId);
+    safeWriteJson(STORAGE_KEYS.STUDY_SUMMARIES, updated);
+    notifyStorageSyncListeners();
+    cloudSyncBridge.onStudySummaryDeleted?.(summaryId);
     return updated;
   },
 
@@ -872,5 +957,52 @@ export const storageService = {
       totalQuestionsAnswered: 0,
       recentActivity: [],
     });
+    cloudSyncBridge.onAllProgressCleared?.();
+  },
+
+  /**
+   * Clears cached local records on Sign Out WITHOUT deleting any rows from Supabase.
+   * Ensures a different student signing in on the same device never inherits prior local history.
+   */
+  clearLocalUserCacheOnSignOut(): void {
+    this.clearActiveExamSession();
+    this.clearSeenQuestionStems();
+    this.clearSeenAlocIds();
+    safeWriteJson(STORAGE_KEYS.EXAM_HISTORY, []);
+    safeWriteJson(STORAGE_KEYS.MISTAKE_BANK, []);
+    safeWriteJson(STORAGE_KEYS.TOPIC_RECOVERY, []);
+    safeWriteJson(STORAGE_KEYS.BOOKMARKS, []);
+    safeWriteJson(STORAGE_KEYS.COMPLETED_TASKS, []);
+    safeWriteJson(STORAGE_KEYS.STUDY_SUMMARIES, []);
+    safeWriteJson(STORAGE_KEYS.STUDY_FILES, []);
+    safeWriteJson(STORAGE_KEYS.STUDY_FLASHCARDS, []);
+    safeWriteJson(STORAGE_KEYS.STUDY_FLASHCARD_DECKS, []);
+    safeWriteJson(STORAGE_KEYS.STUDY_PRACTICE_SETS, []);
+    safeWriteJson(STORAGE_KEYS.STUDY_SESSIONS, []);
+    safeWriteJson(STORAGE_KEYS.PERFORMANCE_ANALYTICS, {
+      updatedAtIso: new Date().toISOString(),
+      topicScores: [],
+      strongTopics: [],
+      weakTopics: [],
+      subjectPerformance: [],
+    });
+    safeWriteJson(STORAGE_KEYS.DASHBOARD_STATS, {
+      updatedAtIso: new Date().toISOString(),
+      totalExamsTaken: 0,
+      averageScorePercentage: 0,
+      bestScorePercentage: 0,
+      currentStreakDays: 0,
+      totalQuestionsAnswered: 0,
+      recentActivity: [],
+    });
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(STORAGE_KEYS.STUDENT_PROFILE);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    notifyMistakeBankListeners([]);
+    notifyStorageSyncListeners();
   },
 };

@@ -83,6 +83,13 @@ export default function StudyAssistantPanel({
     () => storageService.getStudySummaries()
   );
 
+  useEffect(() => {
+    return storageService.subscribeStorageSync(() => {
+      setSavedSummaries(storageService.getStudySummaries());
+      setUploadedFiles(storageService.getUploadedStudyFiles());
+    });
+  }, []);
+
   // Active uploaded document state
   const [activeFile, setActiveFile] = useState<UploadedStudyFile | null>(null);
   const [diagnostics, setDiagnostics] =
@@ -2482,18 +2489,36 @@ export default function StudyAssistantPanel({
                       {item.overview || item.shortSummary}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveSummary(item);
-                      setLessonIndex(0);
-                      setViewAllLessons(true);
-                      setActiveTab('lecture');
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs font-extrabold shrink-0 transition-colors"
-                  >
-                    Open Lecture
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveSummary(item);
+                        setLessonIndex(0);
+                        setViewAllLessons(true);
+                        setActiveTab('lecture');
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs font-extrabold transition-colors"
+                    >
+                      Open Lecture
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeSummary?.id === item.id) {
+                          setActiveSummary(null);
+                        }
+                        setSavedSummaries(
+                          storageService.deleteStudySummary(item.id)
+                        );
+                      }}
+                      aria-label="Delete saved lecture"
+                      title="Delete saved lecture"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

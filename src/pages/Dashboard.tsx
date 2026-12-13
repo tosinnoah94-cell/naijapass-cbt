@@ -56,6 +56,11 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import StudyAssistantPanel from '../components/StudyAssistantPanel';
 import MistakeBankPanel from '../components/MistakeBankPanel';
 import OnboardingWizard from '../components/OnboardingWizard';
+import AuthModal, { AuthModalTab } from '../components/AuthModal';
+import {
+  normalizeDepartmentToApp,
+  useAuth,
+} from '../context/AuthContext';
 
 const CARD_COLOR_PALETTE = [
   {
@@ -157,6 +162,10 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTabParam = searchParams.get('tab');
+  const { user, profile: authProfile, updateProfile } = useAuth();
+
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [authModalTab, setAuthModalTab] = useState<AuthModalTab>('login');
 
   const [studentProfile, setStudentProfile] =
     useState<StudentOnboardingProfile>(() =>
@@ -165,8 +174,9 @@ export default function Dashboard() {
   const [showOnboardingModal, setShowOnboardingModal] = useState<boolean>(
     () => !storageService.hasCompletedOnboarding()
   );
-  const [settingsSavedNotice, setSettingsSavedNotice] =
-    useState<boolean>(false);
+  const [settingsSavedNotice, setSettingsSavedNotice] = useState<string | null>(
+    null
+  );
 
   const [activeNav, setActiveNav] = useState<DashboardNavId>(
     initialTabParam === 'study-assistant'
@@ -215,12 +225,97 @@ export default function Dashboard() {
   }, [searchParams]);
 
   useEffect(() => {
-    return storageService.subscribeMistakeBank(() => {
+    const unsubscribeMistakes = storageService.subscribeMistakeBank(() => {
       setHistoryVersion((v) => v + 1);
     });
+    const unsubscribeStorage = storageService.subscribeStorageSync(() => {
+      setHistoryVersion((v) => v + 1);
+      setBookmarkedTopics(storageService.getBookmarks());
+    });
+    return () => {
+      unsubscribeMistakes();
+      unsubscribeStorage();
+    };
   }, []);
 
-  const handleSaveOnboardingProfile = (
+  const prevUserIdRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    const prevId = prevUserIdRef.current;
+    const nextId = user?.id ?? null;
+    prevUserIdRef.current = nextId;
+
+    // On sign-out, reset in-memory Dashboard profile state cleanly to Guest defaults
+    if (prevId && !nextId) {
+      const freshGuest = storageService.getStudentProfile();
+      setStudentProfile(freshGuest);
+      setCurriculumClass(freshGuest.classLevel);
+      setBrowsedSubject(freshGuest.targetSubjects[0] || 'Use of English');
+      setEditName(freshGuest.studentName);
+      setEditClass(freshGuest.classLevel);
+      setEditDepartment(freshGuest.department);
+      setEditSubjects(freshGuest.targetSubjects);
+      setEditGoal(freshGuest.academicGoal);
+      setBookmarkedTopics(storageService.getBookmarks());
+      setHistoryVersion((v) => v + 1);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !authProfile) return;
+
+    const currentLocal = storageService.getStudentProfile();
+    const nextClass: ClassLevelId = isValidClassLevel(authProfile.class_level)
+      ? authProfile.class_level
+      : currentLocal.classLevel || 'SS1';
+    const nextDept: StudentDepartment = normalizeDepartmentToApp(
+      authProfile.department,
+      nextClass
+    );
+    const nextSubjects =
+      Array.isArray(authProfile.core_subjects) &&
+      authProfile.core_subjects.length > 0
+        ? authProfile.core_subjects
+        : currentLocal.completedOnboarding &&
+          currentLocal.targetSubjects.length > 0
+        ? currentLocal.targetSubjects
+        : getDefaultSubjectsForDepartment(nextClass, nextDept);
+    const nextGoal: AcademicGoalOption = GOALS_LIST.includes(
+      authProfile.target_exam as AcademicGoalOption
+    )
+      ? (authProfile.target_exam as AcademicGoalOption)
+      : currentLocal.academicGoal || 'Prepare for JAMB';
+    const nextName =
+      (authProfile.full_name || '').trim() ||
+      currentLocal.studentName ||
+      'Student';
+
+    const synced = storageService.saveStudentProfile({
+      studentName: nextName,
+      classLevel: nextClass,
+      department: nextDept,
+      targetSubjects: nextSubjects,
+      academicGoal: nextGoal,
+      completedOnboarding: true,
+      updatedAtIso: new Date().toISOString(),
+    });
+
+    setStudentProfile(synced);
+    setCurriculumClass(synced.classLevel);
+    setBrowsedSubject(synced.targetSubjects[0] || 'Mathematics');
+    setEditName(synced.studentName);
+    setEditClass(synced.classLevel);
+    setEditDepartment(synced.department);
+    setEditSubjects(synced.targetSubjects);
+    setEditGoal(synced.academicGoal);
+    setShowOnboardingModal(false);
+  }, [user, authProfile]);
+
+  const handleOpenAuthModal = (tab: AuthModalTab = 'login') => {
+    setAuthModalTab(tab);
+    setAuthModalOpen(true);
+  };
+
+  const handleSaveOnboardingProfile = async (
     updatedProfile: StudentOnboardingProfile
   ) => {
     const saved = storageService.saveStudentProfile(updatedProfile);
@@ -233,8 +328,28 @@ export default function Dashboard() {
     setEditSubjects(saved.targetSubjects);
     setEditGoal(saved.academicGoal);
     setShowOnboardingModal(false);
-    setSettingsSavedNotice(true);
-    window.setTimeout(() => setSettingsSavedNotice(false), 3000);
+
+    if (user) {
+      const syncResult = await updateProfile({
+        full_name: saved.studentName,
+        class_level: saved.classLevel,
+        department: saved.department,
+        target_exam: saved.academicGoal,
+        core_subjects: saved.targetSubjects,
+      });
+
+      setSettingsSavedNotice(
+        syncResult.error
+          ? 'Profile saved locally. Cloud sync will retry when connection is restored.'
+          : 'Profile updated and synced to your NaijaPass cloud account!'
+      );
+    } else {
+      setSettingsSavedNotice(
+        'Profile updated! Your Dashboard cards and default Practice CBT configuration now match your new settings.'
+      );
+    }
+
+    window.setTimeout(() => setSettingsSavedNotice(null), 3500);
   };
 
   const headerStudentProfile = useMemo<StudentProfileDemo>(
@@ -440,13 +555,20 @@ export default function Dashboard() {
       }}
       student={headerStudentProfile}
       mistakeCount={outstandingMistakesCount}
+      onOpenAuthModal={handleOpenAuthModal}
     >
+      <AuthModal
+        isOpen={authModalOpen}
+        initialTab={authModalTab}
+        onClose={() => setAuthModalOpen(false)}
+      />
+
       {showOnboardingModal && (
         <OnboardingWizard
           initialProfile={studentProfile}
           onComplete={handleSaveOnboardingProfile}
           onCancel={
-            studentProfile.completedOnboarding
+            studentProfile.completedOnboarding || Boolean(user)
               ? () => setShowOnboardingModal(false)
               : undefined
           }
@@ -1946,12 +2068,42 @@ export default function Dashboard() {
             {settingsSavedNotice && (
               <div className="p-4 rounded-2xl bg-brand-green/10 border border-brand-green/30 flex items-center gap-2.5 text-xs font-extrabold text-brand-navy">
                 <UserCheck className="w-4 h-4 text-brand-green shrink-0" />
-                <span>
-                  Profile updated! Your Dashboard cards and default Practice CBT
-                  configuration now match your new settings.
-                </span>
+                <span>{settingsSavedNotice}</span>
               </div>
             )}
+
+            <div className="p-4 rounded-2xl bg-brand-bg/70 border border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+              {user ? (
+                <div className="space-y-0.5">
+                  <p className="font-extrabold text-brand-navy">
+                    Cloud Account Connected ({user.email})
+                  </p>
+                  <p className="text-slate-600">
+                    Changes to your class level, department, and core subjects
+                    automatically sync to your NaijaPass profile.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-0.5">
+                    <p className="font-extrabold text-brand-navy">
+                      Studying in Guest Mode (Saved on this browser only)
+                    </p>
+                    <p className="text-slate-600">
+                      Create a free student account to save your profile and
+                      access your setup from any device.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAuthModal('signup')}
+                    className="px-4 py-2 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-extrabold transition-colors shrink-0"
+                  >
+                    Sign In / Save Progress
+                  </button>
+                </>
+              )}
+            </div>
 
             <div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-2">

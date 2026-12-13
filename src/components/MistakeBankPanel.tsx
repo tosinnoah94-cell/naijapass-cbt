@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -39,6 +39,12 @@ export default function MistakeBankPanel({
   const [selectedSubject, setSelectedSubject] = useState<string>('ALL');
   const [selectedTopic, setSelectedTopic] = useState<string>('ALL');
   const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
+
+  useEffect(() => {
+    return storageService.subscribeMistakeBank((items) => {
+      setMistakeBank(items);
+    });
+  }, []);
 
   // Spaced-Repetition Active Review Session State
   const [isReviewSessionActive, setIsReviewSessionActive] =
