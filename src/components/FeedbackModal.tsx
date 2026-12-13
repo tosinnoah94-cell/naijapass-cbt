@@ -6,6 +6,8 @@ import {
   Flag,
   Lightbulb,
   Loader2,
+  Mail,
+  MessageCircle,
   MessageSquare,
   Send,
   X,
@@ -15,6 +17,7 @@ import {
   submitFeedbackReport,
   type FeedbackCategory,
 } from '../services/feedbackService';
+import { getSupportContacts } from '../utils/supportConfig';
 
 export interface FeedbackPrefillContext {
   category?: FeedbackCategory;
@@ -93,6 +96,20 @@ export default function FeedbackModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, submitting, onClose]);
+
+  const support = getSupportContacts();
+  const whatsappUrl = support.buildWhatsAppUrl(
+    initialContext?.subject
+      ? `Hello NaijaPass CBT Support, I'm reporting an issue with ${initialContext.subject}${
+          initialContext.topic ? ` (${initialContext.topic})` : ''
+        }.`
+      : 'Hello NaijaPass CBT Support, I would like to share feedback or get help.'
+  );
+  const emailUrl = support.buildMailtoUrl(
+    initialContext?.subject
+      ? `NaijaPass CBT Support — ${initialContext.subject} Issue`
+      : 'NaijaPass CBT Support Request'
+  );
 
   if (!isOpen) return null;
 
@@ -353,6 +370,37 @@ export default function FeedbackModal({
               </div>
             </div>
           </form>
+        )}
+
+        {/* Direct Support Strip (WhatsApp + Email) */}
+        {support.hasAnyContact && (
+          <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
+            <span className="text-[11px] font-bold text-slate-600">
+              Need direct help?
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {whatsappUrl && (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Chat on WhatsApp</span>
+                </a>
+              )}
+              {emailUrl && (
+                <a
+                  href={emailUrl}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-brand-navy text-xs font-extrabold transition-colors"
+                >
+                  <Mail className="w-3.5 h-3.5 text-brand-green shrink-0" />
+                  <span>Email Support</span>
+                </a>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>

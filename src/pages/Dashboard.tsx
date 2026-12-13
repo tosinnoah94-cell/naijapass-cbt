@@ -21,8 +21,11 @@ import {
   Trash2,
   UserCheck,
   Edit3,
+  Mail,
+  MessageCircle,
 } from 'lucide-react';
 import DashboardLayout from '../layouts/DashboardLayout';
+import { getSupportContacts } from '../utils/supportConfig';
 import {
   CLASS_LEVEL_METADATA,
   NAPPS_CURRICULUM_SYLLABUS,
@@ -2423,6 +2426,58 @@ export default function Dashboard() {
             </div>
           </section>
         )}
+
+        {!isRefreshingData &&
+          activeNav === 'settings' &&
+          (() => {
+            const support = getSupportContacts();
+            if (!support.hasAnyContact) return null;
+            const whatsappHref = support.buildWhatsAppUrl(
+              `Hello NaijaPass CBT Support, I'm ${studentProfile.studentName} (${studentProfile.classLevel}) and I need help.`
+            );
+            const emailHref = support.buildMailtoUrl(
+              `NaijaPass CBT Support — ${studentProfile.studentName}`
+            );
+
+            return (
+              <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div className="space-y-1">
+                    <h2 className="text-base sm:text-lg font-extrabold text-brand-navy">
+                      Direct Student Support
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-600">
+                      Need help with your account, past questions, or UTME mock
+                      settings? Reach the NaijaPass team directly.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    {whatsappHref && (
+                      <a
+                        href={whatsappHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold transition-colors"
+                      >
+                        <MessageCircle className="w-4 h-4 shrink-0" />
+                        <span>Chat on WhatsApp</span>
+                      </a>
+                    )}
+                    {emailHref && (
+                      <a
+                        href={emailHref}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-bg hover:bg-slate-200/70 border border-slate-200 text-brand-navy text-xs sm:text-sm font-extrabold transition-colors"
+                      >
+                        <Mail className="w-4 h-4 text-brand-green shrink-0" />
+                        <span>Email Support</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
       </div>
     </DashboardLayout>
   );

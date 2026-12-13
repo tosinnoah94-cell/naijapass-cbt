@@ -58,9 +58,7 @@ export async function submitFeedbackReport(
 
   const pageUrl =
     input.pageUrl ??
-    (typeof window !== 'undefined'
-      ? `${window.location.pathname}${window.location.search}`
-      : null);
+    (typeof window !== 'undefined' ? window.location.pathname : null);
 
   const rowPayload = {
     user_id: input.userId || null,

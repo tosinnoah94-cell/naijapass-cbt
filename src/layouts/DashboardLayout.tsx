@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
-  Bell,
   Menu,
   Sparkles,
   CheckCircle2,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import FeedbackModal from '../components/FeedbackModal';
+import NotificationCenter from '../components/NotificationCenter';
 import { useAuth } from '../context/AuthContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { DashboardNavId, StudentProfileDemo } from '../types';
@@ -59,13 +59,14 @@ export default function DashboardLayout({
     dismissInstall,
   } = usePWAInstall();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [syncPopoverOpen, setSyncPopoverOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
+  const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
 
   const handleFeedbackSubmitted = (msg: string) => {
+    setNotificationRefreshKey((prev) => prev + 1);
     setFeedbackToast(msg);
     window.setTimeout(() => {
       setFeedbackToast((prev) => (prev === msg ? null : prev));
@@ -83,21 +84,6 @@ export default function DashboardLayout({
   const handleRetrySync = async () => {
     await retrySync();
   };
-
-  const demoNotifications = [
-    {
-      id: 'n1',
-      title: 'Daily Study Target Reminder',
-      detail: 'Complete a timed CBT practice drill today to keep your study streak going.',
-      time: '15m ago',
-    },
-    {
-      id: 'n2',
-      title: 'UTME 4-Subject Mock Ready',
-      detail: 'Test your 4-subject combination with built-in CBT calculator and /400 scoring.',
-      time: '2h ago',
-    },
-  ];
 
   return (
     <div className="min-h-screen bg-brand-bg text-slate-900 flex">
@@ -160,7 +146,6 @@ export default function DashboardLayout({
             <button
               type="button"
               onClick={() => {
-                setNotificationsOpen(false);
                 setSyncPopoverOpen(false);
                 setFeedbackOpen(true);
               }}
@@ -172,58 +157,16 @@ export default function DashboardLayout({
               <span className="hidden sm:inline xl:hidden">Feedback</span>
             </button>
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setNotificationsOpen(!notificationsOpen);
-                  setSyncPopoverOpen(false);
+            {user && (
+              <NotificationCenter
+                userId={user.id}
+                refreshTrigger={notificationRefreshKey}
+                onOpenFeedback={() => setFeedbackOpen(true)}
+                onPopoverToggle={(open) => {
+                  if (open) setSyncPopoverOpen(false);
                 }}
-                className="relative p-2.5 rounded-xl bg-brand-bg hover:bg-slate-200/70 text-brand-navy transition-colors"
-                aria-label="Notifications"
-              >
-                <Bell className="w-5 h-5" />
-                {student.unreadNotifications > 0 && (
-                  <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-brand-green text-white text-[10px] font-extrabold flex items-center justify-center border-2 border-white">
-                    {student.unreadNotifications}
-                  </span>
-                )}
-              </button>
-
-              {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50 space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-brand-navy">
-                      Study Notifications
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setNotificationsOpen(false)}
-                      className="text-xs font-semibold text-brand-green hover:underline"
-                    >
-                      Close
-                    </button>
-                  </div>
-                  <div className="space-y-2.5">
-                    {demoNotifications.map((item) => (
-                      <div
-                        key={item.id}
-                        className="p-3 rounded-xl bg-brand-bg/70 border border-slate-200/60 text-xs space-y-1"
-                      >
-                        <div className="flex items-center justify-between font-bold text-brand-navy">
-                          <span className="flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-brand-green shrink-0" />
-                            {item.title}
-                          </span>
-                          <span className="text-[10px] text-slate-400">{item.time}</span>
-                        </div>
-                        <p className="text-slate-600 leading-relaxed">{item.detail}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+              />
+            )}
 
             <div className="flex items-center gap-3 pl-3 border-l border-slate-200">
               <div className="w-10 h-10 rounded-xl bg-brand-navy text-white font-extrabold text-sm flex items-center justify-center shadow-xs shrink-0">
@@ -244,7 +187,6 @@ export default function DashboardLayout({
                       type="button"
                       onClick={() => {
                         setSyncPopoverOpen((prev) => !prev);
-                        setNotificationsOpen(false);
                       }}
                       title={
                         lastSyncError ||
