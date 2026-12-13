@@ -206,7 +206,12 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTabParam = searchParams.get('tab');
-  const { user, profile: authProfile, updateProfile } = useAuth();
+  const {
+    user,
+    profile: authProfile,
+    loading: authLoading,
+    updateProfile,
+  } = useAuth();
 
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [authModalTab, setAuthModalTab] = useState<AuthModalTab>('login');
@@ -287,6 +292,11 @@ export default function Dashboard() {
     const prevId = prevUserIdRef.current;
     const nextId = user?.id ?? null;
     prevUserIdRef.current = nextId;
+
+    // Immediately dismiss onboarding wizard whenever an account signs in or session restores
+    if (nextId && prevId !== nextId) {
+      setShowOnboardingModal(false);
+    }
 
     // On sign-out, reset in-memory Dashboard profile state cleanly to Guest defaults
     if (prevId && !nextId) {
@@ -632,16 +642,11 @@ export default function Dashboard() {
       mistakeCount={outstandingMistakesCount}
       onOpenAuthModal={handleOpenAuthModal}
     >
-      <AuthModal
-        isOpen={authModalOpen}
-        initialTab={authModalTab}
-        onClose={() => setAuthModalOpen(false)}
-      />
-
-      {showOnboardingModal && (
+      {showOnboardingModal && !authModalOpen && !authLoading && (
         <OnboardingWizard
           initialProfile={studentProfile}
           onComplete={handleSaveOnboardingProfile}
+          onOpenLogin={!user ? () => handleOpenAuthModal('login') : undefined}
           onCancel={
             studentProfile.completedOnboarding || Boolean(user)
               ? () => setShowOnboardingModal(false)
@@ -649,6 +654,13 @@ export default function Dashboard() {
           }
         />
       )}
+
+      <AuthModal
+        isOpen={authModalOpen}
+        initialTab={authModalTab}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthSuccess={() => setShowOnboardingModal(false)}
+      />
 
       <div className="space-y-7">
         {/* Top Personalised Welcome & Quick Mock Launch Banner */}
@@ -2171,7 +2183,7 @@ export default function Dashboard() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleOpenAuthModal('signup')}
+                    onClick={() => handleOpenAuthModal('login')}
                     className="px-4 py-2 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-extrabold transition-colors shrink-0"
                   >
                     Sign In / Save Progress

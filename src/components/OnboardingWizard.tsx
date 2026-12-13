@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   GraduationCap,
   User,
@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ArrowLeft,
   Sparkles,
+  LogIn,
 } from 'lucide-react';
 import {
   AcademicGoalOption,
@@ -22,10 +23,21 @@ import {
 } from '../data/curriculumData';
 import { getDefaultSubjectsForDepartment } from '../services/storageService';
 
+type WizardStepId = 'name' | 'class' | 'department' | 'subjects' | 'goal';
+
+const WIZARD_STEPS: readonly WizardStepId[] = [
+  'name',
+  'class',
+  'department',
+  'subjects',
+  'goal',
+];
+
 interface OnboardingWizardProps {
   initialProfile?: StudentOnboardingProfile;
   onComplete: (profile: StudentOnboardingProfile) => void;
   onCancel?: () => void;
+  onOpenLogin?: () => void;
 }
 
 const DEPARTMENT_OPTIONS: {
@@ -105,8 +117,29 @@ export default function OnboardingWizard({
   initialProfile,
   onComplete,
   onCancel,
+  onOpenLogin,
 }: OnboardingWizardProps) {
-  const [step, setStep] = useState<number>(1);
+  const [stepIndex, setStepIndex] = useState<number>(0);
+  const lastNavTimestampRef = useRef<number>(0);
+
+  const totalSteps = WIZARD_STEPS.length;
+  const safeStepIndex = Math.min(Math.max(stepIndex, 0), totalSteps - 1);
+  const currentStepId = WIZARD_STEPS[safeStepIndex];
+  const currentStepNumber = safeStepIndex + 1;
+
+  const handleGoNext = () => {
+    const now = Date.now();
+    if (now - lastNavTimestampRef.current < 200) return;
+    lastNavTimestampRef.current = now;
+    setStepIndex((prev) => Math.min(totalSteps - 1, prev + 1));
+  };
+
+  const handleGoPrev = () => {
+    const now = Date.now();
+    if (now - lastNavTimestampRef.current < 200) return;
+    lastNavTimestampRef.current = now;
+    setStepIndex((prev) => Math.max(0, prev - 1));
+  };
   const [studentName, setStudentName] = useState<string>(
     initialProfile?.studentName && initialProfile.studentName !== 'Scholar'
       ? initialProfile.studentName
@@ -186,23 +219,38 @@ export default function OnboardingWizard({
       aria-labelledby="onboarding-wizard-title"
     >
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden my-auto">
-        {/* Top Navy Header & 5-Step Progress Indicator */}
+        {/* Top Navy Header & Dynamic Progress Indicator */}
         <div className="bg-brand-navy text-white p-6 sm:p-7 space-y-4">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-brand-green text-xs font-extrabold">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Welcome Setup Wizard • Step {step} of 5</span>
+              <span>
+                Welcome Setup Wizard • Step {currentStepNumber} of {totalSteps}
+              </span>
             </div>
 
-            {onCancel && (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="text-xs font-bold text-slate-300 hover:text-white"
-              >
-                Close ✕
-              </button>
-            )}
+            <div className="flex items-center gap-2.5">
+              {onOpenLogin && (
+                <button
+                  type="button"
+                  onClick={onOpenLogin}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-brand-green text-white text-xs font-extrabold transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Already have an account? Log In</span>
+                </button>
+              )}
+
+              {onCancel && (
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className="text-xs font-bold text-slate-300 hover:text-white"
+                >
+                  Close ✕
+                </button>
+              )}
+            </div>
           </div>
 
           <div>
@@ -218,13 +266,13 @@ export default function OnboardingWizard({
             </p>
           </div>
 
-          {/* 5-Segment Progress Bar */}
+          {/* Dynamic Progress Bar matching visible steps */}
           <div className="grid grid-cols-5 gap-2 pt-1">
-            {[1, 2, 3, 4, 5].map((s) => (
+            {WIZARD_STEPS.map((stepId, idx) => (
               <div
-                key={s}
+                key={stepId}
                 className={`h-2 rounded-full transition-all ${
-                  s <= step ? 'bg-brand-green' : 'bg-white/15'
+                  idx <= safeStepIndex ? 'bg-brand-green' : 'bg-white/15'
                 }`}
               />
             ))}
@@ -234,7 +282,7 @@ export default function OnboardingWizard({
         {/* Wizard Step Body */}
         <div className="p-6 sm:p-8 space-y-6">
           {/* STEP 1: STUDENT NAME */}
-          {step === 1 && (
+          {currentStepId === 'name' && (
             <div className="space-y-5">
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center">
@@ -242,7 +290,7 @@ export default function OnboardingWizard({
                 </div>
                 <div>
                   <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
-                    Step 1 of 5
+                    Step {currentStepNumber} of {totalSteps}
                   </span>
                   <h3 className="text-lg font-extrabold text-brand-navy">
                     What is your name?
@@ -265,7 +313,8 @@ export default function OnboardingWizard({
                   onChange={(e) => setStudentName(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && studentName.trim().length > 0) {
-                      setStep(2);
+                      e.preventDefault();
+                      handleGoNext();
                     }
                   }}
                   placeholder="e.g., Chinedu Okafor, Amina Yusuf, Oluwaseun Adeyemi"
@@ -280,7 +329,7 @@ export default function OnboardingWizard({
           )}
 
           {/* STEP 2: CLASS LEVEL */}
-          {step === 2 && (
+          {currentStepId === 'class' && (
             <div className="space-y-5">
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center">
@@ -288,7 +337,7 @@ export default function OnboardingWizard({
                 </div>
                 <div>
                   <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
-                    Step 2 of 5
+                    Step {currentStepNumber} of {totalSteps}
                   </span>
                   <h3 className="text-lg font-extrabold text-brand-navy">
                     Select Your Class Level (JSS 1 – SS 3)
@@ -336,7 +385,7 @@ export default function OnboardingWizard({
           )}
 
           {/* STEP 3: DEPARTMENT */}
-          {step === 3 && (
+          {currentStepId === 'department' && (
             <div className="space-y-5">
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center">
@@ -344,7 +393,7 @@ export default function OnboardingWizard({
                 </div>
                 <div>
                   <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
-                    Step 3 of 5
+                    Step {currentStepNumber} of {totalSteps}
                   </span>
                   <h3 className="text-lg font-extrabold text-brand-navy">
                     Choose Your Academic Department
@@ -396,7 +445,7 @@ export default function OnboardingWizard({
           )}
 
           {/* STEP 4: TARGET SUBJECTS */}
-          {step === 4 && (
+          {currentStepId === 'subjects' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
@@ -405,7 +454,8 @@ export default function OnboardingWizard({
                   </div>
                   <div>
                     <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
-                      Step 4 of 5 • {classLevel} ({department})
+                      Step {currentStepNumber} of {totalSteps} • {classLevel} (
+                      {department})
                     </span>
                     <h3 className="text-lg font-extrabold text-brand-navy">
                       Select Your Target Subjects ({targetSubjects.length}{' '}
@@ -473,7 +523,7 @@ export default function OnboardingWizard({
           )}
 
           {/* STEP 5: ACADEMIC GOAL */}
-          {step === 5 && (
+          {currentStepId === 'goal' && (
             <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center">
@@ -481,7 +531,7 @@ export default function OnboardingWizard({
                 </div>
                 <div>
                   <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
-                    Step 5 of 5
+                    Step {currentStepNumber} of {totalSteps}
                   </span>
                   <h3 className="text-lg font-extrabold text-brand-navy">
                     What is your primary academic goal?
@@ -530,38 +580,56 @@ export default function OnboardingWizard({
           )}
 
           {/* Footer Navigation Controls */}
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
-            {step > 1 ? (
-              <button
-                type="button"
-                onClick={() => setStep((s) => s - 1)}
-                className="inline-flex items-center gap-1.5 px-5 py-3 rounded-xl bg-brand-bg hover:bg-slate-200/70 text-brand-navy text-xs sm:text-sm font-extrabold transition-colors"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Previous</span>
-              </button>
-            ) : (
-              <div />
-            )}
+          <div className="pt-4 border-t border-slate-100 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              {safeStepIndex > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleGoPrev}
+                  className="inline-flex items-center gap-1.5 px-5 py-3 rounded-xl bg-brand-bg hover:bg-slate-200/70 text-brand-navy text-xs sm:text-sm font-extrabold transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Previous</span>
+                </button>
+              ) : (
+                <div />
+              )}
 
-            {step < 5 ? (
-              <button
-                type="button"
-                onClick={() => setStep((s) => s + 1)}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs sm:text-sm font-extrabold transition-colors shadow-xs"
-              >
-                <span>Continue</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleFinishWizard}
-                className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs sm:text-sm font-extrabold transition-colors shadow-sm"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Launch My Personalised Dashboard</span>
-              </button>
+              {safeStepIndex < totalSteps - 1 ? (
+                <button
+                  type="button"
+                  onClick={handleGoNext}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs sm:text-sm font-extrabold transition-colors shadow-xs"
+                >
+                  <span>Continue</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleFinishWizard}
+                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs sm:text-sm font-extrabold transition-colors shadow-sm"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Launch My Personalised Dashboard</span>
+                </button>
+              )}
+            </div>
+
+            {onOpenLogin && (
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={onOpenLogin}
+                  className="inline-flex items-center gap-1.5 text-xs font-extrabold text-brand-navy hover:text-brand-green transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>
+                    Returning student? Already have an account?{' '}
+                    <span className="underline">Log In</span>
+                  </span>
+                </button>
+              </div>
             )}
           </div>
         </div>

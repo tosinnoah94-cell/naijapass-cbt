@@ -260,7 +260,7 @@ export default function DashboardLayout({
                   onOpenAuthModal && (
                     <button
                       type="button"
-                      onClick={() => onOpenAuthModal('signup')}
+                      onClick={() => onOpenAuthModal('login')}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-extrabold shadow-xs transition-colors shrink-0"
                     >
                       <LogIn className="w-3.5 h-3.5" />

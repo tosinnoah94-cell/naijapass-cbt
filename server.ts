@@ -22,22 +22,31 @@ import {
 import { isValidClassLevel } from './src/data/curriculumData.ts';
 import type { CBTOptionKey } from './src/types/index.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
 export const app = express();
 app.use(express.json({ limit: '8mb' }));
 
-  // Health endpoint for verifying server & Gemini readiness
-  app.get('/api/study/health', (_req, res) => {
-    res.json({
-      ok: true,
-      model: 'gemini-3.5-flash-lite',
-      geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
-    });
+// Lightweight serverless health check (booleans only, never exposes secret values)
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    hasAlocToken: Boolean(
+      (process.env.ALOC_ACCESS_TOKEN || process.env.ALOC_API_KEY || '').trim()
+    ),
+    hasGeminiKey: Boolean((process.env.GEMINI_API_KEY || '').trim()),
   });
+});
+
+// Health endpoint for verifying server & Gemini readiness
+app.get('/api/study/health', (_req, res) => {
+  res.json({
+    ok: true,
+    model: 'gemini-3.5-flash-lite',
+    geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+  });
+});
 
   // 1. Document Learning Hierarchy Extraction
   app.post('/api/study/hierarchy', async (req, res) => {
@@ -446,13 +455,44 @@ app.use(express.json({ limit: '8mb' }));
     }
   });
 
-  // Ensure unknown /api/* routes always return JSON instead of HTML
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'API route not found.' });
-  });
+// Ensure unknown /api/* routes always return JSON instead of HTML
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API route not found.' });
+});
+
+// Global JSON error-handling middleware so uncaught server errors never return HTML
+app.use(
+  (
+    err: unknown,
+    _req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction
+  ) => {
+    console.error('[NaijaPass Server] Unhandled API error:', err);
+    if (res.headersSent) {
+      return;
+    }
+    const status =
+      typeof err === 'object' &&
+      err !== null &&
+      'status' in err &&
+      typeof (err as { status?: unknown }).status === 'number' &&
+      (err as { status: number }).status >= 400 &&
+      (err as { status: number }).status < 600
+        ? (err as { status: number }).status
+        : 500;
+    const message =
+      err instanceof Error && err.message.trim()
+        ? err.message.trim()
+        : 'Internal server error.';
+    res.status(status).json({ error: message });
+  }
+);
 
 export async function startServer() {
   if (isProduction) {
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = path.dirname(__filename);
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.use((req, res, next) => {

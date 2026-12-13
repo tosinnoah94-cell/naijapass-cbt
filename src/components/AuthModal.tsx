@@ -142,7 +142,7 @@ export default function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-[60] bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -211,8 +211,12 @@ export default function AuthModal({
           </div>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        {/* Form Body — keyed by activeTab so browser password managers distinguish login vs signup */}
+        <form
+          key={`auth-form-${activeTab}`}
+          onSubmit={handleSubmit}
+          className="p-6 space-y-4"
+        >
           {!isSupabaseConfigured && (
             <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
               <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -270,7 +274,7 @@ export default function AuthModal({
 
           <div className="space-y-1.5">
             <label
-              htmlFor="auth-email"
+              htmlFor={`auth-email-${activeTab}`}
               className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500"
             >
               Email Address
@@ -278,7 +282,9 @@ export default function AuthModal({
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                id="auth-email"
+                key={`auth-email-${activeTab}`}
+                id={`auth-email-${activeTab}`}
+                name="email"
                 type="email"
                 required
                 autoComplete="email"
@@ -292,7 +298,7 @@ export default function AuthModal({
 
           <div className="space-y-1.5">
             <label
-              htmlFor="auth-password"
+              htmlFor={`auth-password-${activeTab}`}
               className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500"
             >
               Password
@@ -300,7 +306,9 @@ export default function AuthModal({
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                id="auth-password"
+                key={`auth-password-${activeTab}`}
+                id={`auth-password-${activeTab}`}
+                name={activeTab === 'login' ? 'password' : 'new-password'}
                 type={showPassword ? 'text' : 'password'}
                 required
                 minLength={6}
