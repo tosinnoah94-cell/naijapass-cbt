@@ -17,6 +17,7 @@ import {
   Target,
 } from 'lucide-react';
 import { CBTQuestion, CBTOptionKey, CBTSubjectId } from '../../types';
+import MathText from '../MathText';
 
 interface ExamResultsProps {
   selectedSubjects: CBTSubjectId[];
@@ -930,7 +931,7 @@ export default function ExamResults({
                   </div>
 
                   <p className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed">
-                    {q.questionText}
+                    <MathText text={q.questionText} />
                   </p>
 
                   <div className="grid sm:grid-cols-2 gap-2.5 text-xs">
@@ -954,7 +955,9 @@ export default function ExamResults({
                             <span className="font-mono font-extrabold">
                               {key}.
                             </span>
-                            <span>{q.options[key]}</span>
+                            <span>
+                              <MathText text={q.options[key]} />
+                            </span>
                           </div>
                           {isRightOption && (
                             <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-brand-green text-white shrink-0">
@@ -973,7 +976,7 @@ export default function ExamResults({
 
                   <div className="p-4 rounded-2xl bg-brand-bg border border-slate-200/80 text-xs text-slate-700 leading-relaxed">
                     <strong className="text-brand-navy">Explanation: </strong>
-                    {q.explanation}
+                    <MathText text={q.explanation} />
                   </div>
                 </div>
               );

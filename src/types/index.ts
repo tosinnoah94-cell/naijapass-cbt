@@ -484,15 +484,36 @@ export type StudyScopeType =
   | 'specific-topic'
   | 'specific-subtopic';
 
+export interface OriginalWorkedExample {
+  title: string;
+  problem: string;
+  teacherThinking: string;
+  solutionSteps: string[];
+  finalAnswer: string;
+  sanityCheck?: string;
+}
+
+export interface LessonDeepDiveNote {
+  id: string;
+  studentQuestion?: string;
+  deeperExplanation: string;
+  newWorkedExample: OriginalWorkedExample;
+  createdAtIso: string;
+}
+
 export interface StudyTeacherLesson {
   topicTitle: string;
+  humanAnalogyAndIntuition?: string;
+  deepReasoningWalkthrough?: string;
   conceptExplanation: string;
   keyFormulas: string[];
+  originalWorkedExamples?: OriginalWorkedExample[];
   whyStudentsGetConfused: string;
   commonMisconceptions: string;
   examinerTricks: string;
   realLifeApplications: string;
   studyTips: string;
+  deepDiveFollowUps?: LessonDeepDiveNote[];
 }
 
 export interface StudyTeacherLecture {

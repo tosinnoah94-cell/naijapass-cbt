@@ -1,0 +1,712 @@
+import crypto from 'node:crypto';
+import { GoogleGenAI, Type } from '@google/genai';
+import {
+  NAPPS_CURRICULUM_SYLLABUS,
+  VALID_CLASS_LEVELS,
+} from '../src/data/curriculumData.ts';
+import type {
+  CBTOptionKey,
+  CBTQuestion,
+  ClassLevelId,
+  QuestionDifficulty,
+} from '../src/types/index.ts';
+
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const OPTION_KEYS: CBTOptionKey[] = ['A', 'B', 'C', 'D'];
+const MAX_QUESTIONS_PER_GEMINI_CALL = 12;
+const MAX_TOTAL_AI_QUESTIONS_PER_REQUEST = 48;
+const MAX_CONCURRENT_CALLS = 3;
+
+let cachedClient: GoogleGenAI | null = null;
+let cachedKey = '';
+
+function getGeminiClient(): GoogleGenAI {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    throw new Error(
+      'GEMINI_API_KEY is not configured on the server. Please check your API key in Settings > Secrets.'
+    );
+  }
+  if (!cachedClient || cachedKey !== apiKey) {
+    cachedClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    cachedKey = apiKey;
+  }
+  return cachedClient;
+}
+
+function stripMarkdownFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+function parseJsonResponse<T>(rawText: string | undefined): T {
+  if (!rawText || !rawText.trim()) {
+    throw new Error('Gemini returned an empty response for CBT generation.');
+  }
+  const cleaned = stripMarkdownFences(rawText);
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const startObj = cleaned.indexOf('{');
+    const endObj = cleaned.lastIndexOf('}');
+    if (startObj !== -1 && endObj > startObj) {
+      return JSON.parse(cleaned.slice(startObj, endObj + 1)) as T;
+    }
+    throw new Error('Gemini returned malformed JSON for CBT questions.');
+  }
+}
+
+async function generateWithRetry<T>(
+  operation: () => Promise<T>,
+  maxAttempts = 3
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await operation();
+    } catch (err: unknown) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransient =
+        /\b(429|500|502|503|504|UNAVAILABLE|DEADLINE_EXCEEDED|fetch failed|ECONNRESET)\b/i.test(
+          msg
+        );
+      if (!isTransient || attempt === maxAttempts) {
+        throw err;
+      }
+      const delayMs = 600 * Math.pow(2, attempt - 1);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw lastError;
+}
+
+export interface DifficultyMix {
+  easy: number;
+  medium: number;
+  hard: number;
+}
+
+export interface GenerateCbtRequest {
+  classLevel: ClassLevelId;
+  subjects: string[];
+  selectedTopics?: Record<string, string[]>;
+  questionCount: number;
+  difficultyMix?: Partial<DifficultyMix>;
+  sessionSeed?: string;
+  excludeStems?: string[] | Record<string, string[]>;
+}
+
+interface RawGeminiQuestion {
+  topic?: string;
+  difficulty?: string;
+  questionText?: string;
+  options?: {
+    A?: string;
+    B?: string;
+    C?: string;
+    D?: string;
+  };
+  correctOption?: string;
+  explanation?: string;
+}
+
+interface RawGeminiCbtBatchResponse {
+  questions?: RawGeminiQuestion[];
+}
+
+const CBT_BATCH_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    questions: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          topic: {
+            type: Type.STRING,
+            description:
+              'Exact syllabus topic name from the provided topic list that this question tests.',
+          },
+          difficulty: {
+            type: Type.STRING,
+            description: 'One of: easy, medium, hard.',
+          },
+          questionText: {
+            type: Type.STRING,
+            description:
+              'Complete, self-contained multiple-choice exam question stem. Use LaTeX inside $...$ for math/science expressions. Never reference external figures or diagrams.',
+          },
+          options: {
+            type: Type.OBJECT,
+            properties: {
+              A: { type: Type.STRING },
+              B: { type: Type.STRING },
+              C: { type: Type.STRING },
+              D: { type: Type.STRING },
+            },
+            required: ['A', 'B', 'C', 'D'],
+          },
+          correctOption: {
+            type: Type.STRING,
+            description: 'Single uppercase letter: A, B, C, or D.',
+          },
+          explanation: {
+            type: Type.STRING,
+            description:
+              'Clear, teacher-grade step-by-step explanation proving the correct answer value/concept and clarifying common traps. Refer to the answer value/concept rather than option letters. Use LaTeX inside $...$ for formulas.',
+          },
+        },
+        required: [
+          'topic',
+          'difficulty',
+          'questionText',
+          'options',
+          'correctOption',
+          'explanation',
+        ],
+      },
+    },
+  },
+  required: ['questions'],
+};
+
+function getDefaultDifficultyMix(classLevel: ClassLevelId): DifficultyMix {
+  switch (classLevel) {
+    case 'JSS1':
+      return { easy: 45, medium: 40, hard: 15 };
+    case 'JSS2':
+      return { easy: 35, medium: 45, hard: 20 };
+    case 'JSS3':
+      return { easy: 25, medium: 45, hard: 30 };
+    case 'SS1':
+      return { easy: 30, medium: 45, hard: 25 };
+    case 'SS2':
+      return { easy: 20, medium: 50, hard: 30 };
+    case 'SS3':
+    default:
+      return { easy: 15, medium: 45, hard: 40 };
+  }
+}
+
+function normalizeDifficultyMix(
+  classLevel: ClassLevelId,
+  input?: Partial<DifficultyMix>
+): DifficultyMix {
+  const defaults = getDefaultDifficultyMix(classLevel);
+  if (!input) return defaults;
+
+  const easy =
+    typeof input.easy === 'number' && Number.isFinite(input.easy) && input.easy >= 0
+      ? input.easy
+      : defaults.easy;
+  const medium =
+    typeof input.medium === 'number' &&
+    Number.isFinite(input.medium) &&
+    input.medium >= 0
+      ? input.medium
+      : defaults.medium;
+  const hard =
+    typeof input.hard === 'number' && Number.isFinite(input.hard) && input.hard >= 0
+      ? input.hard
+      : defaults.hard;
+
+  const total = easy + medium + hard;
+  if (total <= 0) return defaults;
+
+  const normEasy = Math.round((easy / total) * 100);
+  const normMedium = Math.round((medium / total) * 100);
+  const normHard = Math.max(0, 100 - normEasy - normMedium);
+  return { easy: normEasy, medium: normMedium, hard: normHard };
+}
+
+function normalizeStem(stem: string): string {
+  return stem
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanOptionText(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^[A-Da-d][\.\)]\s+/, '')
+    .trim();
+}
+
+function normalizeOptionKey(raw: string | undefined): CBTOptionKey | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const match = raw.trim().toUpperCase().match(/[ABCD]/);
+  return match ? (match[0] as CBTOptionKey) : null;
+}
+
+function normalizeDifficulty(raw: string | undefined): QuestionDifficulty {
+  const lower = (raw || 'medium').trim().toLowerCase();
+  if (lower === 'easy' || lower === 'medium' || lower === 'hard') {
+    return lower;
+  }
+  return 'medium';
+}
+
+function calculateEstimatedTimeSeconds(
+  classLevel: ClassLevelId,
+  subject: string,
+  difficulty: QuestionDifficulty
+): number {
+  const isStemCalc =
+    /Math|Physics|Chemistry|Further Mathematics|Accounting|Economics|Statistics|Electricity|Electronics/i.test(
+      subject
+    );
+  const base = isStemCalc ? 55 : 40;
+  const classBonus = classLevel.startsWith('SS') ? 10 : 0;
+  const diffBonus =
+    difficulty === 'hard' ? 20 : difficulty === 'medium' ? 10 : 0;
+  return base + classBonus + diffBonus;
+}
+
+function matchSyllabusTopic(
+  rawTopic: string | undefined,
+  allowedTopics: string[]
+): string {
+  if (allowedTopics.length === 0) {
+    return (rawTopic || 'Core Syllabus').trim();
+  }
+  const candidate = (rawTopic || '').trim();
+  if (!candidate) return allowedTopics[0];
+
+  const exact = allowedTopics.find(
+    (t) => t.toLowerCase() === candidate.toLowerCase()
+  );
+  if (exact) return exact;
+
+  const partial = allowedTopics.find(
+    (t) =>
+      t.toLowerCase().includes(candidate.toLowerCase()) ||
+      candidate.toLowerCase().includes(t.toLowerCase())
+  );
+  if (partial) return partial;
+
+  const candidateWords = new Set(
+    candidate
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 3)
+  );
+  let bestTopic = allowedTopics[0];
+  let bestOverlap = 0;
+
+  for (const topic of allowedTopics) {
+    const words = topic
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 3);
+    let overlap = 0;
+    for (const w of words) {
+      if (candidateWords.has(w)) overlap += 1;
+    }
+    if (overlap > bestOverlap) {
+      bestOverlap = overlap;
+      bestTopic = topic;
+    }
+  }
+
+  return bestTopic;
+}
+
+function cryptoShuffle<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = crypto.randomInt(0, i + 1);
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+function shuffleOptionsAndRemap(
+  rawOptions: Record<CBTOptionKey, string>,
+  originalCorrect: CBTOptionKey
+): {
+  options: Record<CBTOptionKey, string>;
+  correctOption: CBTOptionKey;
+} | null {
+  const entries = OPTION_KEYS.map((key) => ({
+    text: cleanOptionText(rawOptions[key] || ''),
+    isCorrect: key === originalCorrect,
+  }));
+
+  // Ensure all 4 options exist and are distinct
+  if (entries.some((e) => !e.text)) return null;
+  const uniqueLower = new Set(entries.map((e) => e.text.toLowerCase()));
+  if (uniqueLower.size < 4) return null;
+
+  const shuffled = cryptoShuffle(entries);
+  const options: Record<CBTOptionKey, string> = {
+    A: shuffled[0].text,
+    B: shuffled[1].text,
+    C: shuffled[2].text,
+    D: shuffled[3].text,
+  };
+
+  const correctIndex = shuffled.findIndex((e) => e.isCorrect);
+  if (correctIndex < 0) return null;
+
+  return {
+    options,
+    correctOption: OPTION_KEYS[correctIndex],
+  };
+}
+
+function resolveExcludeStemsForSubject(
+  excludeStems: GenerateCbtRequest['excludeStems'],
+  subject: string
+): string[] {
+  if (!excludeStems) return [];
+  let list: string[] = [];
+  if (Array.isArray(excludeStems)) {
+    list = excludeStems;
+  } else if (typeof excludeStems === 'object') {
+    const subList = excludeStems[subject];
+    if (Array.isArray(subList)) {
+      list = subList;
+    } else {
+      list = Object.values(excludeStems).flat();
+    }
+  }
+  return list
+    .filter((s): s is string => typeof s === 'string' && s.trim().length > 8)
+    .map((s) => s.trim().slice(0, 140))
+    .slice(0, 45);
+}
+
+interface BatchJob {
+  subject: string;
+  count: number;
+  topics: string[];
+  batchIndex: number;
+  totalSubjectBatches: number;
+}
+
+async function generateSingleSubjectBatch(params: {
+  classLevel: ClassLevelId;
+  subject: string;
+  topics: string[];
+  count: number;
+  difficultyMix: DifficultyMix;
+  sessionSeed: string;
+  batchIndex: number;
+  totalSubjectBatches: number;
+  excludeStems: string[];
+}): Promise<CBTQuestion[]> {
+  const {
+    classLevel,
+    subject,
+    topics,
+    count,
+    difficultyMix,
+    sessionSeed,
+    batchIndex,
+    totalSubjectBatches,
+    excludeStems,
+  } = params;
+
+  const isJss = classLevel.startsWith('JSS');
+  const examStandard = isJss
+    ? `Nigerian NAPPS / NERDC Junior Secondary (${classLevel}) & BECE / Junior WAEC examination standard`
+    : `Nigerian NERDC / NAPPS Senior Secondary (${classLevel}) & WAEC WASSCE / NECO / JAMB UTME examination standard`;
+
+  const easyCount = Math.max(0, Math.round((count * difficultyMix.easy) / 100));
+  const hardCount = Math.max(0, Math.round((count * difficultyMix.hard) / 100));
+  const mediumCount = Math.max(0, count - easyCount - hardCount);
+
+  const systemInstruction = `You are a Chief Examination Setter for Nigeria's ${examStandard}.
+Your job is to craft completely fresh, authentic, exam-grade multiple-choice CBT questions (options A–D) with rigorous pedagogical explanations.
+
+STRICT QUALITY RULES:
+1. NEVER write trivial, kindergarten, or repetitive pattern questions (e.g., never write "1+1", "2+2", or repeat the same question template back-to-back with different numbers).
+2. NEVER write meta-questions about the syllabus itself (e.g., never ask "Which of these is a topic in SS2 Physics?"). Every question must test genuine subject knowledge and problem-solving.
+3. Mix cognitive styles across the question set:
+   - Conceptual understanding & first-principles reasoning
+   - Real-world Nigerian everyday/industrial scenarios (e.g. Naira ₦ transactions, Lagos/Abuja/Kano/Port Harcourt contexts, local agriculture, power grids, Nigerian civic/history context where natural)
+   - Multi-step numerical, algebraic, or scientific calculations
+   - Self-contained diagram-free word problems (NEVER say "in the diagram above", "as shown in Figure 1", or "from the graph below" unless all values/coordinates are written out in text)
+   - Classic WAEC / NECO / JAMB / BECE distractor traps (sign errors, unit conversion slips, partial calculation traps, close-concept misconceptions)
+4. Every question must have 4 distinct, plausible options (A, B, C, D) with EXACTLY ONE unambiguously correct answer. Double-check all arithmetic, chemical equations, grammar, and factual accuracy before outputting.
+5. Format all math, physics, chemistry, and economics formulas using clean LaTeX wrapped inside $...$ (for example: $v^2 = u^2 + 2as$, $\\frac{3}{4}$, $x^2 - 5x + 6 = 0$, $\\text{H}_2\\text{SO}_4$).
+6. Explanations must be clear, teacher-grade, and step-by-step. IMPORTANT: Explain why the correct value/concept is right (and why the main trap fails) WITHOUT referring to option letters like "Option B is correct", because options are shuffled after generation.
+7. NEVER repeat, reuse, or closely paraphrase any stem from the Excluded Recent Stems list. Make this paper completely distinct using the provided session entropy seed.`;
+
+  const topicListText = topics.map((t, i) => `${i + 1}. ${t}`).join('\n');
+  const excludeBlock =
+    excludeStems.length > 0
+      ? `\nEXCLUDED RECENT STEMS (DO NOT REPEAT OR CLOSELY PARAPHRASE ANY OF THESE):\n${excludeStems
+          .map((s, i) => `- ${i + 1}. ${s}`)
+          .join('\n')}\n`
+      : '';
+
+  const userPrompt = `Generate exactly ${count} brand-new, unique multiple-choice CBT questions.
+
+EXAM PARAMETERS:
+- Class Level: ${classLevel} (${examStandard})
+- Subject: ${subject}
+- Batch: ${batchIndex + 1} of ${totalSubjectBatches}
+- Session Entropy Seed: ${sessionSeed}-b${batchIndex + 1}-${crypto.randomBytes(3).toString('hex')}
+- Target Difficulty Mix: ~${easyCount} easy, ~${mediumCount} medium, ~${hardCount} hard
+
+SYLLABUS TOPICS TO COVER (distribute questions cleanly across these exact topics and use the exact topic string in each question's "topic" field):
+${topicListText}
+${excludeBlock}
+Return valid JSON matching the schema with exactly ${count} high-quality questions.`;
+
+  const ai = getGeminiClient();
+  const response = await generateWithRetry(() =>
+    ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: userPrompt,
+      config: {
+        systemInstruction,
+        temperature: 0.8,
+        responseMimeType: 'application/json',
+        responseSchema: CBT_BATCH_SCHEMA,
+      },
+    })
+  );
+
+  const parsed = parseJsonResponse<RawGeminiCbtBatchResponse>(response.text);
+  const rawQuestions = Array.isArray(parsed.questions) ? parsed.questions : [];
+
+  const timestamp = Date.now();
+  const batchRand = crypto.randomBytes(3).toString('hex');
+  const validated: CBTQuestion[] = [];
+  const excludedNormalized = new Set(excludeStems.map(normalizeStem));
+  const batchSeenNormalized = new Set<string>();
+
+  for (let i = 0; i < rawQuestions.length; i += 1) {
+    const raw = rawQuestions[i];
+    const questionText = (raw.questionText || '').trim();
+    const explanation = (raw.explanation || '').trim();
+    const parsedCorrect = normalizeOptionKey(raw.correctOption);
+
+    if (!questionText || questionText.length < 12 || !parsedCorrect || !raw.options) {
+      continue;
+    }
+
+    const normStem = normalizeStem(questionText);
+    if (excludedNormalized.has(normStem) || batchSeenNormalized.has(normStem)) {
+      continue;
+    }
+
+    const shuffled = shuffleOptionsAndRemap(
+      {
+        A: String(raw.options.A ?? ''),
+        B: String(raw.options.B ?? ''),
+        C: String(raw.options.C ?? ''),
+        D: String(raw.options.D ?? ''),
+      },
+      parsedCorrect
+    );
+
+    if (!shuffled) continue;
+
+    batchSeenNormalized.add(normStem);
+    const difficulty = normalizeDifficulty(raw.difficulty);
+    const matchedTopic = matchSyllabusTopic(raw.topic, topics);
+
+    validated.push({
+      id: `cbt-ai-${timestamp}-${batchRand}-${batchIndex}-${i}`,
+      classLevel,
+      subject,
+      topic: matchedTopic,
+      difficulty,
+      estimatedTime: calculateEstimatedTimeSeconds(classLevel, subject, difficulty),
+      questionText,
+      options: shuffled.options,
+      correctOption: shuffled.correctOption,
+      correctAnswer: shuffled.correctOption,
+      explanation:
+        explanation ||
+        `Review the core ${classLevel} ${subject} concept under ${matchedTopic} to verify this solution.`,
+    });
+  }
+
+  return validated;
+}
+
+async function runWithConcurrency<TInput, TResult>(
+  items: TInput[],
+  concurrency: number,
+  worker: (item: TInput) => Promise<TResult>
+): Promise<TResult[]> {
+  const results = new Array<TResult>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker(): Promise<void> {
+    while (nextIndex < items.length) {
+      const current = nextIndex;
+      nextIndex += 1;
+      results[current] = await worker(items[current]);
+    }
+  }
+
+  const workerCount = Math.min(concurrency, items.length);
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
+}
+
+export async function generateDynamicCbtExam(
+  request: GenerateCbtRequest
+): Promise<{
+  questions: CBTQuestion[];
+  model: string;
+  sessionSeed: string;
+  generatedCount: number;
+  requestedCount: number;
+}> {
+  const classLevel = VALID_CLASS_LEVELS.includes(request.classLevel)
+    ? request.classLevel
+    : 'SS1';
+
+  const classCatalog = NAPPS_CURRICULUM_SYLLABUS[classLevel] || {};
+  const subjects = Array.from(
+    new Set(
+      (request.subjects || [])
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim())
+    )
+  ).slice(0, 20);
+
+  if (subjects.length === 0) {
+    throw new Error('At least one subject is required to generate a CBT exam.');
+  }
+
+  const requestedCount = Math.max(
+    1,
+    Math.min(
+      MAX_TOTAL_AI_QUESTIONS_PER_REQUEST,
+      Math.floor(Number(request.questionCount) || 10)
+    )
+  );
+
+  const difficultyMix = normalizeDifficultyMix(classLevel, request.difficultyMix);
+  const sessionSeed =
+    typeof request.sessionSeed === 'string' && request.sessionSeed.trim()
+      ? request.sessionSeed.trim().slice(0, 80)
+      : `seed-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+
+  // Allocate question count across selected subjects in order
+  const basePerSubject = Math.floor(requestedCount / subjects.length);
+  let remainder = requestedCount % subjects.length;
+
+  const jobs: BatchJob[] = [];
+  for (const subject of subjects) {
+    const subjectAllocation = basePerSubject + (remainder > 0 ? 1 : 0);
+    if (remainder > 0) remainder -= 1;
+    if (subjectAllocation <= 0) continue;
+
+    const catalogTopics = classCatalog[subject]?.topics || [];
+    const requestedTopics = request.selectedTopics?.[subject];
+    const resolvedTopics =
+      Array.isArray(requestedTopics) && requestedTopics.length > 0
+        ? requestedTopics.filter(
+            (t): t is string => typeof t === 'string' && t.trim().length > 0
+          )
+        : catalogTopics.length > 0
+        ? catalogTopics
+        : [`${subject} Core Syllabus`];
+
+    const shuffledTopics = cryptoShuffle(resolvedTopics);
+    const totalBatches = Math.ceil(
+      subjectAllocation / MAX_QUESTIONS_PER_GEMINI_CALL
+    );
+
+    let remainingForSubject = subjectAllocation;
+    for (let b = 0; b < totalBatches; b += 1) {
+      const batchCount = Math.min(
+        MAX_QUESTIONS_PER_GEMINI_CALL,
+        remainingForSubject
+      );
+      remainingForSubject -= batchCount;
+
+      // Distribute different syllabus topics across parallel batches for variety
+      let batchTopics: string[];
+      if (totalBatches === 1 || shuffledTopics.length <= 4) {
+        batchTopics = shuffledTopics;
+      } else {
+        const sliceSize = Math.max(
+          2,
+          Math.ceil(shuffledTopics.length / totalBatches)
+        );
+        const start = (b * sliceSize) % shuffledTopics.length;
+        batchTopics = [];
+        for (let k = 0; k < Math.min(sliceSize + 1, shuffledTopics.length); k += 1) {
+          batchTopics.push(shuffledTopics[(start + k) % shuffledTopics.length]);
+        }
+      }
+
+      jobs.push({
+        subject,
+        count: batchCount,
+        topics: batchTopics,
+        batchIndex: b,
+        totalSubjectBatches: totalBatches,
+      });
+    }
+  }
+
+  const batchResults = await runWithConcurrency(
+    jobs,
+    MAX_CONCURRENT_CALLS,
+    (job) =>
+      generateSingleSubjectBatch({
+        classLevel,
+        subject: job.subject,
+        topics: job.topics,
+        count: job.count,
+        difficultyMix,
+        sessionSeed,
+        batchIndex: job.batchIndex,
+        totalSubjectBatches: job.totalSubjectBatches,
+        excludeStems: resolveExcludeStemsForSubject(
+          request.excludeStems,
+          job.subject
+        ),
+      })
+  );
+
+  // Merge sequentially by subject order while deduplicating across batches
+  const globalSeen = new Set<string>();
+  const finalQuestions: CBTQuestion[] = [];
+
+  for (const batch of batchResults) {
+    for (const q of batch) {
+      const key = `${q.subject}::${normalizeStem(q.questionText)}`;
+      if (globalSeen.has(key)) continue;
+      globalSeen.add(key);
+      finalQuestions.push(q);
+    }
+  }
+
+  if (finalQuestions.length === 0) {
+    throw new Error(
+      'Gemini could not produce valid CBT questions for this selection. Please retry.'
+    );
+  }
+
+  return {
+    questions: finalQuestions.slice(0, requestedCount),
+    model: GEMINI_MODEL,
+    sessionSeed,
+    generatedCount: Math.min(finalQuestions.length, requestedCount),
+    requestedCount,
+  };
+}

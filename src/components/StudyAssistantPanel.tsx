@@ -31,6 +31,9 @@ import {
   XCircle,
   Eye,
   EyeOff,
+  Brain,
+  MessageSquare,
+  PlusCircle,
 } from 'lucide-react';
 import {
   CBTQuestion,
@@ -38,6 +41,7 @@ import {
   ClassLevelId,
   DocumentExtractionDiagnostics,
   HierarchyTopicNode,
+  OriginalWorkedExample,
   StudyAssistantContext,
   StudyFlashcard,
   StudyScopeType,
@@ -111,6 +115,12 @@ export default function StudyAssistantPanel({
   );
   const [lessonIndex, setLessonIndex] = useState<number>(0);
   const [viewAllLessons, setViewAllLessons] = useState<boolean>(true);
+  const [lessonQuestionInputs, setLessonQuestionInputs] = useState<
+    Record<number, string>
+  >({});
+  const [deepDiveLoadingIndex, setDeepDiveLoadingIndex] = useState<
+    number | null
+  >(null);
   const [flashcards, setFlashcards] = useState<StudyFlashcard[]>([]);
   const [flippedCardIds, setFlippedCardIds] = useState<string[]>([]);
   const [quizQuestions, setQuizQuestions] = useState<CBTQuestion[]>([]);
@@ -691,6 +701,174 @@ export default function StudyAssistantPanel({
     const missed = answered - correct;
     return { total, answered, correct, missed };
   }, [quizQuestions, quizAnswers]);
+
+  const handleExplainLessonDeeper = async (targetLessonIdx: number) => {
+    if (!activeSummary?.teacherLecture) return;
+    const targetLesson = activeSummary.teacherLecture.lessons[targetLessonIdx];
+    if (!targetLesson) return;
+
+    const studentQuestion = (lessonQuestionInputs[targetLessonIdx] || '').trim();
+    const existingExampleTitles: string[] = [
+      ...(targetLesson.originalWorkedExamples || []).map((ex) => ex.title),
+      ...(targetLesson.deepDiveFollowUps || []).map(
+        (d) => d.newWorkedExample.title
+      ),
+    ].filter(Boolean);
+
+    try {
+      setDeepDiveLoadingIndex(targetLessonIdx);
+      setErrorMessage(null);
+
+      const matchedFile =
+        activeFile && activeSummary.sourceFileId === activeFile.id
+          ? activeFile
+          : uploadedFiles.find((f) => f.id === activeSummary.sourceFileId) ||
+            activeFile;
+
+      const deepDive = await studyGeminiClient.explainLessonDeeper({
+        subject:
+          activeSummary.teacherLecture.subject ||
+          activeSummary.subject ||
+          hierarchy?.subject ||
+          'General Studies',
+        topicTitle: targetLesson.topicTitle,
+        subtopicTitle:
+          activeSummary.teacherLecture.scope === 'specific-subtopic'
+            ? selectedSubtopicTitle || undefined
+            : undefined,
+        classLevel: activeSummary.classLevel || studentClassLevel,
+        sourceFile: matchedFile,
+        studentQuestion: studentQuestion || undefined,
+        existingExampleTitles,
+      });
+
+      const updatedLessons = activeSummary.teacherLecture.lessons.map(
+        (lessonItem, i) =>
+          i === targetLessonIdx
+            ? {
+                ...lessonItem,
+                deepDiveFollowUps: [
+                  ...(lessonItem.deepDiveFollowUps || []),
+                  deepDive,
+                ],
+              }
+            : lessonItem
+      );
+
+      const updatedSummary: StudySummaryRecord = {
+        ...activeSummary,
+        teacherLecture: {
+          ...activeSummary.teacherLecture,
+          lessons: updatedLessons,
+        },
+      };
+
+      setActiveSummary(updatedSummary);
+      setSavedSummaries(studyGeminiClient.saveUpdatedLecture(updatedSummary));
+      setLessonQuestionInputs((prev) => ({
+        ...prev,
+        [targetLessonIdx]: '',
+      }));
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Could not generate a deeper explanation right now. Please try again.'
+      );
+    } finally {
+      setDeepDiveLoadingIndex(null);
+    }
+  };
+
+  const renderWorkedExampleCard = (
+    example: OriginalWorkedExample,
+    badgeLabel: string,
+    keyValue: string
+  ) => (
+    <div
+      key={keyValue}
+      className="rounded-2xl bg-white border border-emerald-200/90 p-4 space-y-3 shadow-2xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="px-2.5 py-0.5 rounded-md bg-brand-green/15 text-brand-green text-[10px] font-extrabold uppercase tracking-wider">
+          {badgeLabel}
+        </span>
+        <h5 className="text-xs sm:text-sm font-extrabold text-brand-navy flex-1">
+          <MathText text={example.title} />
+        </h5>
+      </div>
+
+      {/* Problem */}
+      <div className="rounded-xl bg-brand-bg/70 border border-slate-200/80 p-3 space-y-1">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+          Problem
+        </p>
+        <p className="text-xs sm:text-sm font-bold text-slate-900 leading-relaxed whitespace-pre-line">
+          <MathText text={example.problem} />
+        </p>
+      </div>
+
+      {/* What to Notice First */}
+      {example.teacherThinking && (
+        <div className="rounded-xl bg-sky-50/70 border border-sky-200/80 p-3 space-y-1">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-sky-900 flex items-center gap-1">
+            <Brain className="w-3.5 h-3.5 text-sky-600" />
+            <span>What to Notice First (Teacher's Thought Process)</span>
+          </p>
+          <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+            <MathText text={example.teacherThinking} />
+          </p>
+        </div>
+      )}
+
+      {/* Step-by-step reasoning */}
+      {Array.isArray(example.solutionSteps) && example.solutionSteps.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+            Step-by-Step Reasoning & Math
+          </p>
+          <ol className="space-y-2">
+            {example.solutionSteps.map((step, sIdx) => (
+              <li
+                key={sIdx}
+                className="flex items-start gap-2.5 text-xs text-slate-700 leading-relaxed bg-slate-50/80 rounded-xl px-3 py-2 border border-slate-200/60"
+              >
+                <span className="w-5 h-5 rounded-full bg-brand-navy text-white text-[10px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                  {sIdx + 1}
+                </span>
+                <span className="flex-1 whitespace-pre-line">
+                  <MathText text={step} />
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {/* Final Answer + Sanity Check */}
+      <div className="grid sm:grid-cols-2 gap-2.5 pt-1">
+        <div className="rounded-xl bg-brand-green/10 border border-brand-green/40 p-3 space-y-1">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-brand-green">
+            Final Answer
+          </p>
+          <p className="text-xs sm:text-sm font-extrabold text-brand-navy">
+            <MathText text={example.finalAnswer} />
+          </p>
+        </div>
+
+        {example.sanityCheck && (
+          <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 p-3 space-y-1">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900">
+              Teacher's Sanity Check
+            </p>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              <MathText text={example.sanityCheck} />
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 
   const lessons = activeSummary?.teacherLecture?.lessons || [];
   const activeLesson =
@@ -1675,104 +1853,268 @@ export default function StudyAssistantPanel({
               {lessons.length > 0 ? (
                 <div className="space-y-6">
                   {(viewAllLessons
-                    ? lessons
+                    ? lessons.map((item, i) => ({ item, actualIdx: i }))
                     : activeLesson
-                    ? [activeLesson]
+                    ? [
+                        {
+                          item: activeLesson,
+                          actualIdx: Math.min(
+                            lessonIndex,
+                            Math.max(0, lessons.length - 1)
+                          ),
+                        },
+                      ]
                     : []
-                  ).map((lesson, idx) => (
-                    <article
-                      key={`${lesson.topicTitle}-${idx}`}
-                      className="rounded-2xl border border-slate-200 bg-brand-bg/30 p-5 space-y-4"
-                    >
-                      <h3 className="text-base sm:text-lg font-extrabold text-brand-navy">
-                        {lesson.topicTitle}
-                      </h3>
+                  ).map(({ item: lesson, actualIdx }) => {
+                    const isDeepDiving = deepDiveLoadingIndex === actualIdx;
+                    const originalExamples = lesson.originalWorkedExamples || [];
+                    const followUps = lesson.deepDiveFollowUps || [];
 
-                      {/* Concept Explanation */}
-                      <div className="rounded-2xl bg-white border border-slate-200/80 p-4 space-y-1.5">
-                        <h4 className="text-xs font-extrabold uppercase tracking-wider text-brand-green flex items-center gap-1.5">
-                          <BookOpen className="w-4 h-4" />
-                          <span>Clear Concept Explanation</span>
-                        </h4>
-                        <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                          <MathText text={lesson.conceptExplanation} />
-                        </p>
-                      </div>
+                    return (
+                      <article
+                        key={`${lesson.topicTitle}-${actualIdx}`}
+                        className="rounded-2xl border border-slate-200 bg-brand-bg/30 p-5 space-y-4"
+                      >
+                        <h3 className="text-base sm:text-lg font-extrabold text-brand-navy">
+                          {lesson.topicTitle}
+                        </h3>
 
-                      {/* Key Formulas */}
-                      {lesson.keyFormulas && lesson.keyFormulas.length > 0 && (
-                        <div className="rounded-2xl bg-brand-navy/[0.04] border border-brand-navy/15 p-4 space-y-2">
-                          <h4 className="text-xs font-extrabold uppercase tracking-wider text-brand-navy flex items-center gap-1.5">
-                            <Calculator className="w-4 h-4 text-brand-green" />
-                            <span>Key Formulas & Rules</span>
+                        {/* 1. Everyday Analogy & Mental Model (Before Formal Theory) */}
+                        {lesson.humanAnalogyAndIntuition && (
+                          <div className="rounded-2xl bg-sky-50/80 border border-sky-200/90 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-sky-900 flex items-center gap-1.5">
+                              <Brain className="w-4 h-4 text-sky-600" />
+                              <span>
+                                Everyday Analogy & Mental Model (Start Here)
+                              </span>
+                            </h4>
+                            <p className="text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-line">
+                              <MathText text={lesson.humanAnalogyAndIntuition} />
+                            </p>
+                          </div>
+                        )}
+
+                        {/* 2. Deep First-Principles Reasoning Walkthrough */}
+                        {lesson.deepReasoningWalkthrough && (
+                          <div className="rounded-2xl bg-white border border-brand-navy/15 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-brand-navy flex items-center gap-1.5">
+                              <GraduationCap className="w-4 h-4 text-brand-green" />
+                              <span>
+                                Why It Works — First-Principles Teacher
+                                Walkthrough
+                              </span>
+                            </h4>
+                            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                              <MathText text={lesson.deepReasoningWalkthrough} />
+                            </p>
+                          </div>
+                        )}
+
+                        {/* 3. Formal Concept Explanation */}
+                        <div className="rounded-2xl bg-white border border-slate-200/80 p-4 space-y-1.5">
+                          <h4 className="text-xs font-extrabold uppercase tracking-wider text-brand-green flex items-center gap-1.5">
+                            <BookOpen className="w-4 h-4" />
+                            <span>Clear Concept Explanation</span>
                           </h4>
-                          <ul className="space-y-1.5">
-                            {lesson.keyFormulas.map((formula, fIdx) => (
-                              <li
-                                key={fIdx}
-                                className="text-xs sm:text-sm font-semibold text-brand-navy bg-white px-3.5 py-2.5 rounded-xl border border-slate-200 overflow-x-auto"
+                          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                            <MathText text={lesson.conceptExplanation} />
+                          </p>
+                        </div>
+
+                        {/* 4. Key Formulas & Rules */}
+                        {lesson.keyFormulas && lesson.keyFormulas.length > 0 && (
+                          <div className="rounded-2xl bg-brand-navy/[0.04] border border-brand-navy/15 p-4 space-y-2">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-brand-navy flex items-center gap-1.5">
+                              <Calculator className="w-4 h-4 text-brand-green" />
+                              <span>Key Formulas & Rules</span>
+                            </h4>
+                            <ul className="space-y-1.5">
+                              {lesson.keyFormulas.map((formula, fIdx) => (
+                                <li
+                                  key={fIdx}
+                                  className="text-xs sm:text-sm font-semibold text-brand-navy bg-white px-3.5 py-2.5 rounded-xl border border-slate-200 overflow-x-auto"
+                                >
+                                  <MathText text={formula} asFormula />
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        {/* 5. Brand-New Original Worked Examples */}
+                        {originalExamples.length > 0 && (
+                          <div className="rounded-2xl bg-emerald-50/40 border border-emerald-200/80 p-4 space-y-3">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
+                              <Sparkles className="w-4 h-4 text-brand-green" />
+                              <span>
+                                Original Worked Examples Created by Your Teacher
+                                ({originalExamples.length})
+                              </span>
+                            </h4>
+                            <div className="space-y-3">
+                              {originalExamples.map((ex, exIdx) =>
+                                renderWorkedExampleCard(
+                                  ex,
+                                  `Original Example ${exIdx + 1}`,
+                                  `${actualIdx}-orig-${exIdx}`
+                                )
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 6. Confusion, Misconceptions, Examiner Tricks, Real-Life, Study Tips */}
+                        <div className="grid md:grid-cols-2 gap-3.5">
+                          <div className="rounded-2xl bg-amber-50/70 border border-amber-200/80 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold text-amber-900 flex items-center gap-1.5">
+                              <HelpCircle className="w-4 h-4 text-amber-600" />
+                              <span>Why Students Get Confused</span>
+                            </h4>
+                            <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                              <MathText text={lesson.whyStudentsGetConfused} />
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl bg-rose-50/70 border border-rose-200/80 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold text-rose-900 flex items-center gap-1.5">
+                              <AlertTriangle className="w-4 h-4 text-rose-600" />
+                              <span>Common Misconceptions</span>
+                            </h4>
+                            <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                              <MathText text={lesson.commonMisconceptions} />
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold text-indigo-900 flex items-center gap-1.5">
+                              <Zap className="w-4 h-4 text-indigo-600" />
+                              <span>WAEC / JAMB Examiner Tricks</span>
+                            </h4>
+                            <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                              <MathText text={lesson.examinerTricks} />
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+                              <Compass className="w-4 h-4 text-emerald-600" />
+                              <span>Real-Life Applications</span>
+                            </h4>
+                            <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                              <MathText text={lesson.realLifeApplications} />
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="rounded-2xl bg-white border border-brand-green/30 p-4 space-y-1.5">
+                          <h4 className="text-xs font-extrabold text-brand-navy flex items-center gap-1.5">
+                            <Lightbulb className="w-4 h-4 text-brand-green" />
+                            <span>Teacher's Study Tips</span>
+                          </h4>
+                          <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                            <MathText text={lesson.studyTips} />
+                          </p>
+                        </div>
+
+                        {/* 7. Appended Deeper Explanations & Brand-New Examples */}
+                        {followUps.length > 0 && (
+                          <div className="space-y-3 pt-1">
+                            {followUps.map((deepNote, dIdx) => (
+                              <div
+                                key={deepNote.id}
+                                className="rounded-2xl bg-brand-navy/[0.03] border-2 border-brand-green/40 p-4 space-y-3"
                               >
-                                <MathText text={formula} asFormula />
-                              </li>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-green flex items-center gap-1.5">
+                                    <MessageSquare className="w-3.5 h-3.5" />
+                                    <span>
+                                      Teacher's Deep Dive #{dIdx + 1}
+                                    </span>
+                                  </span>
+                                  {deepNote.studentQuestion && (
+                                    <span className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-brand-navy">
+                                      Your Question: "{deepNote.studentQuestion}"
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="rounded-xl bg-white border border-slate-200/80 p-3.5">
+                                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                                    <MathText
+                                      text={deepNote.deeperExplanation}
+                                    />
+                                  </p>
+                                </div>
+
+                                {deepNote.newWorkedExample &&
+                                  renderWorkedExampleCard(
+                                    deepNote.newWorkedExample,
+                                    `Bonus Original Example #${dIdx + 1}`,
+                                    `${deepNote.id}-ex`
+                                  )}
+                              </div>
                             ))}
-                          </ul>
-                        </div>
-                      )}
+                          </div>
+                        )}
 
-                      {/* Confusion, Misconceptions, Examiner Tricks, Real-Life, Study Tips */}
-                      <div className="grid md:grid-cols-2 gap-3.5">
-                        <div className="rounded-2xl bg-amber-50/70 border border-amber-200/80 p-4 space-y-1.5">
-                          <h4 className="text-xs font-extrabold text-amber-900 flex items-center gap-1.5">
-                            <HelpCircle className="w-4 h-4 text-amber-600" />
-                            <span>Why Students Get Confused</span>
-                          </h4>
-                          <p className="text-xs text-slate-700 leading-relaxed">
-                            <MathText text={lesson.whyStudentsGetConfused} />
-                          </p>
-                        </div>
+                        {/* 8. On-Demand "Ask Teacher to Explain Deeper + Create Another Example" */}
+                        <div className="rounded-2xl bg-white border border-dashed border-brand-navy/25 p-4 space-y-3">
+                          <div className="space-y-0.5">
+                            <p className="text-xs font-extrabold text-brand-navy flex items-center gap-1.5">
+                              <PlusCircle className="w-4 h-4 text-brand-green" />
+                              <span>
+                                Still want more clarity on "{lesson.topicTitle}"?
+                              </span>
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              Ask a specific follow-up question below (optional)
+                              or leave blank for a deeper first-principles
+                              breakdown and a brand-new worked example.
+                            </p>
+                          </div>
 
-                        <div className="rounded-2xl bg-rose-50/70 border border-rose-200/80 p-4 space-y-1.5">
-                          <h4 className="text-xs font-extrabold text-rose-900 flex items-center gap-1.5">
-                            <AlertTriangle className="w-4 h-4 text-rose-600" />
-                            <span>Common Misconceptions</span>
-                          </h4>
-                          <p className="text-xs text-slate-700 leading-relaxed">
-                            <MathText text={lesson.commonMisconceptions} />
-                          </p>
+                          <div className="flex flex-col sm:flex-row gap-2.5">
+                            <input
+                              type="text"
+                              value={lessonQuestionInputs[actualIdx] || ''}
+                              onChange={(e) =>
+                                setLessonQuestionInputs((prev) => ({
+                                  ...prev,
+                                  [actualIdx]: e.target.value,
+                                }))
+                              }
+                              disabled={isDeepDiving || isLoading}
+                              placeholder="Optional: Ask your teacher a question about this lesson..."
+                              className="flex-1 rounded-xl border border-slate-200 bg-brand-bg/50 px-3.5 py-2.5 text-xs text-slate-700 focus:outline-none focus:border-brand-navy"
+                            />
+                            <button
+                              type="button"
+                              disabled={isDeepDiving || isLoading}
+                              onClick={() =>
+                                handleExplainLessonDeeper(actualIdx)
+                              }
+                              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-navy hover:bg-brand-green disabled:opacity-50 text-white text-xs font-extrabold shrink-0 transition-colors"
+                            >
+                              {isDeepDiving ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-green" />
+                                  <span>Teacher is writing...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+                                  <span>
+                                    Ask Teacher to Explain Deeper + Create
+                                    Another Example
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          </div>
                         </div>
-
-                        <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-4 space-y-1.5">
-                          <h4 className="text-xs font-extrabold text-indigo-900 flex items-center gap-1.5">
-                            <Zap className="w-4 h-4 text-indigo-600" />
-                            <span>WAEC / JAMB Examiner Tricks</span>
-                          </h4>
-                          <p className="text-xs text-slate-700 leading-relaxed">
-                            <MathText text={lesson.examinerTricks} />
-                          </p>
-                        </div>
-
-                        <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-4 space-y-1.5">
-                          <h4 className="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
-                            <Compass className="w-4 h-4 text-emerald-600" />
-                            <span>Real-Life Applications</span>
-                          </h4>
-                          <p className="text-xs text-slate-700 leading-relaxed">
-                            <MathText text={lesson.realLifeApplications} />
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="rounded-2xl bg-white border border-brand-green/30 p-4 space-y-1.5">
-                        <h4 className="text-xs font-extrabold text-brand-navy flex items-center gap-1.5">
-                          <Lightbulb className="w-4 h-4 text-brand-green" />
-                          <span>Teacher's Study Tips</span>
-                        </h4>
-                        <p className="text-xs text-slate-700 leading-relaxed">
-                          <MathText text={lesson.studyTips} />
-                        </p>
-                      </div>
-                    </article>
-                  ))}
+                      </article>
+                    );
+                  })}
                 </div>
               ) : (
                 /* Fallback for legacy Study Library summaries */

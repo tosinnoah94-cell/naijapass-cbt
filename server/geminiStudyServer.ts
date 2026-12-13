@@ -584,6 +584,15 @@ export interface StudyScopeRequestPayload {
   count?: number;
 }
 
+interface OriginalWorkedExampleRaw {
+  title: string;
+  problem: string;
+  teacherThinking: string;
+  solutionSteps: string[];
+  finalAnswer: string;
+  sanityCheck: string;
+}
+
 interface GeminiLectureRaw {
   title: string;
   overview: string;
@@ -591,8 +600,11 @@ interface GeminiLectureRaw {
   lecturerIntro: string;
   lessons: {
     topicTitle: string;
+    humanAnalogyAndIntuition: string;
+    deepReasoningWalkthrough: string;
     conceptExplanation: string;
     keyFormulas: string[];
+    originalWorkedExamples: OriginalWorkedExampleRaw[];
     whyStudentsGetConfused: string;
     commonMisconceptions: string;
     examinerTricks: string;
@@ -603,6 +615,49 @@ interface GeminiLectureRaw {
   revisionChecklist: string[];
   examTips: string[];
 }
+
+const WORKED_EXAMPLE_SCHEMA = {
+  type: Type.OBJECT,
+  required: [
+    'title',
+    'problem',
+    'teacherThinking',
+    'solutionSteps',
+    'finalAnswer',
+    'sanityCheck',
+  ],
+  properties: {
+    title: {
+      type: Type.STRING,
+      description: 'Short, memorable title for this original worked example.',
+    },
+    problem: {
+      type: Type.STRING,
+      description:
+        'A brand-new, clearly stated problem created by the teacher (never copied verbatim from the uploaded PDF).',
+    },
+    teacherThinking: {
+      type: Type.STRING,
+      description:
+        'What to Notice First: explain how a master lecturer reads the clues, picks the right principle/formula, and checks units or sign conventions before calculating.',
+    },
+    solutionSteps: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description:
+        'Detailed step-by-step reasoning and calculations from start to finish, explaining WHY each step is performed.',
+    },
+    finalAnswer: {
+      type: Type.STRING,
+      description: 'Clean final answer with appropriate units and direction if applicable.',
+    },
+    sanityCheck: {
+      type: Type.STRING,
+      description:
+        "Teacher's Sanity Check: quick physical, dimensional, or logical verification confirming the final answer makes sense.",
+    },
+  },
+};
 
 export async function generateTeacherLecture(
   payload: StudyScopeRequestPayload
@@ -615,9 +670,12 @@ export async function generateTeacherLecture(
       ? `Topic: ${payload.topicTitle}`
       : `Entire Document: ${payload.documentTitle || payload.subject}`;
 
+  const isFocusedScope =
+    payload.scope === 'specific-topic' || payload.scope === 'specific-subtopic';
+
   const sourceBlock = payload.fullText?.trim()
     ? [
-        'Source Study Material Excerpt:',
+        'Uploaded Syllabus / Anchor Material Excerpt:',
         extractScopedExcerpt(
           payload.fullText,
           payload.scope,
@@ -626,7 +684,7 @@ export async function generateTeacherLecture(
           24000
         ),
       ].join('\n')
-    : `No uploaded PDF was provided. Teach the official Nigerian ${payload.classLevel || 'SS3'} ${payload.subject} syllabus topic "${payload.topicTitle || payload.subject}" thoroughly for WAEC, NECO, and JAMB.`;
+    : `No uploaded PDF was provided. Teach the official Nigerian ${payload.classLevel || 'SS3'} ${payload.subject} syllabus topic "${payload.topicTitle || payload.subject}" thoroughly for WAEC, NECO, JAMB, and first-year University mastery.`;
 
   const response = await generateWithRetry(() =>
     ai.models.generateContent({
@@ -634,22 +692,29 @@ export async function generateTeacherLecture(
       contents: [
         `Subject: ${payload.subject}`,
         `Target Scope: ${scopeLabel}`,
+        `Depth Mode: ${
+          isFocusedScope
+            ? 'DEEP MASTERCLASS — give an exhaustive, multi-paragraph human lecture with 2 brand-new original worked examples.'
+            : 'COMPREHENSIVE MULTI-LESSON LECTURE — cover 3 to 4 major lessons deeply, each with at least 1–2 brand-new original worked examples.'
+        }`,
         '',
         sourceBlock,
       ].join('\n'),
       config: {
+        temperature: 0.6,
+        maxOutputTokens: 8192,
         systemInstruction: [
-          'You are an acclaimed Nigerian senior secondary school teacher and WAEC/NECO/JAMB chief examiner.',
-          'Deliver a warm, crystal-clear, exam-focused live teacher lecture strictly focused on the selected scope.',
-          'For each lesson unit in the selected scope, provide:',
-          '1. conceptExplanation: clear step-by-step teaching with worked reasoning.',
-          '2. keyFormulas: key equations/rules with symbol meanings (or empty array if non-mathematical).',
-          '3. whyStudentsGetConfused: the exact mental hurdle students hit.',
-          '4. commonMisconceptions: frequent wrong beliefs and how to correct them.',
-          '5. examinerTricks: specific WAEC/NECO/JAMB traps, distractors, and wording tricks.',
-          '6. realLifeApplications: relatable Nigerian and everyday real-world examples.',
-          '7. studyTips: actionable memory hooks and revision strategies.',
-          'If teaching a specific topic or subtopic, go deep on 1 to 2 focused lessons. If teaching an entire document, cover the 3 to 5 most important lessons cleanly.',
+          'You are a passionate, world-class Nigerian WAEC/JAMB/University master lecturer sitting one-on-one with an eager student in front of you.',
+          'Your mission is to make the student truly UNDERSTAND the subject deeply—not memorize shallow notes.',
+          '',
+          'CORE TEACHING RULES (FOLLOW STRICTLY):',
+          '1. DO NOT merely summarize or paraphrase the uploaded PDF. Use the PDF strictly as your syllabus/anchor, then bring your own deep subject knowledge, physical/logical intuition, first-principles derivations, and vivid human reasoning.',
+          '2. TEACH FROM FIRST PRINCIPLES: Before dropping a formula, explain the "why" behind the concept so the equation feels inevitable and obvious.',
+          '3. VIVID EVERYDAY ANALOGIES (`humanAnalogyAndIntuition`): Start every lesson with a warm, plain-English mental model and relatable everyday analogy (e.g., everyday scenes students recognize immediately—commuting, football, cooking, water flow, market trade, electricity at home) BEFORE introducing formal theory.',
+          '4. CONVERSATIONAL, MULTI-PARAGRAPH DEPTH (`deepReasoningWalkthrough` and `conceptExplanation`): Speak directly to the student ("Notice what happens when...", "Think of it this way..."). Write thorough, multi-paragraph explanations separated by blank lines (\\n\\n)—NEVER 2-sentence blurbs—especially when a Specific Topic or Specific Subtopic is selected.',
+          '5. INVENT 1 TO 2 BRAND-NEW ORIGINAL WORKED EXAMPLES PER LESSON (`originalWorkedExamples`): Create your OWN fresh problems (do NOT copy examples from the PDF). Walk through the full human thought process: Problem -> What to Notice First (`teacherThinking`) -> Step-by-Step Reasoning & Math (`solutionSteps`) -> Final Answer (`finalAnswer`) -> Teacher\'s Sanity Check (`sanityCheck`).',
+          '6. MATHEMATICAL FORMATTING: Wrap mathematical symbols, vectors, fractions, roots, and equations in standard LaTeX delimiters (`$...$` for inline math, e.g. `$\\vec{AB}$`, `$\\sqrt{x^2 + y^2 + z^2}$`, `$\\frac{\\vec{a}}{|\\vec{a}|}$`, `$\\cos\\theta$`) so equations render cleanly.',
+          '7. EXAM MASTERY: In `whyStudentsGetConfused`, `commonMisconceptions`, `examinerTricks`, `realLifeApplications`, and `studyTips`, give specific, honest WAEC/NECO/JAMB coaching that saves marks in real exams.',
         ].join('\n'),
         responseMimeType: 'application/json',
         responseSchema: {
@@ -668,15 +733,22 @@ export async function generateTeacherLecture(
             title: { type: Type.STRING },
             overview: { type: Type.STRING },
             shortSummary: { type: Type.STRING },
-            lecturerIntro: { type: Type.STRING },
+            lecturerIntro: {
+              type: Type.STRING,
+              description:
+                'Warm, personal opening welcome from the lecturer framing why this topic matters and how we will master it together.',
+            },
             lessons: {
               type: Type.ARRAY,
               items: {
                 type: Type.OBJECT,
                 required: [
                   'topicTitle',
+                  'humanAnalogyAndIntuition',
+                  'deepReasoningWalkthrough',
                   'conceptExplanation',
                   'keyFormulas',
+                  'originalWorkedExamples',
                   'whyStudentsGetConfused',
                   'commonMisconceptions',
                   'examinerTricks',
@@ -685,10 +757,28 @@ export async function generateTeacherLecture(
                 ],
                 properties: {
                   topicTitle: { type: Type.STRING },
-                  conceptExplanation: { type: Type.STRING },
+                  humanAnalogyAndIntuition: {
+                    type: Type.STRING,
+                    description:
+                      'Plain-English mental model and vivid everyday analogy explaining the core idea intuitively BEFORE formal theory.',
+                  },
+                  deepReasoningWalkthrough: {
+                    type: Type.STRING,
+                    description:
+                      'Thorough multi-paragraph conversational walkthrough explaining WHY the principles and formulas work from first principles.',
+                  },
+                  conceptExplanation: {
+                    type: Type.STRING,
+                    description:
+                      'Structured, comprehensive multi-paragraph formal explanation connecting the intuition to exam-ready theory and derivations.',
+                  },
                   keyFormulas: {
                     type: Type.ARRAY,
                     items: { type: Type.STRING },
+                  },
+                  originalWorkedExamples: {
+                    type: Type.ARRAY,
+                    items: WORKED_EXAMPLE_SCHEMA,
                   },
                   whyStudentsGetConfused: { type: Type.STRING },
                   commonMisconceptions: { type: Type.STRING },
@@ -723,6 +813,95 @@ export async function generateTeacherLecture(
     scopeLabel,
     subject: payload.subject,
   };
+}
+
+export interface ExplainDeeperRequestPayload {
+  subject: string;
+  topicTitle: string;
+  subtopicTitle?: string;
+  classLevel?: string;
+  fullText?: string;
+  studentQuestion?: string;
+  existingExampleTitles?: string[];
+}
+
+interface GeminiDeepDiveRaw {
+  deeperExplanation: string;
+  newWorkedExample: OriginalWorkedExampleRaw;
+}
+
+export async function generateLessonDeepDive(
+  payload: ExplainDeeperRequestPayload
+) {
+  const ai = getGeminiClient();
+  const focusLabel = payload.subtopicTitle
+    ? `${payload.topicTitle} → ${payload.subtopicTitle}`
+    : payload.topicTitle;
+
+  const anchorExcerpt = payload.fullText?.trim()
+    ? [
+        'Anchor Document Context (for syllabus alignment only—go much deeper using your own mastery):',
+        extractScopedExcerpt(
+          payload.fullText,
+          payload.subtopicTitle ? 'specific-subtopic' : 'specific-topic',
+          payload.topicTitle,
+          payload.subtopicTitle,
+          14000
+        ),
+      ].join('\n')
+    : '';
+
+  const avoidList =
+    payload.existingExampleTitles && payload.existingExampleTitles.length > 0
+      ? `Previously shown example titles (DO NOT repeat these—invent a completely different scenario & numbers): ${payload.existingExampleTitles.join(
+          '; '
+        )}`
+      : '';
+
+  const studentPrompt = payload.studentQuestion?.trim()
+    ? `Student's Specific Question: "${payload.studentQuestion.trim()}"`
+    : 'The student asked you to explain this topic even more deeply from first principles and walk through another brand-new worked example with a fresh angle or slightly richer exam twist.';
+
+  const response = await generateWithRetry(() =>
+    ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: [
+        `Subject: ${payload.subject} (${payload.classLevel || 'SS3'})`,
+        `Lesson Focus: ${focusLabel}`,
+        studentPrompt,
+        avoidList,
+        '',
+        anchorExcerpt,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      config: {
+        temperature: 0.65,
+        maxOutputTokens: 4096,
+        systemInstruction: [
+          'You are a passionate Nigerian WAEC/JAMB/University master lecturer answering a student who just raised their hand and asked you to explain a topic even deeper and show another worked example.',
+          '1. In `deeperExplanation`, speak warmly and directly to the student in 2–4 rich paragraphs (separated by \\n\\n). Answer their exact question if provided, unpack the deeper "why", illuminate edge cases or derivations, and use a fresh everyday analogy.',
+          '2. In `newWorkedExample`, invent ONE completely original, never-seen-before worked example with fresh numbers/scenario showing Problem -> What to Notice First (`teacherThinking`) -> Step-by-Step Reasoning & Math (`solutionSteps`) -> Final Answer (`finalAnswer`) -> Teacher\'s Sanity Check (`sanityCheck`).',
+          '3. Wrap mathematical expressions and symbols in `$...$` LaTeX delimiters so KaTeX renders them cleanly.',
+        ].join('\n'),
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          required: ['deeperExplanation', 'newWorkedExample'],
+          properties: {
+            deeperExplanation: {
+              type: Type.STRING,
+              description:
+                'Multi-paragraph deep human-teacher explanation answering the student question or exploring deeper intuition and derivations.',
+            },
+            newWorkedExample: WORKED_EXAMPLE_SCHEMA,
+          },
+        },
+      },
+    })
+  );
+
+  return parseJsonResponse<GeminiDeepDiveRaw>(response.text);
 }
 
 interface GeminiFlashcardsRaw {

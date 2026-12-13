@@ -8,8 +8,11 @@ import {
   generateActiveRecallFlashcards,
   generateCBTPracticeQuiz,
   generateLearningHierarchy,
+  generateLessonDeepDive,
   generateTeacherLecture,
 } from './server/geminiStudyServer.ts';
+import { generateDynamicCbtExam } from './server/geminiCbtServer.ts';
+import { isValidClassLevel } from './src/data/curriculumData.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -96,6 +99,52 @@ async function startServer() {
     }
   });
 
+  // 2b. On-Demand Deeper Explanation & Brand-New Worked Example
+  app.post('/api/study/explain-deeper', async (req, res) => {
+    try {
+      const {
+        subject,
+        topicTitle,
+        subtopicTitle,
+        classLevel,
+        fullText,
+        studentQuestion,
+        existingExampleTitles,
+      } = req.body || {};
+
+      if (
+        !subject ||
+        typeof subject !== 'string' ||
+        !topicTitle ||
+        typeof topicTitle !== 'string'
+      ) {
+        res.status(400).json({
+          error: 'Subject and topicTitle are required for a deeper explanation.',
+        });
+        return;
+      }
+
+      const deepDive = await generateLessonDeepDive({
+        subject: subject.trim(),
+        topicTitle: topicTitle.trim(),
+        subtopicTitle:
+          typeof subtopicTitle === 'string' ? subtopicTitle.trim() : undefined,
+        classLevel: typeof classLevel === 'string' ? classLevel : 'SS3',
+        fullText: typeof fullText === 'string' ? fullText : undefined,
+        studentQuestion:
+          typeof studentQuestion === 'string' ? studentQuestion.trim() : undefined,
+        existingExampleTitles: Array.isArray(existingExampleTitles)
+          ? existingExampleTitles.filter((t): t is string => typeof t === 'string')
+          : undefined,
+      });
+
+      res.json({ deepDive });
+    } catch (err: unknown) {
+      const formatted = formatGeminiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
   // 3. Active-Recall Flashcards
   app.post('/api/study/flashcards', async (req, res) => {
     try {
@@ -174,6 +223,88 @@ async function startServer() {
       });
 
       res.json({ questions });
+    } catch (err: unknown) {
+      const formatted = formatGeminiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 5. Dynamic Exam-Grade CBT Question Generator (NAPPS/NERDC & WAEC/JAMB)
+  app.post('/api/cbt/generate', async (req, res) => {
+    try {
+      const {
+        classLevel,
+        subjects,
+        selectedTopics,
+        questionCount,
+        difficultyMix,
+        sessionSeed,
+        excludeStems,
+      } = req.body || {};
+
+      if (!isValidClassLevel(typeof classLevel === 'string' ? classLevel : null)) {
+        res.status(400).json({
+          error:
+            'A valid Nigerian class level (JSS1–JSS3 or SS1–SS3) is required.',
+        });
+        return;
+      }
+
+      if (!Array.isArray(subjects) || subjects.length === 0) {
+        res.status(400).json({
+          error: 'At least one subject must be selected to generate a CBT exam.',
+        });
+        return;
+      }
+
+      const sanitizedSubjects = subjects
+        .filter((s: unknown): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim());
+
+      if (sanitizedSubjects.length === 0) {
+        res.status(400).json({
+          error: 'Valid subject names are required to generate a CBT exam.',
+        });
+        return;
+      }
+
+      const sanitizedSelectedTopics: Record<string, string[]> = {};
+      if (selectedTopics && typeof selectedTopics === 'object' && !Array.isArray(selectedTopics)) {
+        for (const [sub, topics] of Object.entries(
+          selectedTopics as Record<string, unknown>
+        )) {
+          if (Array.isArray(topics)) {
+            const cleanTopics = topics
+              .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+              .map((t) => t.trim());
+            if (cleanTopics.length > 0) {
+              sanitizedSelectedTopics[sub] = cleanTopics;
+            }
+          }
+        }
+      }
+
+      const result = await generateDynamicCbtExam({
+        classLevel,
+        subjects: sanitizedSubjects,
+        selectedTopics: sanitizedSelectedTopics,
+        questionCount:
+          typeof questionCount === 'number' && Number.isFinite(questionCount)
+            ? questionCount
+            : 20,
+        difficultyMix:
+          difficultyMix && typeof difficultyMix === 'object'
+            ? difficultyMix
+            : undefined,
+        sessionSeed: typeof sessionSeed === 'string' ? sessionSeed : undefined,
+        excludeStems:
+          Array.isArray(excludeStems) ||
+          (excludeStems && typeof excludeStems === 'object')
+            ? excludeStems
+            : undefined,
+      });
+
+      res.json(result);
     } catch (err: unknown) {
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });

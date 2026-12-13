@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   CheckCircle2,
   GraduationCap,
+  ListChecks,
 } from 'lucide-react';
 import {
   CBTSubjectConfig,
@@ -18,12 +19,14 @@ import {
   ExamConfiguration,
   ExamMode,
 } from '../../types';
+import { NAPPS_CURRICULUM_SYLLABUS } from '../../data/curriculumData';
 import {
   getAvailablePoolCount,
   getSubjectsForClass,
 } from '../../data/cbtQuestions';
 import ClassLevelSelector from './ClassLevelSelector';
 import SubjectSelector from './SubjectSelector';
+import TopicBrowser from './TopicBrowser';
 import QuestionCountSelector from './QuestionCountSelector';
 import ExamModeSelector from './ExamModeSelector';
 import DurationSelector from './DurationSelector';
@@ -46,9 +49,33 @@ export default function ExamSetup({
   onUpdateConfig,
   onStartExam,
 }: ExamSetupProps) {
+  const activeSelectedTopics = config.selectedTopics || {};
+
   const maxAvailableQuestions = useMemo(
-    () => getAvailablePoolCount(config.classLevel, config.selectedSubjects),
-    [config.classLevel, config.selectedSubjects]
+    () =>
+      getAvailablePoolCount(
+        config.classLevel,
+        config.selectedSubjects,
+        config.selectedTopics
+      ),
+    [config.classLevel, config.selectedSubjects, config.selectedTopics]
+  );
+
+  const focusedTopicsSummary = useMemo(() => {
+    const entries: { subject: CBTSubjectId; topics: string[] }[] = [];
+    config.selectedSubjects.forEach((subject) => {
+      const picked = activeSelectedTopics[subject];
+      if (picked && picked.length > 0) {
+        entries.push({ subject, topics: picked });
+      }
+    });
+    return entries;
+  }, [config.selectedSubjects, activeSelectedTopics]);
+
+  const totalFocusedTopicCount = useMemo(
+    () =>
+      focusedTopicsSummary.reduce((sum, entry) => sum + entry.topics.length, 0),
+    [focusedTopicsSummary]
   );
 
   const suggestedMinutes = useMemo(
@@ -68,7 +95,7 @@ export default function ExamSetup({
       : config.questionCount <= 0
       ? 'Question count must be a positive number (at least 1).'
       : config.questionCount > maxAvailableQuestions
-      ? `Requested ${config.questionCount} questions exceeds the Available Question Pool (${maxAvailableQuestions} Questions). Select additional subjects or reduce the count.`
+      ? `Requested ${config.questionCount} questions exceeds the Available Question Pool (${maxAvailableQuestions} Questions). Select additional topics/subjects or reduce the count.`
       : null;
 
   const durationError =
@@ -78,7 +105,7 @@ export default function ExamSetup({
 
   const isConfigValid = !subjectError && !questionError && !durationError;
 
-  // Handle Class Level Switch (Dynamically loads subjects for the newly selected class)
+  // Handle Class Level Switch (Dynamically loads subjects & topics for the newly selected class)
   const handleSelectClassLevel = (nextClassLevel: ClassLevelId) => {
     const nextClassSubjects = getSubjectsForClass(nextClassLevel);
     const validNextIds = new Set(nextClassSubjects.map((s) => s.id));
@@ -96,12 +123,15 @@ export default function ExamSetup({
       preserved.length > 0 ? preserved : [defaultFirstSubject];
 
     const nextPool = getAvailablePoolCount(nextClassLevel, nextSelectedSubjects);
+    const nextCount = Math.min(config.questionCount, Math.max(10, nextPool));
 
     onUpdateConfig({
       ...config,
       classLevel: nextClassLevel,
       selectedSubjects: nextSelectedSubjects,
-      questionCount: Math.min(config.questionCount, Math.max(20, nextPool)),
+      selectedTopics: {},
+      questionCount: nextCount,
+      durationMinutes: calculateSuggestedDuration(nextCount),
     });
   };
 
@@ -111,9 +141,18 @@ export default function ExamSetup({
       ? config.selectedSubjects.filter((id) => id !== subjectId)
       : [...config.selectedSubjects, subjectId];
 
+    // Prune topic filters for removed subjects
+    const nextSelectedTopics: Record<CBTSubjectId, string[]> = {};
+    nextSubjects.forEach((sub) => {
+      if (activeSelectedTopics[sub] && activeSelectedTopics[sub].length > 0) {
+        nextSelectedTopics[sub] = activeSelectedTopics[sub];
+      }
+    });
+
     const nextPoolCount = getAvailablePoolCount(
       config.classLevel,
-      nextSubjects
+      nextSubjects,
+      nextSelectedTopics
     );
 
     const nextQuestionCount =
@@ -124,7 +163,9 @@ export default function ExamSetup({
     onUpdateConfig({
       ...config,
       selectedSubjects: nextSubjects,
+      selectedTopics: nextSelectedTopics,
       questionCount: nextQuestionCount,
+      durationMinutes: calculateSuggestedDuration(nextQuestionCount),
     });
   };
 
@@ -132,6 +173,7 @@ export default function ExamSetup({
     onUpdateConfig({
       ...config,
       selectedSubjects: subjects.map((s) => s.id),
+      selectedTopics: {},
     });
   };
 
@@ -144,8 +186,75 @@ export default function ExamSetup({
     onUpdateConfig({
       ...config,
       selectedSubjects: [defaultSub],
+      selectedTopics: {},
       questionCount: 20,
       durationMinutes: 15,
+    });
+  };
+
+  const handleToggleTopic = (subjectId: CBTSubjectId, topic: string) => {
+    const allTopicsForSubject =
+      NAPPS_CURRICULUM_SYLLABUS[config.classLevel]?.[subjectId]?.topics || [];
+    const currentForSubject = activeSelectedTopics[subjectId] || [];
+
+    let nextForSubject: string[];
+    if (currentForSubject.length === 0) {
+      // Narrow from "Whole Subject" down to this specific topic
+      nextForSubject = [topic];
+    } else if (currentForSubject.includes(topic)) {
+      nextForSubject = currentForSubject.filter((t) => t !== topic);
+    } else {
+      nextForSubject = [...currentForSubject, topic];
+    }
+
+    const nextSelectedTopics: Record<CBTSubjectId, string[]> = {
+      ...activeSelectedTopics,
+    };
+
+    // If none left or all topics selected, collapse cleanly back to Whole Subject
+    if (
+      nextForSubject.length === 0 ||
+      (allTopicsForSubject.length > 0 &&
+        nextForSubject.length >= allTopicsForSubject.length)
+    ) {
+      delete nextSelectedTopics[subjectId];
+    } else {
+      nextSelectedTopics[subjectId] = nextForSubject;
+    }
+
+    const nextPool = getAvailablePoolCount(
+      config.classLevel,
+      config.selectedSubjects,
+      nextSelectedTopics
+    );
+    const nextQuestionCount =
+      nextPool > 0 && config.questionCount > nextPool
+        ? nextPool
+        : config.questionCount;
+
+    onUpdateConfig({
+      ...config,
+      selectedTopics: nextSelectedTopics,
+      questionCount: nextQuestionCount,
+      durationMinutes: calculateSuggestedDuration(nextQuestionCount),
+    });
+  };
+
+  const handleSelectAllTopicsForSubject = (subjectId: CBTSubjectId) => {
+    if (!activeSelectedTopics[subjectId]) return;
+    const nextSelectedTopics = { ...activeSelectedTopics };
+    delete nextSelectedTopics[subjectId];
+
+    onUpdateConfig({
+      ...config,
+      selectedTopics: nextSelectedTopics,
+    });
+  };
+
+  const handleClearAllTopicFilters = () => {
+    onUpdateConfig({
+      ...config,
+      selectedTopics: {},
     });
   };
 
@@ -185,7 +294,8 @@ export default function ExamSetup({
 
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-navy text-white text-xs font-extrabold">
           <span>
-            {config.classLevel} • Available Question Pool: {maxAvailableQuestions} Questions
+            {config.classLevel} • Available Question Pool: {maxAvailableQuestions}{' '}
+            Questions
           </span>
         </div>
       </div>
@@ -209,7 +319,17 @@ export default function ExamSetup({
             onClearAll={handleResetSubjects}
           />
 
-          {/* Step 3: Configurable Question Count */}
+          {/* Step 3: Interactive Class-Level Syllabus Topic Scope */}
+          <TopicBrowser
+            classLevel={config.classLevel}
+            selectedSubjects={config.selectedSubjects}
+            selectedTopics={activeSelectedTopics}
+            onToggleTopic={handleToggleTopic}
+            onSelectAllTopicsForSubject={handleSelectAllTopicsForSubject}
+            onClearAllTopicFilters={handleClearAllTopicFilters}
+          />
+
+          {/* Step 4: Configurable Question Count */}
           <QuestionCountSelector
             questionCount={config.questionCount}
             maxAvailableQuestions={maxAvailableQuestions}
@@ -217,13 +337,13 @@ export default function ExamSetup({
             validationError={questionError}
           />
 
-          {/* Step 4: Examination Modes */}
+          {/* Step 5: Examination Modes */}
           <ExamModeSelector
             selectedMode={config.mode}
             onSelectMode={handleChangeMode}
           />
 
-          {/* Step 5: Duration Configuration */}
+          {/* Step 6: Duration Configuration */}
           <DurationSelector
             durationMinutes={config.durationMinutes}
             suggestedMinutes={suggestedMinutes}
@@ -244,7 +364,8 @@ export default function ExamSetup({
                 Configuration Summary
               </h2>
               <p className="text-xs text-slate-300 mt-0.5">
-                Available Question Pool: <strong>{maxAvailableQuestions} Questions</strong>
+                Available Question Pool:{' '}
+                <strong>{maxAvailableQuestions} Questions</strong>
               </p>
             </div>
 
@@ -284,6 +405,51 @@ export default function ExamSetup({
                   </div>
                 ) : (
                   <p className="text-rose-300 font-bold">No subject selected</p>
+                )}
+              </div>
+
+              {/* Syllabus Topic Scope */}
+              <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 space-y-2">
+                <div className="flex items-center justify-between text-slate-300 font-bold">
+                  <span className="flex items-center gap-1.5">
+                    <ListChecks className="w-3.5 h-3.5 text-brand-green" />
+                    Syllabus Scope
+                  </span>
+                  <span className="text-brand-green font-extrabold">
+                    {totalFocusedTopicCount > 0
+                      ? `${totalFocusedTopicCount} Focused Topic${
+                          totalFocusedTopicCount === 1 ? '' : 's'
+                        }`
+                      : 'Whole Subject'}
+                  </span>
+                </div>
+
+                {focusedTopicsSummary.length > 0 ? (
+                  <div className="space-y-1.5 pt-1 max-h-28 overflow-y-auto">
+                    {focusedTopicsSummary.map(({ subject, topics }) => (
+                      <div key={subject} className="space-y-1">
+                        {config.selectedSubjects.length > 1 && (
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                            {subject}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-1">
+                          {topics.map((topic) => (
+                            <span
+                              key={`${subject}-${topic}`}
+                              className="px-2 py-0.5 rounded-md bg-brand-green/25 text-emerald-100 font-semibold text-[10px] leading-snug"
+                            >
+                              {topic}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-300">
+                    Testing across all official {config.classLevel} syllabus topics
+                  </p>
                 )}
               </div>
 
@@ -353,9 +519,12 @@ export default function ExamSetup({
           <div className="bg-white rounded-2xl p-4 border border-slate-200/90 flex items-start gap-2.5 text-[11px] text-slate-600">
             <ShieldAlert className="w-4 h-4 text-brand-green shrink-0 mt-0.5" />
             <p>
-              <strong>Unified Curriculum Hierarchy:</strong> {config.classLevel} provides{' '}
-              <strong>{subjects.length} syllabus subjects</strong> and an{' '}
-              <strong>Available Question Pool of {maxAvailableQuestions} Questions</strong> for your current selection.
+              <strong>Unified NAPPS/NERDC Curriculum:</strong> {config.classLevel}{' '}
+              provides <strong>{subjects.length} syllabus subjects</strong> and an{' '}
+              <strong>
+                Available Question Pool of {maxAvailableQuestions} Questions
+              </strong>{' '}
+              for your current selection.
             </p>
           </div>
         </aside>

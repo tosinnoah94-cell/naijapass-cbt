@@ -8,6 +8,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { CBTQuestion, CBTOptionKey, ClassLevelId } from '../../types';
+import MathText from '../MathText';
 
 interface QuestionViewProps {
   question: CBTQuestion;
@@ -92,7 +93,7 @@ export default function QuestionView({
         {/* Question Text */}
         <div className="py-2">
           <p className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
-            {question.questionText}
+            <MathText text={question.questionText} />
           </p>
         </div>
 
@@ -127,7 +128,7 @@ export default function QuestionView({
                   {key}
                 </span>
                 <span className="text-sm sm:text-base font-semibold leading-snug pt-1">
-                  {question.options[key]}
+                  <MathText text={question.options[key]} />
                 </span>
               </button>
             );

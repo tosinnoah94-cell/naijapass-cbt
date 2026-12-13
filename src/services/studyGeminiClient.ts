@@ -2,6 +2,8 @@ import {
   CBTOptionKey,
   CBTQuestion,
   ClassLevelId,
+  LessonDeepDiveNote,
+  OriginalWorkedExample,
   QuestionDifficulty,
   StudyFlashcard,
   StudyScopeType,
@@ -215,6 +217,47 @@ export const studyGeminiClient = {
 
     const savedLibrary = storageService.saveStudySummary(summaryRecord);
     return { summaryRecord, savedLibrary };
+  },
+
+  async explainLessonDeeper(params: {
+    subject: string;
+    topicTitle: string;
+    subtopicTitle?: string;
+    classLevel?: ClassLevelId;
+    sourceFile?: UploadedStudyFile | null;
+    studentQuestion?: string;
+    existingExampleTitles?: string[];
+  }): Promise<LessonDeepDiveNote> {
+    const data = await postStudyApi<{
+      deepDive: {
+        deeperExplanation: string;
+        newWorkedExample: OriginalWorkedExample;
+      };
+    }>('/api/study/explain-deeper', {
+      subject: params.subject,
+      topicTitle: params.topicTitle,
+      subtopicTitle: params.subtopicTitle,
+      classLevel: params.classLevel || 'SS3',
+      fullText: params.sourceFile?.content,
+      studentQuestion: params.studentQuestion,
+      existingExampleTitles: params.existingExampleTitles,
+    });
+
+    if (!data.deepDive?.deeperExplanation || !data.deepDive?.newWorkedExample) {
+      throw new Error('Gemini did not return a complete deeper explanation.');
+    }
+
+    return {
+      id: `deep-dive-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      studentQuestion: params.studentQuestion?.trim() || undefined,
+      deeperExplanation: data.deepDive.deeperExplanation,
+      newWorkedExample: data.deepDive.newWorkedExample,
+      createdAtIso: new Date().toISOString(),
+    };
+  },
+
+  saveUpdatedLecture(summaryRecord: StudySummaryRecord): StudySummaryRecord[] {
+    return storageService.saveStudySummary(summaryRecord);
   },
 
   async generateFlashcards(

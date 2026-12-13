@@ -51,7 +51,7 @@ export default function ExamModeSelector({
     <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
       <div className="pb-4 border-b border-slate-100">
         <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
-          Step 3 • Examination Mode
+          Step 5 • Examination Mode
         </span>
         <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
           Choose Your Study Mode

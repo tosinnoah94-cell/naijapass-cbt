@@ -39,7 +39,7 @@ export default function DurationSelector({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
         <div>
           <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
-            Step 4 • Time Allocation
+            Step 6 • Time Allocation
           </span>
           <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
             Configure Examination Duration

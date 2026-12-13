@@ -37,6 +37,7 @@ export const STORAGE_KEYS = {
   ACTIVE_EXAM_SESSION: 'naijapass_cbt_active_exam_session_v1',
   MISTAKE_BANK: 'naijapass_cbt_mistake_bank_v2',
   TOPIC_RECOVERY: 'naijapass_cbt_topic_recovery_v2',
+  SEEN_QUESTION_STEMS: 'naijapass_cbt_seen_question_stems_v1',
 } as const;
 
 export interface PersistedPerformanceAnalytics {
@@ -705,8 +706,70 @@ export const storageService = {
     return updated;
   },
 
+  // =========================================================
+  // QUESTION-HISTORY ANTI-REPEAT MEMORY (Up to 150 stems / subject)
+  // =========================================================
+  getSeenQuestionStemsMap(): Record<string, string[]> {
+    const raw = safeReadJson<Record<string, string[]>>(
+      STORAGE_KEYS.SEEN_QUESTION_STEMS,
+      {}
+    );
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return {};
+    }
+    return raw;
+  },
+
+  getSeenQuestionStemsForSubjects(
+    subjects: string[],
+    maxPerSubject = 40
+  ): Record<string, string[]> {
+    const map = this.getSeenQuestionStemsMap();
+    const result: Record<string, string[]> = {};
+    subjects.forEach((subject) => {
+      const list = map[subject];
+      if (Array.isArray(list) && list.length > 0) {
+        result[subject] = list.slice(0, maxPerSubject);
+      }
+    });
+    return result;
+  },
+
+  recordSeenQuestionStems(
+    questions: Pick<CBTQuestion, 'subject' | 'questionText'>[],
+    maxPerSubject = 150
+  ): void {
+    if (!Array.isArray(questions) || questions.length === 0) return;
+
+    const map = this.getSeenQuestionStemsMap();
+    const bySubject: Record<string, string[]> = { ...map };
+
+    questions.forEach((q) => {
+      const subject = (q.subject || '').trim();
+      const stem = (q.questionText || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 180);
+      if (!subject || stem.length < 10) return;
+
+      const existing = Array.isArray(bySubject[subject])
+        ? bySubject[subject]
+        : [];
+      const stemLower = stem.toLowerCase();
+      const deduped = existing.filter((s) => s.toLowerCase() !== stemLower);
+      bySubject[subject] = [stem, ...deduped].slice(0, maxPerSubject);
+    });
+
+    safeWriteJson(STORAGE_KEYS.SEEN_QUESTION_STEMS, bySubject);
+  },
+
+  clearSeenQuestionStems(): void {
+    safeWriteJson(STORAGE_KEYS.SEEN_QUESTION_STEMS, {});
+  },
+
   clearAllStudentData(): void {
     this.clearActiveExamSession();
+    this.clearSeenQuestionStems();
     this.saveExamHistory([]);
     this.saveMistakeBank([]);
     this.saveTopicRecoveryRecords([]);

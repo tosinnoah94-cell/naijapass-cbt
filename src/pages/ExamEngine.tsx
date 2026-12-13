@@ -10,6 +10,8 @@ import {
   Play,
   Trash2,
   Clock,
+  WifiOff,
+  X,
 } from 'lucide-react';
 import {
   ActiveExamSessionDraft,
@@ -28,12 +30,12 @@ import {
 import {
   getSubjectsForClass,
   getAvailablePoolCount,
-  getQuestionsForConfiguration,
   runCurriculumArchitectureAudit,
 } from '../data/cbtQuestions';
 import { useExamTimer } from '../hooks/useExamTimer';
 import { recordCompletedExamSession } from '../services/progressStorage';
 import { storageService } from '../services/storageService';
+import { generateDynamicCBTExam } from '../services/cbtGeminiClient';
 import ExamSetup from '../components/cbt/ExamSetup';
 import ExamHeader from '../components/cbt/ExamHeader';
 import QuestionView from '../components/cbt/QuestionView';
@@ -41,6 +43,7 @@ import QuestionPalette from '../components/cbt/QuestionPalette';
 import SubmitModal from '../components/cbt/SubmitModal';
 import ExamResults from '../components/cbt/ExamResults';
 import SkeletonLoader from '../components/SkeletonLoader';
+import MathText from '../components/MathText';
 
 export default function ExamEngine() {
   useEffect(() => {
@@ -134,7 +137,12 @@ export default function ExamEngine() {
 
   const [stage, setStage] = useState<ExamStage>('setup');
   const [isPreparingPaper, setIsPreparingPaper] = useState<boolean>(false);
-  const [sessionSeed, setSessionSeed] = useState<number>(0);
+  const [preparingMessage, setPreparingMessage] = useState<string>(
+    'Generating your unique exam paper from the NAPPS/WAEC syllabus...'
+  );
+  const [offlineFallbackNotice, setOfflineFallbackNotice] = useState<
+    string | null
+  >(null);
   const [showTopicInExam, setShowTopicInExam] = useState<boolean>(false);
   const [config, setConfig] = useState<ExamConfiguration>({
     classLevel: initialClassLevel,
@@ -190,26 +198,12 @@ export default function ExamEngine() {
     useState<number>(0);
 
   const hasRecordedSessionRef = useRef<boolean>(false);
+  const generationRunIdRef = useRef<number>(0);
+  const [activeGeneratedQuestions, setActiveGeneratedQuestions] = useState<
+    CBTQuestion[]
+  >([]);
 
-  const generatedQuestions = useMemo(
-    () =>
-      getQuestionsForConfiguration(
-        config.classLevel,
-        config.selectedSubjects,
-        config.questionCount,
-        config.selectedTopics
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      config.classLevel,
-      config.selectedSubjects,
-      config.questionCount,
-      config.selectedTopics,
-      sessionSeed,
-    ]
-  );
-
-  const sessionQuestions = resumedQuestions || generatedQuestions;
+  const sessionQuestions = resumedQuestions || activeGeneratedQuestions;
 
   const currentQuestion = sessionQuestions[currentIndex] || sessionQuestions[0];
   const totalExamSeconds = config.durationMinutes * 60;
@@ -359,13 +353,19 @@ export default function ExamEngine() {
     return () => window.clearInterval(timer);
   }, [stage, config.mode, isSubmitted]);
 
-  const startExamSession = () => {
+  const startExamSession = async () => {
+    const runId = generationRunIdRef.current + 1;
+    generationRunIdRef.current = runId;
+
     storageService.clearActiveExamSession();
     setPendingRecoveryDraft(null);
     setResumedQuestions(null);
+    setOfflineFallbackNotice(null);
+    setPreparingMessage(
+      'Generating your unique exam paper from the NAPPS/WAEC syllabus...'
+    );
     setIsPreparingPaper(true);
     hasRecordedSessionRef.current = false;
-    setSessionSeed((prev) => prev + 1);
     setIsSubmitted(false);
     setCurrentIndex(0);
     setAnswers({});
@@ -374,10 +374,39 @@ export default function ExamEngine() {
     setIsSubmitModalOpen(false);
     resetTimer(config.durationMinutes * 60);
 
-    window.setTimeout(() => {
-      setIsPreparingPaper(false);
-      setStage('active');
-    }, 220);
+    const result = await generateDynamicCBTExam({
+      classLevel: config.classLevel,
+      selectedSubjects: config.selectedSubjects,
+      selectedTopics: config.selectedTopics,
+      questionCount: config.questionCount,
+      onProgress: (msg) => {
+        if (generationRunIdRef.current === runId) {
+          setPreparingMessage(msg);
+        }
+      },
+    });
+
+    if (generationRunIdRef.current !== runId) {
+      return;
+    }
+
+    setActiveGeneratedQuestions(result.questions);
+
+    if (result.source === 'offline_fallback') {
+      setOfflineFallbackNotice(
+        'Offline fallback mode active — live AI question generation was temporarily unavailable, so a shuffled paper was prepared from your local syllabus bank.'
+      );
+    } else if (result.source === 'hybrid') {
+      setOfflineFallbackNotice(
+        'Hybrid paper mode — fresh AI questions were supplemented with shuffled local syllabus questions to complete your requested count.'
+      );
+    } else {
+      setOfflineFallbackNotice(null);
+    }
+
+    resetTimer(config.durationMinutes * 60);
+    setIsPreparingPaper(false);
+    setStage('active');
   };
 
   const handleResumePreviousSession = () => {
@@ -547,7 +576,7 @@ export default function ExamEngine() {
         {isPreparingPaper && (
           <SkeletonLoader
             type="question"
-            message={`Preparing your ${config.classLevel} examination paper...`}
+            message={preparingMessage}
           />
         )}
 
@@ -654,6 +683,28 @@ export default function ExamEngine() {
         {!isPreparingPaper && stage === 'active' && currentQuestion && (
           <div className="grid lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8 space-y-4">
+              {offlineFallbackNotice && (
+                <div
+                  role="status"
+                  className="flex items-start justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200/90 text-xs text-amber-900"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <WifiOff className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <p className="font-semibold leading-relaxed">
+                      {offlineFallbackNotice}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOfflineFallbackNotice(null)}
+                    aria-label="Dismiss offline mode notice"
+                    className="p-1 rounded-lg text-amber-700 hover:bg-amber-100 transition-colors shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               {config.mode === 'practice' && (
                 <div className="flex items-center justify-between gap-2 bg-white px-4 py-2.5 rounded-2xl border border-slate-200/80 text-xs">
                   <span className="font-bold text-slate-500">
@@ -728,7 +779,7 @@ export default function ExamEngine() {
                   </div>
                   <p className="text-xs sm:text-sm leading-relaxed">
                     <strong>Explanation: </strong>
-                    {currentQuestion.explanation}
+                    <MathText text={currentQuestion.explanation} />
                   </p>
                 </div>
               )}
