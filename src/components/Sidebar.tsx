@@ -12,6 +12,7 @@ import {
   Settings,
   GraduationCap,
   LogOut,
+  Trophy,
   X,
 } from 'lucide-react';
 import { DashboardNavId } from '../types';
@@ -38,6 +39,11 @@ const SIDEBAR_ITEMS: NavItemConfig[] = [
     label: 'Practice CBT',
     icon: MonitorPlay,
     badge: 'Simulator',
+  },
+  {
+    id: 'compete',
+    label: 'Compete',
+    icon: Trophy,
   },
   {
     id: 'mistake-bank',

@@ -55,6 +55,7 @@ import {
 import SkeletonLoader from '../components/SkeletonLoader';
 import StudyAssistantPanel from '../components/StudyAssistantPanel';
 import MistakeBankPanel from '../components/MistakeBankPanel';
+import CompeteLeaderboardPanel from '../components/CompeteLeaderboardPanel';
 import OnboardingWizard from '../components/OnboardingWizard';
 import AuthModal, { AuthModalTab } from '../components/AuthModal';
 import {
@@ -232,6 +233,8 @@ export default function Dashboard() {
       ? 'study-assistant'
       : initialTabParam === 'mistake-bank'
       ? 'mistake-bank'
+      : initialTabParam === 'compete'
+      ? 'compete'
       : 'dashboard'
   );
   const [isRefreshingData, setIsRefreshingData] = useState<boolean>(false);
@@ -270,6 +273,8 @@ export default function Dashboard() {
       setActiveNav('study-assistant');
     } else if (tab === 'mistake-bank') {
       setActiveNav('mistake-bank');
+    } else if (tab === 'compete') {
+      setActiveNav('compete');
     }
   }, [searchParams]);
 
@@ -632,7 +637,9 @@ export default function Dashboard() {
           );
           return;
         }
-        if (navId !== 'study-assistant') {
+        if (navId === 'compete') {
+          setSearchParams({ tab: 'compete' }, { replace: true });
+        } else if (navId !== 'study-assistant') {
           setSearchParams({}, { replace: true });
         }
         setActiveNav(navId);
@@ -728,6 +735,25 @@ export default function Dashboard() {
           <SkeletonLoader
             type="profile"
             message="Updating your student performance analytics..."
+          />
+        )}
+
+        {/* =========================================================
+            VIEW 0: COMPETE LEADERBOARD (WEEKLY & MONTHLY CHARTS)
+        ========================================================= */}
+        {!isRefreshingData && activeNav === 'compete' && (
+          <CompeteLeaderboardPanel
+            studentProfile={studentProfile}
+            onStartPractice={() =>
+              navigate(
+                `/dashboard/practice?class=${encodeURIComponent(
+                  studentProfile.classLevel
+                )}&subject=${encodeURIComponent(
+                  studentProfile.targetSubjects.slice(0, 4).join(',')
+                )}`
+              )
+            }
+            onOpenAuthModal={handleOpenAuthModal}
           />
         )}
 

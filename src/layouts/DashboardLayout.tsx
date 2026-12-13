@@ -7,14 +7,17 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
+  Download,
   LogIn,
   LogOut,
   Loader2,
   RefreshCw,
+  Share,
   X,
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import { useAuth } from '../context/AuthContext';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { DashboardNavId, StudentProfileDemo } from '../types';
 
 interface DashboardLayoutProps {
@@ -46,6 +49,13 @@ export default function DashboardLayout({
     retrySync,
     signOut,
   } = useAuth();
+  const {
+    canPromptInstall,
+    showIosInstallHint,
+    installing,
+    promptInstall,
+    dismissInstall,
+  } = usePWAInstall();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [syncPopoverOpen, setSyncPopoverOpen] = useState(false);
@@ -110,7 +120,32 @@ export default function DashboardLayout({
             )}
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
+            {canPromptInstall && (
+              <div className="inline-flex items-center rounded-xl bg-brand-navy/8 border border-brand-navy/15 overflow-hidden shrink-0">
+                <button
+                  type="button"
+                  disabled={installing}
+                  onClick={promptInstall}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-extrabold text-brand-navy hover:bg-brand-navy hover:text-white transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">
+                    {installing ? 'Installing...' : 'Install App'}
+                  </span>
+                  <span className="sm:hidden">Install</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissInstall}
+                  aria-label="Dismiss install prompt"
+                  className="px-2 py-2 text-slate-500 hover:text-brand-navy hover:bg-slate-200/70 border-l border-brand-navy/10 transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="relative">
               <button
                 type="button"
@@ -274,6 +309,31 @@ export default function DashboardLayout({
             </div>
           </div>
         </header>
+
+        {showIosInstallHint && (
+          <div
+            role="status"
+            className="bg-brand-navy text-white px-4 sm:px-6 lg:px-8 py-2 border-b border-brand-navy/80"
+          >
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+              <p className="text-xs font-semibold flex items-center gap-2 min-w-0 truncate">
+                <Share className="w-3.5 h-3.5 text-brand-green shrink-0" />
+                <span className="truncate">
+                  Install NaijaPass on iPhone/iPad: tap <strong>Share</strong> →{' '}
+                  <strong>Add to Home Screen</strong>
+                </span>
+              </p>
+              <button
+                type="button"
+                onClick={dismissInstall}
+                aria-label="Dismiss iOS install instructions"
+                className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {!user && sessionExpiredNotice && (
           <div

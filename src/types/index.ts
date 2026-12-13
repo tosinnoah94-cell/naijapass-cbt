@@ -37,6 +37,7 @@ export interface StudentBenefitCard {
 export type DashboardNavId =
   | 'dashboard'
   | 'practice-cbt'
+  | 'compete'
   | 'mistake-bank'
   | 'study-assistant'
   | 'subjects'

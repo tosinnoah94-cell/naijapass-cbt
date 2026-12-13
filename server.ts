@@ -28,7 +28,91 @@ const isProduction = process.env.NODE_ENV === 'production';
 export const app = express();
 app.use(express.json({ limit: '8mb' }));
 
-// Lightweight serverless health check (booleans only, never exposes secret values)
+// ============================================================================
+// ZERO-DEPENDENCY IN-MEMORY SLIDING-WINDOW RATE LIMITER
+// ============================================================================
+const TEN_MINUTES_MS = 10 * 60 * 1000;
+const MAX_TRACKED_RATE_LIMIT_BUCKETS = 2500;
+
+function extractClientIp(req: express.Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    const first = forwarded.split(',')[0]?.trim();
+    if (first) return first;
+  } else if (Array.isArray(forwarded) && forwarded.length > 0) {
+    const first = forwarded[0]?.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  return (req.ip || req.socket?.remoteAddress || 'unknown').trim();
+}
+
+function createSlidingWindowRateLimiter(options: {
+  bucketName: string;
+  maxRequests: number;
+  windowMs: number;
+}): express.RequestHandler {
+  const { bucketName, maxRequests, windowMs } = options;
+  const hitLogByIp = new Map<string, number[]>();
+
+  return (req, res, next) => {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const ip = extractClientIp(req);
+    const key = `${bucketName}:${ip}`;
+
+    // Bound map memory in case of rotating client IPs
+    if (hitLogByIp.size >= MAX_TRACKED_RATE_LIMIT_BUCKETS && !hitLogByIp.has(key)) {
+      for (const [existingKey, timestamps] of hitLogByIp.entries()) {
+        const recent = timestamps.filter((t) => t > cutoff);
+        if (recent.length === 0) {
+          hitLogByIp.delete(existingKey);
+        } else {
+          hitLogByIp.set(existingKey, recent);
+        }
+      }
+      if (hitLogByIp.size >= MAX_TRACKED_RATE_LIMIT_BUCKETS) {
+        const oldestKey = hitLogByIp.keys().next().value;
+        if (oldestKey) hitLogByIp.delete(oldestKey);
+      }
+    }
+
+    const existing = hitLogByIp.get(key) || [];
+    const recent = existing.filter((ts) => ts > cutoff);
+
+    if (recent.length >= maxRequests) {
+      const oldestActiveTs = recent[0] ?? now;
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil((oldestActiveTs + windowMs - now) / 1000)
+      );
+      hitLogByIp.set(key, recent);
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      res.status(429).json({
+        error: 'Too many requests. Please wait a moment before trying again.',
+        retryAfterSeconds,
+      });
+      return;
+    }
+
+    recent.push(now);
+    hitLogByIp.set(key, recent);
+    next();
+  };
+}
+
+const geminiRateLimiter = createSlidingWindowRateLimiter({
+  bucketName: 'gemini',
+  maxRequests: 15,
+  windowMs: TEN_MINUTES_MS,
+});
+
+const alocRateLimiter = createSlidingWindowRateLimiter({
+  bucketName: 'aloc',
+  maxRequests: 30,
+  windowMs: TEN_MINUTES_MS,
+});
+
+// Lightweight serverless health check (exempt from rate limiting; booleans only)
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
@@ -39,7 +123,7 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-// Health endpoint for verifying server & Gemini readiness
+// Health endpoint for verifying server & Gemini readiness (exempt from rate limiting)
 app.get('/api/study/health', (_req, res) => {
   res.json({
     ok: true,
@@ -49,7 +133,7 @@ app.get('/api/study/health', (_req, res) => {
 });
 
   // 1. Document Learning Hierarchy Extraction
-  app.post('/api/study/hierarchy', async (req, res) => {
+  app.post('/api/study/hierarchy', geminiRateLimiter, async (req, res) => {
     try {
       const { fullText, documentTitle, pageCount } = req.body || {};
       if (!fullText || typeof fullText !== 'string' || !fullText.trim()) {
@@ -76,7 +160,7 @@ app.get('/api/study/health', (_req, res) => {
   });
 
   // 2. Gemini Live Teacher Lecture
-  app.post('/api/study/lecture', async (req, res) => {
+  app.post('/api/study/lecture', geminiRateLimiter, async (req, res) => {
     try {
       const {
         fullText,
@@ -116,7 +200,7 @@ app.get('/api/study/health', (_req, res) => {
   });
 
   // 2b. On-Demand Deeper Explanation & Brand-New Worked Example
-  app.post('/api/study/explain-deeper', async (req, res) => {
+  app.post('/api/study/explain-deeper', geminiRateLimiter, async (req, res) => {
     try {
       const {
         subject,
@@ -162,7 +246,7 @@ app.get('/api/study/health', (_req, res) => {
   });
 
   // 3. Active-Recall Flashcards
-  app.post('/api/study/flashcards', async (req, res) => {
+  app.post('/api/study/flashcards', geminiRateLimiter, async (req, res) => {
     try {
       const {
         fullText,
@@ -204,7 +288,7 @@ app.get('/api/study/health', (_req, res) => {
   });
 
   // 4. CBT Practice Quiz
-  app.post('/api/study/quiz', async (req, res) => {
+  app.post('/api/study/quiz', geminiRateLimiter, async (req, res) => {
     try {
       const {
         fullText,
@@ -246,7 +330,7 @@ app.get('/api/study/health', (_req, res) => {
   });
 
   // 5. Dynamic Exam-Grade CBT Question Generator (NAPPS/NERDC & WAEC/JAMB)
-  app.post('/api/cbt/generate', async (req, res) => {
+  app.post('/api/cbt/generate', geminiRateLimiter, async (req, res) => {
     try {
       const {
         classLevel,
@@ -328,7 +412,7 @@ app.get('/api/study/health', (_req, res) => {
   });
 
   // 6. Real Past Questions Proxy (ALOC Nigerian Past Questions Archive + 24h Cache)
-  app.post('/api/cbt/past-questions', async (req, res) => {
+  app.post('/api/cbt/past-questions', alocRateLimiter, async (req, res) => {
     try {
       const { subject, examType, year, questionCount, excludeIds, classLevel } =
         req.body || {};
@@ -388,7 +472,7 @@ app.get('/api/study/health', (_req, res) => {
   });
 
   // 7. On-Demand Gemini Teacher Explanation for Real Past Questions
-  app.post('/api/cbt/explain-question', async (req, res) => {
+  app.post('/api/cbt/explain-question', geminiRateLimiter, async (req, res) => {
     try {
       const {
         subject,

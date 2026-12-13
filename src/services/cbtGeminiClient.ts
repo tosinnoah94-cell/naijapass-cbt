@@ -178,6 +178,39 @@ export function buildShuffledFallbackExam(params: {
   return finalPaper.slice(0, questionCount);
 }
 
+function formatRateLimitMessage(
+  response: Response,
+  parsed: Record<string, unknown> | null
+): string {
+  const headerRetry = Number(response.headers.get('Retry-After') || '0');
+  const bodyRetry =
+    parsed && typeof parsed.retryAfterSeconds === 'number'
+      ? parsed.retryAfterSeconds
+      : 0;
+  const retrySeconds = Math.max(
+    0,
+    Math.ceil(bodyRetry || (Number.isFinite(headerRetry) ? headerRetry : 0))
+  );
+
+  const baseMessage =
+    parsed && typeof parsed.error === 'string' && parsed.error.trim()
+      ? parsed.error.trim()
+      : 'Too many requests. Please wait a moment before trying again.';
+
+  if (retrySeconds <= 0) {
+    return baseMessage;
+  }
+
+  const waitLabel =
+    retrySeconds >= 60
+      ? `about ${Math.ceil(retrySeconds / 60)} minute${
+          Math.ceil(retrySeconds / 60) === 1 ? '' : 's'
+        }`
+      : `${retrySeconds} second${retrySeconds === 1 ? '' : 's'}`;
+
+  return `${baseMessage} (Try again in ${waitLabel}.)`;
+}
+
 async function callCbtGenerateEndpoint(
   payload: Record<string, unknown>
 ): Promise<CbtGenerateApiResponse> {
@@ -202,10 +235,17 @@ async function callCbtGenerateEndpoint(
       try {
         parsed = JSON.parse(rawText) as Record<string, unknown>;
       } catch {
+        if (response.status === 429) {
+          throw new Error(formatRateLimitMessage(response, null));
+        }
         throw new Error(
           `CBT generator returned non-JSON response (HTTP ${response.status}).`
         );
       }
+    }
+
+    if (response.status === 429) {
+      throw new Error(formatRateLimitMessage(response, parsed));
     }
 
     if (!response.ok) {
@@ -485,10 +525,17 @@ export async function fetchRealPastQuestions(params: {
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
+      if (response.status === 429) {
+        throw new Error(formatRateLimitMessage(response, null));
+      }
       throw new Error(
         `Past Questions server returned a non-JSON response (HTTP ${response.status}). Please refresh or switch to AI Infinite Practice.`
       );
     }
+  }
+
+  if (response.status === 429) {
+    throw new Error(formatRateLimitMessage(response, parsed));
   }
 
   if (!response.ok) {
@@ -548,10 +595,17 @@ export async function explainQuestionWithGeminiTeacher(params: {
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
+      if (response.status === 429) {
+        throw new Error(formatRateLimitMessage(response, null));
+      }
       throw new Error(
         `Explanation server returned a non-JSON response (HTTP ${response.status}).`
       );
     }
+  }
+
+  if (response.status === 429) {
+    throw new Error(formatRateLimitMessage(response, parsed));
   }
 
   if (!response.ok) {

@@ -31,6 +31,11 @@ async function postStudyApi<T>(
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
+      if (response.status === 429) {
+        throw new Error(
+          'Too many requests. Please wait a moment before trying again.'
+        );
+      }
       if (!response.ok) {
         throw new Error(
           `Study server returned HTTP ${response.status} instead of JSON. Please refresh or restart the preview server.`
@@ -40,6 +45,27 @@ async function postStudyApi<T>(
         'Study server returned an unexpected non-JSON response. Please refresh and try again.'
       );
     }
+  }
+
+  if (response.status === 429) {
+    const retrySeconds =
+      parsed && typeof parsed.retryAfterSeconds === 'number'
+        ? Math.max(1, Math.ceil(parsed.retryAfterSeconds))
+        : Number(response.headers.get('Retry-After') || '0');
+    const baseMsg =
+      parsed && typeof parsed.error === 'string' && parsed.error.trim()
+        ? parsed.error.trim()
+        : 'Too many requests. Please wait a moment before trying again.';
+    if (retrySeconds > 0) {
+      const waitLabel =
+        retrySeconds >= 60
+          ? `about ${Math.ceil(retrySeconds / 60)} minute${
+              Math.ceil(retrySeconds / 60) === 1 ? '' : 's'
+            }`
+          : `${retrySeconds} second${retrySeconds === 1 ? '' : 's'}`;
+      throw new Error(`${baseMsg} (Try again in ${waitLabel}.)`);
+    }
+    throw new Error(baseMsg);
   }
 
   if (!response.ok) {
