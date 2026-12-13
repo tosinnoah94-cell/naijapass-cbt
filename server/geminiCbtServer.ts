@@ -10,6 +10,7 @@ import type {
   ClassLevelId,
   QuestionDifficulty,
 } from '../src/types/index.js';
+import { sanitizeLatexFields } from './latexSanitizer.js';
 
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const OPTION_KEYS: CBTOptionKey[] = ['A', 'B', 'C', 'D'];
@@ -442,7 +443,7 @@ STRICT QUALITY RULES:
    - Self-contained diagram-free word problems (NEVER say "in the diagram above", "as shown in Figure 1", or "from the graph below" unless all values/coordinates are written out in text)
    - Classic WAEC / NECO / JAMB / BECE distractor traps (sign errors, unit conversion slips, partial calculation traps, close-concept misconceptions)
 4. Every question must have 4 distinct, plausible options (A, B, C, D) with EXACTLY ONE unambiguously correct answer. Double-check all arithmetic, chemical equations, grammar, and factual accuracy before outputting.
-5. Format all math, physics, chemistry, and economics formulas using clean LaTeX wrapped inside $...$ (for example: $v^2 = u^2 + 2as$, $\\frac{3}{4}$, $x^2 - 5x + 6 = 0$, $\\text{H}_2\\text{SO}_4$).
+5. Format all math, physics, chemistry, and economics formulas using clean LaTeX wrapped inside $...$ for inline math and $$...$$ for display equations. CRITICAL JSON ESCAPING RULE: Inside JSON strings, ALWAYS double-escape EVERY LaTeX backslash (e.g., $\\\\frac{360}{2 \\\\times 96500}$, $\\\\text{Pb(CH}_3\\\\text{COO)}_2 + \\\\text{H}_2\\\\text{S} \\\\rightarrow \\\\text{PbS}\\\\downarrow + 2\\\\text{CH}_3\\\\text{COOH}$, $v^2 = u^2 + 2as$). NEVER emit single-backslash \\t, \\f, \\r, or \\b sequences that corrupt LaTeX commands in JSON.
 6. Explanations must be clear, teacher-grade, and step-by-step. IMPORTANT: Explain why the correct value/concept is right (and why the main trap fails) WITHOUT referring to option letters like "Option B is correct", because options are shuffled after generation.
 7. NEVER repeat, reuse, or closely paraphrase any stem from the Excluded Recent Stems list. Make this paper completely distinct using the provided session entropy seed.`;
 
@@ -522,21 +523,23 @@ Return valid JSON matching the schema with exactly ${count} high-quality questio
     const difficulty = normalizeDifficulty(raw.difficulty);
     const matchedTopic = matchSyllabusTopic(raw.topic, topics);
 
-    validated.push({
-      id: `cbt-ai-${timestamp}-${batchRand}-${batchIndex}-${i}`,
-      classLevel,
-      subject,
-      topic: matchedTopic,
-      difficulty,
-      estimatedTime: calculateEstimatedTimeSeconds(classLevel, subject, difficulty),
-      questionText,
-      options: shuffled.options,
-      correctOption: shuffled.correctOption,
-      correctAnswer: shuffled.correctOption,
-      explanation:
-        explanation ||
-        `Review the core ${classLevel} ${subject} concept under ${matchedTopic} to verify this solution.`,
-    });
+    validated.push(
+      sanitizeLatexFields({
+        id: `cbt-ai-${timestamp}-${batchRand}-${batchIndex}-${i}`,
+        classLevel,
+        subject,
+        topic: matchedTopic,
+        difficulty,
+        estimatedTime: calculateEstimatedTimeSeconds(classLevel, subject, difficulty),
+        questionText,
+        options: shuffled.options,
+        correctOption: shuffled.correctOption,
+        correctAnswer: shuffled.correctOption,
+        explanation:
+          explanation ||
+          `Review the core ${classLevel} ${subject} concept under ${matchedTopic} to verify this solution.`,
+      })
+    );
   }
 
   return validated;
@@ -713,9 +716,11 @@ export async function generateDynamicCbtExam(
 
 export interface ExplainPastQuestionRequest {
   subject: string;
+  topic?: string;
   question: string;
-  options: Record<CBTOptionKey, string>;
-  correctOption: CBTOptionKey;
+  options?: Partial<Record<CBTOptionKey, string>>;
+  correctOption?: CBTOptionKey | null;
+  correctAnswerText?: string;
   studentSelectedOption?: CBTOptionKey | null;
   sourceBadge?: string;
 }
@@ -733,17 +738,17 @@ const EXPLAIN_QUESTION_SCHEMA = {
     explanation: {
       type: Type.STRING,
       description:
-        'Deep, clear, human-teacher step-by-step explanation of why the correct option is right, working through every formula or reasoning step. Use LaTeX inside $...$ for math/science expressions.',
+        'Deep, clear, human-teacher step-by-step explanation of why the correct option is right, working through every formula or reasoning step. Wrap inline math in $...$ and display equations in $$...$$, and double-escape ALL LaTeX backslashes in JSON (\\\\frac, \\\\times, \\\\text, \\\\rightarrow, \\\\downarrow).',
     },
     commonTrap: {
       type: Type.STRING,
       description:
-        'Explain why the student chosen wrong option (or the most tempting wrong distractor) is a classic WAEC/JAMB/NECO trap.',
+        'Explain why the student chosen wrong option (or the most tempting wrong distractor) is a classic WAEC/JAMB/NECO trap. Use $...$ with double-escaped backslashes for any math/chemical formulas.',
     },
     keyTakeaway: {
       type: Type.STRING,
       description:
-        'One crisp, memorable exam rule or formula takeaway the student should remember for future papers.',
+        'One crisp, memorable exam rule or formula takeaway the student should remember for future papers. Use $...$ with double-escaped backslashes for any math/chemical formulas.',
     },
   },
   required: ['explanation', 'commonTrap', 'keyTakeaway'],
@@ -753,8 +758,11 @@ export async function explainPastQuestionWithGemini(
   request: ExplainPastQuestionRequest
 ): Promise<ExplainPastQuestionResult> {
   const subject = (request.subject || 'General Subject').trim().slice(0, 80);
+  const topic = (request.topic || '').trim().slice(0, 140);
   const question = (request.question || '').trim().slice(0, 3500);
-  const correctOption = normalizeOptionKey(request.correctOption) || 'A';
+  const correctOption = request.correctOption
+    ? normalizeOptionKey(request.correctOption)
+    : null;
   const studentSelectedOption = request.studentSelectedOption
     ? normalizeOptionKey(request.studentSelectedOption)
     : null;
@@ -766,29 +774,48 @@ export async function explainPastQuestionWithGemini(
     throw new Error('Question text is required to generate an explanation.');
   }
 
-  const optionsText = OPTION_KEYS.map(
-    (k) => `${k}. ${(request.options?.[k] || '').trim().slice(0, 500)}`
-  ).join('\n');
+  const hasOptions = Boolean(
+    request.options &&
+      OPTION_KEYS.some((k) => Boolean((request.options?.[k] || '').trim()))
+  );
+
+  const optionsText = hasOptions
+    ? OPTION_KEYS.map(
+        (k) => `${k}. ${(request.options?.[k] || '').trim().slice(0, 500)}`
+      ).join('\n')
+    : 'Options not provided — derive and clearly state the exact correct answer.';
+
+  const resolvedCorrectText =
+    (correctOption && request.options?.[correctOption]) ||
+    request.correctAnswerText ||
+    '';
+
+  const correctSummary = correctOption
+    ? `${correctOption}${resolvedCorrectText ? ` ("${resolvedCorrectText.slice(0, 300)}")` : ''}`
+    : resolvedCorrectText
+    ? `"${resolvedCorrectText.slice(0, 300)}"`
+    : 'Derive the exact official answer from first principles';
 
   const studentContext = studentSelectedOption
-    ? studentSelectedOption === correctOption
+    ? correctOption && studentSelectedOption === correctOption
       ? `The student answered ${studentSelectedOption} (CORRECT). Reinforce their understanding and point out the main distractor trap other candidates fall for.`
-      : `The student selected ${studentSelectedOption} ("${(
-          request.options?.[studentSelectedOption] || ''
-        ).slice(
-          0,
-          200
-        )}"), which is INCORRECT. Directly and encouragingly explain why ${studentSelectedOption} is a common exam trap and how to avoid it next time.`
-    : 'The student left this question unanswered. Walk them gently from first principles to the correct answer.';
+      : `The student selected ${studentSelectedOption}${
+          request.options?.[studentSelectedOption]
+            ? ` ("${request.options[studentSelectedOption]!.slice(0, 200)}")`
+            : ''
+        }, which is INCORRECT. Directly and encouragingly explain why ${studentSelectedOption} is a common exam trap and how to avoid it next time.`
+    : 'The student missed or left this question unanswered. Walk them gently from first principles to the correct answer.';
 
-  const systemInstruction = `You are a master Nigerian WAEC / NECO / JAMB UTME lecturer speaking directly to a student reviewing a real past examination question.
+  const systemInstruction = `You are a master Nigerian WAEC / NECO / JAMB UTME lecturer speaking directly to a student reviewing an examination question.
 Teach from first principles with clarity, warmth, and precision:
-- Walk step-by-step through the exact reasoning, derivation, or calculation proving why Option ${correctOption} is correct.
-- Format all mathematical, physical, chemical, and algebraic expressions cleanly in LaTeX wrapped inside $...$ (e.g., $F = ma$, $\\frac{x^2 - 1}{x - 1}$, $\\text{H}_2\\text{O}$).
+- Walk step-by-step through the exact reasoning, derivation, or calculation proving why the official answer is correct.
+- CRITICAL JSON & LaTeX RULE: Because your output is JSON, ALWAYS double-escape EVERY LaTeX backslash inside JSON strings (for example: \\\\frac{360}{2 \\\\times 96500}, \\\\text{Pb(CH}_3\\\\text{COO)}_2 + \\\\text{H}_2\\\\text{S} \\\\rightarrow \\\\text{PbS}\\\\downarrow + 2\\\\text{CH}_3\\\\text{COOH}, \\\\times, \\\\theta, \\\\beta). Wrap inline math cleanly in $...$ and standalone display equations in $$...$$.
 - Directly address why wrong distractors fail—especially the student's chosen option if they missed it.
 - Keep the tone encouraging, clear, and exam-focused.`;
 
-  const userPrompt = `PAST QUESTION (${sourceBadge}) — Subject: ${subject}
+  const userPrompt = `QUESTION REVIEW (${sourceBadge}) — Subject: ${subject}${
+    topic ? ` | Topic: ${topic}` : ''
+  }
 
 QUESTION:
 ${question}
@@ -796,9 +823,7 @@ ${question}
 OPTIONS:
 ${optionsText}
 
-OFFICIAL CORRECT OPTION: ${correctOption} ("${(
-    request.options?.[correctOption] || ''
-  ).slice(0, 300)}")
+OFFICIAL CORRECT ANSWER: ${correctSummary}
 STUDENT STATUS: ${studentContext}
 
 Provide the structured step-by-step teacher explanation in JSON.`;
@@ -823,19 +848,22 @@ Provide the structured step-by-step teacher explanation in JSON.`;
     keyTakeaway?: string;
   }>(response.text);
 
-  const explanation = (parsed.explanation || '').trim();
-  if (!explanation) {
-    throw new Error('Gemini returned an empty explanation. Please try again.');
-  }
-
-  return {
-    explanation,
+  const sanitized = sanitizeLatexFields({
+    explanation: (parsed.explanation || '').trim(),
     commonTrap:
       (parsed.commonTrap || '').trim() ||
       'Watch out for sign errors, partial steps, or look-alike distractors.',
     keyTakeaway:
       (parsed.keyTakeaway || '').trim() ||
       `Always verify your final step against the core ${subject} principle tested.`,
+  });
+
+  if (!sanitized.explanation) {
+    throw new Error('Gemini returned an empty explanation. Please try again.');
+  }
+
+  return {
+    ...sanitized,
     model: GEMINI_MODEL,
   };
 }

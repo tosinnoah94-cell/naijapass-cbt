@@ -576,9 +576,11 @@ export interface GeminiQuestionExplanation {
 
 export async function explainQuestionWithGeminiTeacher(params: {
   subject: string;
+  topic?: string;
   question: string;
-  options: Record<CBTOptionKey, string>;
-  correctOption: CBTOptionKey;
+  options?: Partial<Record<CBTOptionKey, string>>;
+  correctOption?: CBTOptionKey | null;
+  correctAnswer?: string;
   studentSelectedOption?: CBTOptionKey | null;
   sourceBadge?: string;
 }): Promise<GeminiQuestionExplanation> {

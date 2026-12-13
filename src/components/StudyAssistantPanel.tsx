@@ -172,11 +172,14 @@ export default function StudyAssistantPanel({
     {}
   );
   const [mistakeSyncedIds, setMistakeSyncedIds] = useState<string[]>([]);
+  const [showUploaderOverride, setShowUploaderOverride] =
+    useState<boolean>(false);
 
   const errorAlertRef = useRef<HTMLDivElement | null>(null);
   const loadingBannerRef = useRef<HTMLDivElement | null>(null);
   const outputSectionRef = useRef<HTMLDivElement | null>(null);
   const hierarchyRequestSeqRef = useRef<number>(0);
+  const autoTriggeredContextKeyRef = useRef<string>('');
 
   useEffect(() => {
     if (errorMessage) {
@@ -488,6 +491,7 @@ export default function StudyAssistantPanel({
     topicTitle?: string;
     subtopicTitle?: string;
     useCurriculumContext?: boolean;
+    includePracticePack?: boolean;
   }) => {
     if (override?.useCurriculumContext && initialContext) {
       return {
@@ -497,6 +501,9 @@ export default function StudyAssistantPanel({
         scope: 'specific-topic' as StudyScopeType,
         topicTitle: initialContext.topic,
         subtopicTitle: undefined,
+        focusQuestionText: initialContext.questionText,
+        focusCorrectAnswer: initialContext.correctAnswer,
+        includePracticePack: Boolean(override.includePracticePack),
       };
     }
 
@@ -527,6 +534,9 @@ export default function StudyAssistantPanel({
         scope: 'specific-topic' as StudyScopeType,
         topicTitle: initialContext.topic,
         subtopicTitle: undefined,
+        focusQuestionText: initialContext.questionText,
+        focusCorrectAnswer: initialContext.correctAnswer,
+        includePracticePack: Boolean(override?.includePracticePack),
       };
     }
 
@@ -539,6 +549,7 @@ export default function StudyAssistantPanel({
     topicTitle?: string;
     subtopicTitle?: string;
     useCurriculumContext?: boolean;
+    includePracticePack?: boolean;
   }) => {
     const reqParams = buildRequestParams(override);
     if (!reqParams) {
@@ -574,10 +585,14 @@ export default function StudyAssistantPanel({
     try {
       setIsLoading(true);
       setActiveActionKey(actionKey);
-      setLoadingMessage(`Gemini Teacher is preparing your lecture on "${targetLabel}"...`);
+      setLoadingMessage(
+        override?.includePracticePack
+          ? `Gemini Teacher is building your focused topic breakdown, worked examples, flashcards & 5-question mastery check for "${targetLabel}"...`
+          : `Gemini Teacher is preparing your lecture on "${targetLabel}"...`
+      );
       setErrorMessage(null);
 
-      const { summaryRecord, savedLibrary } =
+      const { summaryRecord, savedLibrary, quickFlashcards, masteryQuiz } =
         await studyGeminiClient.generateLecture(reqParams);
 
       setActiveSummary(summaryRecord);
@@ -585,6 +600,16 @@ export default function StudyAssistantPanel({
       setLessonIndex(0);
       setViewAllLessons(true);
       setActiveTab('lecture');
+
+      if (quickFlashcards.length > 0) {
+        setFlashcards(quickFlashcards);
+        setFlippedCardIds([]);
+      }
+      if (masteryQuiz.length > 0) {
+        setQuizQuestions(masteryQuiz);
+        setQuizAnswers({});
+        setMistakeSyncedIds([]);
+      }
 
       const completedId = override?.topicId || (reqParams.scope !== 'entire-document' ? selectedTopicId : '');
       if (completedId) {
@@ -609,6 +634,35 @@ export default function StudyAssistantPanel({
       setLoadingMessage('');
     }
   };
+
+  // Auto-launch focused Gemini Teacher breakdown + flashcards + 5-question mastery check
+  // whenever the student arrives from Mistake Bank ("Review This Topic") or a topic handoff
+  useEffect(() => {
+    if (!initialContext) {
+      autoTriggeredContextKeyRef.current = '';
+      setShowUploaderOverride(false);
+      return;
+    }
+
+    const contextKey = `${initialContext.source || 'topic'}::${initialContext.classLevel}::${initialContext.subject}::${initialContext.topic}::${initialContext.questionText || ''}`;
+    if (autoTriggeredContextKeyRef.current === contextKey) {
+      return;
+    }
+
+    autoTriggeredContextKeyRef.current = contextKey;
+    setShowUploaderOverride(false);
+    void handleGenerateLecture({
+      useCurriculumContext: true,
+      includePracticePack: true,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    initialContext?.source,
+    initialContext?.classLevel,
+    initialContext?.subject,
+    initialContext?.topic,
+    initialContext?.questionText,
+  ]);
 
   const handleGenerateFlashcards = async (useCurriculumContext = false) => {
     const reqParams = buildRequestParams({ useCurriculumContext });
@@ -959,51 +1013,131 @@ export default function StudyAssistantPanel({
           </div>
         </div>
 
-        {/* Optional Handoff Banner from Mistake Bank / Dashboard */}
+        {/* Focused Missed Topic / Dashboard Handoff Banner */}
         {initialContext && (
-          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.08] border border-emerald-300 dark:border-emerald-500/30 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                Focused Topic from Your Study Dashboard
-              </span>
-              <p className="text-xs sm:text-sm font-extrabold text-zinc-950 dark:text-white">
-                {initialContext.classLevel} • {initialContext.subject}:{' '}
-                {initialContext.topic}
-              </p>
+          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>
+                    {initialContext.source === 'mistake_bank'
+                      ? 'Reviewing Missed Topic'
+                      : 'Focused Topic Review'}
+                  </span>
+                </span>
+                <p className="text-sm sm:text-base font-extrabold text-zinc-950 dark:text-white">
+                  {initialContext.source === 'mistake_bank'
+                    ? `Reviewing Missed Topic: ${initialContext.subject} — ${initialContext.topic}`
+                    : `${initialContext.classLevel} • ${initialContext.subject} — ${initialContext.topic}`}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowUploaderOverride((v) => !v)}
+                className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0"
+              >
+                <FileUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  {showUploaderOverride
+                    ? 'Hide Document Uploader'
+                    : 'Upload a Different Document'}
+                </span>
+              </button>
             </div>
+
+            {initialContext.questionText && (
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 space-y-1.5">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                  Missed Question Anchor
+                </p>
+                <p className="font-semibold text-zinc-950 dark:text-white leading-relaxed whitespace-pre-line">
+                  <MathText text={initialContext.questionText} />
+                </p>
+                {initialContext.correctAnswer && (
+                  <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                    Official Answer:{' '}
+                    <MathText text={initialContext.correctAnswer} />
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={isLoading}
-                onClick={() =>
-                  handleGenerateLecture({ useCurriculumContext: true })
-                }
-                className="liquid-btn-cobalt inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50"
+                onClick={() => {
+                  if (activeSummary && activeTab !== 'lecture') {
+                    setActiveTab('lecture');
+                    return;
+                  }
+                  void handleGenerateLecture({
+                    useCurriculumContext: true,
+                    includePracticePack: true,
+                  });
+                }}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50 transition-all ${
+                  activeTab === 'lecture' && activeSummary
+                    ? 'liquid-btn-primary'
+                    : 'liquid-btn-cobalt'
+                }`}
               >
                 {activeActionKey === 'context-lecture' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <GraduationCap className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
+                  <GraduationCap className="w-3.5 h-3.5" />
                 )}
-                <span>Teach This Topic</span>
+                <span>
+                  {activeSummary
+                    ? 'Topic Breakdown & Examples'
+                    : 'Generate Topic Lesson'}
+                </span>
               </button>
               <button
                 type="button"
                 disabled={isLoading}
-                onClick={() => handleGenerateFlashcards(true)}
-                className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50"
+                onClick={() => {
+                  if (flashcards.length > 0 && activeTab !== 'flashcards') {
+                    setActiveTab('flashcards');
+                    return;
+                  }
+                  void handleGenerateFlashcards(true);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50 transition-all ${
+                  activeTab === 'flashcards'
+                    ? 'liquid-btn-primary'
+                    : 'liquid-btn-ghost'
+                }`}
               >
-                <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Flashcards</span>
+                <Layers className="w-3.5 h-3.5" />
+                <span>
+                  Flashcards
+                  {flashcards.length > 0 ? ` (${flashcards.length})` : ''}
+                </span>
               </button>
               <button
                 type="button"
                 disabled={isLoading}
-                onClick={() => handleGenerateQuiz(true)}
-                className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50"
+                onClick={() => {
+                  if (quizQuestions.length > 0 && activeTab !== 'quiz') {
+                    setActiveTab('quiz');
+                    return;
+                  }
+                  void handleGenerateQuiz(true);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50 transition-all ${
+                  activeTab === 'quiz'
+                    ? 'liquid-btn-primary'
+                    : 'liquid-btn-ghost'
+                }`}
               >
-                <Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Practice Quiz</span>
+                <Zap className="w-3.5 h-3.5" />
+                <span>
+                  5-Question Mastery Check
+                  {quizQuestions.length > 0 ? ` (${quizQuestions.length})` : ''}
+                </span>
               </button>
               <button
                 type="button"
@@ -1014,7 +1148,7 @@ export default function StudyAssistantPanel({
                     initialContext.topic
                   )
                 }
-                className="liquid-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold"
+                className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold"
               >
                 <span>Full CBT →</span>
               </button>
@@ -1023,7 +1157,8 @@ export default function StudyAssistantPanel({
         )}
       </section>
 
-      {/* 2. STEP 1: UPLOAD DOCUMENT & EXTRACT TEXT */}
+      {/* 2. STEP 1: UPLOAD DOCUMENT & EXTRACT TEXT (Hidden while reviewing a focused missed topic unless toggled) */}
+      {(!initialContext || showUploaderOverride) && (
       <section className="liquid-glass rounded-3xl p-6 space-y-5">
         <div className="space-y-1">
           <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
@@ -1166,7 +1301,7 @@ export default function StudyAssistantPanel({
             </div>
 
             {showRawPreview && (
-              <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-black/70 p-3.5 max-h-56 overflow-y-auto">
+              <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#09090B] p-3.5 max-h-56 overflow-y-auto">
                 <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
                   {extractedPreviewText || 'No readable text extracted.'}
                 </pre>
@@ -1175,6 +1310,7 @@ export default function StudyAssistantPanel({
           </div>
         )}
       </section>
+      )}
 
       {/* LOADING & ERROR BANNERS */}
       {isLoading && loadingMessage && (
@@ -1209,6 +1345,21 @@ export default function StudyAssistantPanel({
               className="px-3.5 py-2 rounded-xl bg-red-600 dark:bg-red-500 hover:bg-red-700 dark:hover:bg-red-400 text-white text-xs font-extrabold shrink-0 transition-colors"
             >
               Retry AI Structure
+            </button>
+          )}
+          {!activeFile && initialContext && (
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() =>
+                void handleGenerateLecture({
+                  useCurriculumContext: true,
+                  includePracticePack: true,
+                })
+              }
+              className="px-3.5 py-2 rounded-xl bg-red-600 dark:bg-red-500 hover:bg-red-700 dark:hover:bg-red-400 text-white text-xs font-extrabold shrink-0 transition-colors disabled:opacity-50"
+            >
+              Retry Topic Lesson
             </button>
           )}
         </div>

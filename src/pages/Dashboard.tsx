@@ -13,7 +13,6 @@ import {
   Flame,
   Target,
   Settings,
-  CreditCard,
   BarChart3,
   TrendingUp,
   AlertTriangle,
@@ -38,6 +37,7 @@ import {
 import {
   storageService,
   getDefaultSubjectsForDepartment,
+  normalizeSubscriptionTier,
 } from '../services/storageService';
 import {
   AcademicGoalOption,
@@ -54,6 +54,7 @@ import {
   StudentDepartment,
   StudentOnboardingProfile,
   StudentProfileDemo,
+  SubscriptionTier,
 } from '../types';
 import SkeletonLoader from '../components/SkeletonLoader';
 import StudyAssistantPanel from '../components/StudyAssistantPanel';
@@ -63,6 +64,7 @@ import ExamCountdownStreakCard from '../components/ExamCountdownStreakCard';
 import OnboardingWizard from '../components/OnboardingWizard';
 import AuthModal, { AuthModalTab } from '../components/AuthModal';
 import BackButton from '../components/BackButton';
+import SubscriptionPanel from '../components/SubscriptionPanel';
 import {
   normalizeDepartmentToApp,
   useAuth,
@@ -253,6 +255,8 @@ export default function Dashboard() {
       ? 'mistake-bank'
       : initialTabParam === 'compete'
       ? 'compete'
+      : initialTabParam === 'subscription'
+      ? 'subscription'
       : 'dashboard'
   );
   const [isRefreshingData, setIsRefreshingData] = useState<boolean>(false);
@@ -284,6 +288,8 @@ export default function Dashboard() {
   const [editGoal, setEditGoal] = useState<AcademicGoalOption>(
     studentProfile.academicGoal
   );
+  const [reviewStudyPayload, setReviewStudyPayload] =
+    useState<StudyAssistantContext | null>(null);
 
   useEffect(() => {
     const tab = searchParams.get('tab');
@@ -293,6 +299,8 @@ export default function Dashboard() {
       setActiveNav('mistake-bank');
     } else if (tab === 'compete') {
       setActiveNav('compete');
+    } else if (tab === 'subscription') {
+      setActiveNav('subscription');
     }
   }, [searchParams]);
 
@@ -374,6 +382,9 @@ export default function Dashboard() {
       academicGoal: nextGoal,
       completedOnboarding: true,
       updatedAtIso: new Date().toISOString(),
+      subscriptionTier: normalizeSubscriptionTier(authProfile.subscription_tier),
+      subscriptionPlan: authProfile.subscription_plan ?? null,
+      subscriptionExpiresAt: authProfile.subscription_expires_at ?? null,
     });
 
     setStudentProfile(synced);
@@ -429,6 +440,32 @@ export default function Dashboard() {
     window.setTimeout(() => setSettingsSavedNotice(null), 3500);
   };
 
+  const activeSubscriptionTier: SubscriptionTier = useMemo(
+    () =>
+      normalizeSubscriptionTier(
+        user && authProfile
+          ? authProfile.subscription_tier
+          : studentProfile.subscriptionTier
+      ),
+    [user, authProfile, studentProfile.subscriptionTier]
+  );
+
+  const activeSubscriptionPlan = useMemo(
+    () =>
+      user && authProfile
+        ? authProfile.subscription_plan ?? null
+        : studentProfile.subscriptionPlan ?? null,
+    [user, authProfile, studentProfile.subscriptionPlan]
+  );
+
+  const activeSubscriptionExpiresAt = useMemo(
+    () =>
+      user && authProfile
+        ? authProfile.subscription_expires_at ?? null
+        : studentProfile.subscriptionExpiresAt ?? null,
+    [user, authProfile, studentProfile.subscriptionExpiresAt]
+  );
+
   const headerStudentProfile = useMemo<StudentProfileDemo>(
     () => ({
       displayName: studentProfile.studentName,
@@ -436,8 +473,16 @@ export default function Dashboard() {
       planLabel: `${studentProfile.classLevel} (${studentProfile.department})`,
       avatarInitials: getInitials(studentProfile.studentName),
       unreadNotifications: 0,
+      subscriptionTier: activeSubscriptionTier,
+      subscriptionPlan: activeSubscriptionPlan,
+      subscriptionExpiresAt: activeSubscriptionExpiresAt,
     }),
-    [studentProfile]
+    [
+      studentProfile,
+      activeSubscriptionTier,
+      activeSubscriptionPlan,
+      activeSubscriptionExpiresAt,
+    ]
   );
 
   const dynamicSubjectComboLabel = useMemo<string>(() => {
@@ -473,6 +518,24 @@ export default function Dashboard() {
   const incomingStudyContext = useMemo<StudyAssistantContext | null>(() => {
     const subj = searchParams.get('subject');
     const top = searchParams.get('topic');
+    const sourceParam = searchParams.get('source');
+    const parsedSource: StudyAssistantContext['source'] =
+      sourceParam === 'mistake_bank' ||
+      sourceParam === 'dashboard' ||
+      sourceParam === 'results'
+        ? sourceParam
+        : undefined;
+
+    if (reviewStudyPayload) {
+      if (
+        !subj ||
+        !top ||
+        (reviewStudyPayload.subject === subj && reviewStudyPayload.topic === top)
+      ) {
+        return reviewStudyPayload;
+      }
+    }
+
     if (!subj || !top) return null;
 
     const rawClass = searchParams.get('class');
@@ -487,6 +550,7 @@ export default function Dashboard() {
       classLevel: cls,
       subject: subj,
       topic: top,
+      source: parsedSource,
       performanceData:
         tot > 0
           ? {
@@ -496,7 +560,7 @@ export default function Dashboard() {
             }
           : undefined,
     };
-  }, [searchParams, studentProfile.classLevel]);
+  }, [searchParams, studentProfile.classLevel, reviewStudyPayload]);
 
   const growthReport = useMemo(
     () => buildStudentGrowthReport(),
@@ -606,14 +670,23 @@ export default function Dashboard() {
     accuracyPercentage?: number,
     correctAnswers?: number,
     totalQuestions?: number,
-    customClassLevel?: ClassLevelId
+    customClassLevel?: ClassLevelId,
+    extra?: {
+      questionText?: string;
+      correctAnswer?: string;
+      source?: StudyAssistantContext['source'];
+    }
   ) => {
+    const resolvedClass = customClassLevel || studentProfile.classLevel;
     const params: Record<string, string> = {
       tab: 'study-assistant',
-      class: customClassLevel || studentProfile.classLevel,
+      class: resolvedClass,
       subject: subjectName,
       topic: topicName,
     };
+    if (extra?.source) {
+      params.source = extra.source;
+    }
     if (
       accuracyPercentage !== undefined &&
       correctAnswers !== undefined &&
@@ -623,6 +696,25 @@ export default function Dashboard() {
       params.correct = String(correctAnswers);
       params.total = String(totalQuestions);
     }
+
+    setReviewStudyPayload({
+      classLevel: resolvedClass,
+      subject: subjectName,
+      topic: topicName,
+      questionText: extra?.questionText,
+      correctAnswer: extra?.correctAnswer,
+      source: extra?.source || 'dashboard',
+      performanceData:
+        accuracyPercentage !== undefined &&
+        correctAnswers !== undefined &&
+        totalQuestions !== undefined
+          ? {
+              accuracyPercentage,
+              correctAnswers,
+              totalQuestions,
+            }
+          : undefined,
+    });
     setSearchParams(params);
     setActiveNav('study-assistant');
   };
@@ -662,8 +754,13 @@ export default function Dashboard() {
           return;
         }
         if (navId === 'compete') {
+          setReviewStudyPayload(null);
           setSearchParams({ tab: 'compete' }, { replace: true });
+        } else if (navId === 'subscription') {
+          setReviewStudyPayload(null);
+          setSearchParams({ tab: 'subscription' }, { replace: true });
         } else if (navId !== 'study-assistant') {
+          setReviewStudyPayload(null);
           setSearchParams({}, { replace: true });
         }
         setActiveNav(navId);
@@ -694,12 +791,13 @@ export default function Dashboard() {
       />
 
       <div className="space-y-6 sm:space-y-7">
-        {activeNav !== 'dashboard' && (
+        {activeNav !== 'dashboard' && activeNav !== 'subscription' && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <BackButton
                 label="Back to Dashboard"
                 onClick={() => {
+                  setReviewStudyPayload(null);
                   setSearchParams({}, { replace: true });
                   setActiveNav('dashboard');
                 }}
@@ -717,6 +815,7 @@ export default function Dashboard() {
         )}
 
         {/* Top Personalised Welcome & Quick Mock Launch Banner */}
+        {activeNav !== 'subscription' && (
         <section className="liquid-glass-elevated text-zinc-950 dark:text-white rounded-3xl p-5 sm:p-7 lg:p-8 relative overflow-hidden">
           <div
             className="pointer-events-none absolute -top-24 -right-20 w-80 h-80 rounded-full bg-emerald-500/[0.06] dark:bg-emerald-500/[0.12] blur-3xl"
@@ -778,6 +877,7 @@ export default function Dashboard() {
             </div>
           </div>
         </section>
+        )}
 
         {isRefreshingData && (
           <SkeletonLoader
@@ -810,18 +910,19 @@ export default function Dashboard() {
         ========================================================= */}
         {!isRefreshingData && activeNav === 'mistake-bank' && (
           <MistakeBankPanel
-            onOpenInStudyAssistant={(
-              cls: ClassLevelId,
-              subj: string,
-              top: string
-            ) =>
+            onOpenInStudyAssistant={(ctx: StudyAssistantContext) =>
               handleOpenTopicInStudyAssistant(
-                subj,
-                top,
+                ctx.subject,
+                ctx.topic,
                 undefined,
                 undefined,
                 undefined,
-                cls
+                ctx.classLevel,
+                {
+                  questionText: ctx.questionText,
+                  correctAnswer: ctx.correctAnswer,
+                  source: ctx.source || 'mistake_bank',
+                }
               )
             }
             onMistakeCountChange={() => setHistoryVersion((v) => v + 1)}
@@ -2176,25 +2277,23 @@ export default function Dashboard() {
         )}
 
         {/* =========================================================
-            VIEW 5: SUBSCRIPTION
+            VIEW 5: SUBSCRIPTION (STAGE 1 MONETIZATION)
         ========================================================= */}
         {!isRefreshingData && activeNav === 'subscription' && (
-          <section className="liquid-glass rounded-3xl p-6 sm:p-8 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
-                <CreditCard className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white">
-                  Subscription Plan
-                </h2>
-                <p className="text-xs text-zinc-700 dark:text-zinc-300">
-                  Active Plan: <strong className="text-emerald-700 dark:text-emerald-300">{headerStudentProfile.planLabel}</strong> • All JSS 1 – SS
-                  3 subjects unlocked.
-                </p>
-              </div>
-            </div>
-          </section>
+          <SubscriptionPanel
+            tier={activeSubscriptionTier}
+            planName={activeSubscriptionPlan}
+            expiresAt={activeSubscriptionExpiresAt}
+            studentProfile={studentProfile}
+            userEmail={user?.email ?? null}
+            isSignedIn={Boolean(user)}
+            onBackToDashboard={() => {
+              setReviewStudyPayload(null);
+              setSearchParams({}, { replace: true });
+              setActiveNav('dashboard');
+            }}
+            onOpenAuthModal={handleOpenAuthModal}
+          />
         )}
 
         {/* =========================================================

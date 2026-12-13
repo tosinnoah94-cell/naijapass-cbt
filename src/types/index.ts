@@ -59,6 +59,8 @@ export type AcademicGoalOption =
   | 'Prepare for NECO'
   | 'Prepare for JAMB';
 
+export type SubscriptionTier = 'free' | 'beta' | 'pro';
+
 export interface StudentOnboardingProfile {
   studentName: string;
   classLevel: ClassLevelId;
@@ -67,6 +69,9 @@ export interface StudentOnboardingProfile {
   academicGoal: AcademicGoalOption;
   completedOnboarding: boolean;
   updatedAtIso: string;
+  subscriptionTier?: SubscriptionTier;
+  subscriptionPlan?: string | null;
+  subscriptionExpiresAt?: string | null;
 }
 
 export interface StudentProfileDemo {
@@ -75,6 +80,9 @@ export interface StudentProfileDemo {
   planLabel: string;
   avatarInitials: string;
   unreadNotifications: number;
+  subscriptionTier?: SubscriptionTier;
+  subscriptionPlan?: string | null;
+  subscriptionExpiresAt?: string | null;
 }
 
 export interface DashboardSubjectCard {
@@ -475,6 +483,9 @@ export interface StudyAssistantContext {
   classLevel: ClassLevelId;
   subject: CBTSubjectId;
   topic: string;
+  questionText?: string;
+  correctAnswer?: string;
+  source?: 'mistake_bank' | 'dashboard' | 'results';
   performanceData?: {
     accuracyPercentage: number;
     correctAnswers: number;

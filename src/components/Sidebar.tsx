@@ -16,7 +16,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { DashboardNavId } from '../types';
+import { DashboardNavId, SubscriptionTier } from '../types';
 import { getSupportContacts } from '../utils/supportConfig';
 import { storageService } from '../services/storageService';
 
@@ -28,6 +28,7 @@ interface SidebarProps {
   mistakeCount?: number;
   studentName?: string;
   classLevel?: string;
+  subscriptionTier?: SubscriptionTier;
 }
 
 interface NavItemConfig {
@@ -77,6 +78,7 @@ export default function Sidebar({
   mistakeCount = 0,
   studentName,
   classLevel,
+  subscriptionTier = 'beta',
 }: SidebarProps) {
   const handleNavClick = (id: DashboardNavId) => {
     onSelectTab(id);
@@ -181,6 +183,22 @@ export default function Sidebar({
                     }`}
                   >
                     {mistakeCount > 0 ? mistakeCount : 'Clear'}
+                  </span>
+                ) : item.id === 'subscription' ? (
+                  <span
+                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 border ${
+                      subscriptionTier === 'pro'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                        : subscriptionTier === 'beta'
+                        ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-500/40 text-amber-800 dark:text-amber-300'
+                        : 'bg-zinc-100 dark:bg-white/[0.06] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300'
+                    }`}
+                  >
+                    {subscriptionTier === 'pro'
+                      ? 'Pro'
+                      : subscriptionTier === 'beta'
+                      ? 'Beta'
+                      : 'Free'}
                   </span>
                 ) : (
                   item.badge && (

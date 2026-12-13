@@ -9,6 +9,7 @@ import {
   StudentDepartment,
   StudentOnboardingProfile,
   SubjectPerformanceAggregate,
+  SubscriptionTier,
   TopicMasteryRecord,
   TopicRecoveryRecord,
   TopicRecoveryStatus,
@@ -115,6 +116,16 @@ export function getDefaultSubjectsForDepartment(
   return candidates;
 }
 
+export function normalizeSubscriptionTier(raw: unknown): SubscriptionTier {
+  if (typeof raw === 'string') {
+    const normalized = raw.trim().toLowerCase();
+    if (normalized === 'free' || normalized === 'beta' || normalized === 'pro') {
+      return normalized;
+    }
+  }
+  return 'beta';
+}
+
 const UNCONFIGURED_STUDENT_PROFILE: StudentOnboardingProfile = {
   studentName: 'Student',
   classLevel: 'SS1',
@@ -123,6 +134,9 @@ const UNCONFIGURED_STUDENT_PROFILE: StudentOnboardingProfile = {
   academicGoal: 'Prepare for JAMB',
   completedOnboarding: false,
   updatedAtIso: new Date().toISOString(),
+  subscriptionTier: 'beta',
+  subscriptionPlan: 'Founding Beta Pass',
+  subscriptionExpiresAt: null,
 };
 
 function formatDateLabel(date: Date): string {
@@ -257,12 +271,26 @@ export const storageService = {
               stored.classLevel,
               stored.department
             ),
+      subscriptionTier: normalizeSubscriptionTier(stored.subscriptionTier),
+      subscriptionPlan:
+        typeof stored.subscriptionPlan === 'string' && stored.subscriptionPlan.trim()
+          ? stored.subscriptionPlan.trim()
+          : null,
+      subscriptionExpiresAt:
+        typeof stored.subscriptionExpiresAt === 'string' &&
+        stored.subscriptionExpiresAt.trim()
+          ? stored.subscriptionExpiresAt.trim()
+          : null,
     };
   },
 
   saveStudentProfile(
     profile: StudentOnboardingProfile
   ): StudentOnboardingProfile {
+    const existing = safeReadJson<StudentOnboardingProfile | null>(
+      STORAGE_KEYS.STUDENT_PROFILE,
+      null
+    );
     const catalog = NAPPS_CURRICULUM_SYLLABUS[profile.classLevel] || {};
     const validSubjects = profile.targetSubjects.filter((s) =>
       Boolean(catalog[s])
@@ -279,6 +307,17 @@ export const storageService = {
             ),
       completedOnboarding: true,
       updatedAtIso: new Date().toISOString(),
+      subscriptionTier: normalizeSubscriptionTier(
+        profile.subscriptionTier ?? existing?.subscriptionTier
+      ),
+      subscriptionPlan:
+        profile.subscriptionPlan !== undefined
+          ? profile.subscriptionPlan
+          : existing?.subscriptionPlan ?? null,
+      subscriptionExpiresAt:
+        profile.subscriptionExpiresAt !== undefined
+          ? profile.subscriptionExpiresAt
+          : existing?.subscriptionExpiresAt ?? null,
     };
     safeWriteJson(STORAGE_KEYS.STUDENT_PROFILE, normalized);
     return normalized;

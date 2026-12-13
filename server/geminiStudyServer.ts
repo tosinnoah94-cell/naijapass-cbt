@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from '@google/genai';
+import { sanitizeLatexFields } from './latexSanitizer.js';
 
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
@@ -565,12 +566,12 @@ export async function generateLearningHierarchy(
       };
     });
 
-  return {
+  return sanitizeLatexFields({
     subject: subjectName,
     documentTitle: payload.documentTitle,
     topics: cleanedTopics,
     rejectedItems,
-  };
+  });
 }
 
 export interface StudyScopeRequestPayload {
@@ -582,6 +583,9 @@ export interface StudyScopeRequestPayload {
   topicTitle?: string;
   subtopicTitle?: string;
   count?: number;
+  focusQuestionText?: string;
+  focusCorrectAnswer?: string;
+  includePracticePack?: boolean;
 }
 
 interface OriginalWorkedExampleRaw {
@@ -614,6 +618,22 @@ interface GeminiLectureRaw {
   keyTakeaways: string[];
   revisionChecklist: string[];
   examTips: string[];
+  quickFlashcards?: {
+    frontPrompt: string;
+    backAnswer: string;
+    topic: string;
+  }[];
+  masteryQuiz?: {
+    topic: string;
+    difficulty: 'easy' | 'medium' | 'hard';
+    questionText: string;
+    optionA: string;
+    optionB: string;
+    optionC: string;
+    optionD: string;
+    correctOption: 'A' | 'B' | 'C' | 'D';
+    explanation: string;
+  }[];
 }
 
 const WORKED_EXAMPLE_SCHEMA = {
@@ -672,6 +692,21 @@ export async function generateTeacherLecture(
 
   const isFocusedScope =
     payload.scope === 'specific-topic' || payload.scope === 'specific-subtopic';
+  const includePracticePack = Boolean(payload.includePracticePack);
+
+  const missedQuestionBlock = payload.focusQuestionText?.trim()
+    ? [
+        '',
+        'MISSED CBT QUESTION THE STUDENT WANTS TO MASTER:',
+        `Question: ${payload.focusQuestionText.trim().slice(0, 1200)}`,
+        payload.focusCorrectAnswer?.trim()
+          ? `Official Correct Answer: ${payload.focusCorrectAnswer.trim().slice(0, 400)}`
+          : '',
+        'Directly resolve the misconception behind this exact question in your lesson, worked examples, flashcards, and mastery check.',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : '';
 
   const sourceBlock = payload.fullText?.trim()
     ? [
@@ -684,7 +719,137 @@ export async function generateTeacherLecture(
           24000
         ),
       ].join('\n')
-    : `No uploaded PDF was provided. Teach the official Nigerian ${payload.classLevel || 'SS3'} ${payload.subject} syllabus topic "${payload.topicTitle || payload.subject}" thoroughly for WAEC, NECO, JAMB, and first-year University mastery.`;
+    : `No uploaded PDF was provided. Teach the official Nigerian ${payload.classLevel || 'SS3'} ${payload.subject} syllabus topic "${payload.topicTitle || payload.subject}" thoroughly for WAEC, NECO, JAMB, and first-year University mastery.${missedQuestionBlock}`;
+
+  const lectureRequired = [
+    'title',
+    'overview',
+    'shortSummary',
+    'lecturerIntro',
+    'lessons',
+    'keyTakeaways',
+    'revisionChecklist',
+    'examTips',
+    ...(includePracticePack ? ['quickFlashcards', 'masteryQuiz'] : []),
+  ];
+
+  const lectureProperties: Record<string, unknown> = {
+    title: { type: Type.STRING },
+    overview: { type: Type.STRING },
+    shortSummary: { type: Type.STRING },
+    lecturerIntro: {
+      type: Type.STRING,
+      description:
+        'Warm, personal opening welcome from the lecturer framing why this topic matters and how we will master it together.',
+    },
+    lessons: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        required: [
+          'topicTitle',
+          'humanAnalogyAndIntuition',
+          'deepReasoningWalkthrough',
+          'conceptExplanation',
+          'keyFormulas',
+          'originalWorkedExamples',
+          'whyStudentsGetConfused',
+          'commonMisconceptions',
+          'examinerTricks',
+          'realLifeApplications',
+          'studyTips',
+        ],
+        properties: {
+          topicTitle: { type: Type.STRING },
+          humanAnalogyAndIntuition: {
+            type: Type.STRING,
+            description:
+              'Plain-English mental model and vivid everyday analogy explaining the core idea intuitively BEFORE formal theory.',
+          },
+          deepReasoningWalkthrough: {
+            type: Type.STRING,
+            description:
+              'Thorough multi-paragraph conversational walkthrough explaining WHY the principles and formulas work from first principles.',
+          },
+          conceptExplanation: {
+            type: Type.STRING,
+            description:
+              'Structured, comprehensive multi-paragraph formal explanation connecting the intuition to exam-ready theory and derivations.',
+          },
+          keyFormulas: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          originalWorkedExamples: {
+            type: Type.ARRAY,
+            items: WORKED_EXAMPLE_SCHEMA,
+          },
+          whyStudentsGetConfused: { type: Type.STRING },
+          commonMisconceptions: { type: Type.STRING },
+          examinerTricks: { type: Type.STRING },
+          realLifeApplications: { type: Type.STRING },
+          studyTips: { type: Type.STRING },
+        },
+      },
+    },
+    keyTakeaways: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    revisionChecklist: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    examTips: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+  };
+
+  if (includePracticePack) {
+    lectureProperties.quickFlashcards = {
+      type: Type.ARRAY,
+      description: 'Exactly 5–6 high-retention active-recall flashcards for this exact topic.',
+      items: {
+        type: Type.OBJECT,
+        required: ['frontPrompt', 'backAnswer', 'topic'],
+        properties: {
+          frontPrompt: { type: Type.STRING },
+          backAnswer: { type: Type.STRING },
+          topic: { type: Type.STRING },
+        },
+      },
+    };
+    lectureProperties.masteryQuiz = {
+      type: Type.ARRAY,
+      description: 'Exactly 5 targeted WAEC/JAMB mastery check objective questions for this topic.',
+      items: {
+        type: Type.OBJECT,
+        required: [
+          'topic',
+          'difficulty',
+          'questionText',
+          'optionA',
+          'optionB',
+          'optionC',
+          'optionD',
+          'correctOption',
+          'explanation',
+        ],
+        properties: {
+          topic: { type: Type.STRING },
+          difficulty: { type: Type.STRING, description: 'easy, medium, or hard' },
+          questionText: { type: Type.STRING },
+          optionA: { type: Type.STRING },
+          optionB: { type: Type.STRING },
+          optionC: { type: Type.STRING },
+          optionD: { type: Type.STRING },
+          correctOption: { type: Type.STRING, description: 'A, B, C, or D' },
+          explanation: { type: Type.STRING },
+        },
+      },
+    };
+  }
 
   const response = await generateWithRetry(() =>
     ai.models.generateContent({
@@ -697,9 +862,14 @@ export async function generateTeacherLecture(
             ? 'DEEP MASTERCLASS — give an exhaustive, multi-paragraph human lecture with 2 brand-new original worked examples.'
             : 'COMPREHENSIVE MULTI-LESSON LECTURE — cover 3 to 4 major lessons deeply, each with at least 1–2 brand-new original worked examples.'
         }`,
+        includePracticePack
+          ? 'ALSO INCLUDE: 5–6 high-retention active-recall flashcards in `quickFlashcards` AND exactly 5 mastery check questions in `masteryQuiz`.'
+          : '',
         '',
         sourceBlock,
-      ].join('\n'),
+      ]
+        .filter(Boolean)
+        .join('\n'),
       config: {
         temperature: 0.6,
         maxOutputTokens: 8192,
@@ -713,100 +883,22 @@ export async function generateTeacherLecture(
           '3. VIVID EVERYDAY ANALOGIES (`humanAnalogyAndIntuition`): Start every lesson with a warm, plain-English mental model and relatable everyday analogy (e.g., everyday scenes students recognize immediately—commuting, football, cooking, water flow, market trade, electricity at home) BEFORE introducing formal theory.',
           '4. CONVERSATIONAL, MULTI-PARAGRAPH DEPTH (`deepReasoningWalkthrough` and `conceptExplanation`): Speak directly to the student ("Notice what happens when...", "Think of it this way..."). Write thorough, multi-paragraph explanations separated by blank lines (\\n\\n)—NEVER 2-sentence blurbs—especially when a Specific Topic or Specific Subtopic is selected.',
           '5. INVENT 1 TO 2 BRAND-NEW ORIGINAL WORKED EXAMPLES PER LESSON (`originalWorkedExamples`): Create your OWN fresh problems (do NOT copy examples from the PDF). Walk through the full human thought process: Problem -> What to Notice First (`teacherThinking`) -> Step-by-Step Reasoning & Math (`solutionSteps`) -> Final Answer (`finalAnswer`) -> Teacher\'s Sanity Check (`sanityCheck`).',
-          '6. MATHEMATICAL FORMATTING: Wrap mathematical symbols, vectors, fractions, roots, and equations in standard LaTeX delimiters (`$...$` for inline math, e.g. `$\\vec{AB}$`, `$\\sqrt{x^2 + y^2 + z^2}$`, `$\\frac{\\vec{a}}{|\\vec{a}|}$`, `$\\cos\\theta$`) so equations render cleanly.',
+          '6. MATHEMATICAL & CHEMICAL FORMATTING: Wrap inline math/chemistry in `$...$` and display equations in `$$...$$`. CRITICAL JSON ESCAPING RULE: Double-escape EVERY LaTeX backslash inside JSON strings (e.g. `\\\\frac`, `\\\\times`, `\\\\text`, `\\\\rightarrow`, `\\\\downarrow`, `\\\\theta`, `\\\\beta`) so JSON parsing never strips backslashes.',
           '7. EXAM MASTERY: In `whyStudentsGetConfused`, `commonMisconceptions`, `examinerTricks`, `realLifeApplications`, and `studyTips`, give specific, honest WAEC/NECO/JAMB coaching that saves marks in real exams.',
         ].join('\n'),
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
-          required: [
-            'title',
-            'overview',
-            'shortSummary',
-            'lecturerIntro',
-            'lessons',
-            'keyTakeaways',
-            'revisionChecklist',
-            'examTips',
-          ],
-          properties: {
-            title: { type: Type.STRING },
-            overview: { type: Type.STRING },
-            shortSummary: { type: Type.STRING },
-            lecturerIntro: {
-              type: Type.STRING,
-              description:
-                'Warm, personal opening welcome from the lecturer framing why this topic matters and how we will master it together.',
-            },
-            lessons: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                required: [
-                  'topicTitle',
-                  'humanAnalogyAndIntuition',
-                  'deepReasoningWalkthrough',
-                  'conceptExplanation',
-                  'keyFormulas',
-                  'originalWorkedExamples',
-                  'whyStudentsGetConfused',
-                  'commonMisconceptions',
-                  'examinerTricks',
-                  'realLifeApplications',
-                  'studyTips',
-                ],
-                properties: {
-                  topicTitle: { type: Type.STRING },
-                  humanAnalogyAndIntuition: {
-                    type: Type.STRING,
-                    description:
-                      'Plain-English mental model and vivid everyday analogy explaining the core idea intuitively BEFORE formal theory.',
-                  },
-                  deepReasoningWalkthrough: {
-                    type: Type.STRING,
-                    description:
-                      'Thorough multi-paragraph conversational walkthrough explaining WHY the principles and formulas work from first principles.',
-                  },
-                  conceptExplanation: {
-                    type: Type.STRING,
-                    description:
-                      'Structured, comprehensive multi-paragraph formal explanation connecting the intuition to exam-ready theory and derivations.',
-                  },
-                  keyFormulas: {
-                    type: Type.ARRAY,
-                    items: { type: Type.STRING },
-                  },
-                  originalWorkedExamples: {
-                    type: Type.ARRAY,
-                    items: WORKED_EXAMPLE_SCHEMA,
-                  },
-                  whyStudentsGetConfused: { type: Type.STRING },
-                  commonMisconceptions: { type: Type.STRING },
-                  examinerTricks: { type: Type.STRING },
-                  realLifeApplications: { type: Type.STRING },
-                  studyTips: { type: Type.STRING },
-                },
-              },
-            },
-            keyTakeaways: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            revisionChecklist: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            examTips: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-          },
+          required: lectureRequired,
+          properties: lectureProperties,
         },
       },
     })
   );
 
-  const parsed = parseJsonResponse<GeminiLectureRaw>(response.text);
+  const parsed = sanitizeLatexFields(
+    parseJsonResponse<GeminiLectureRaw>(response.text)
+  );
   return {
     ...parsed,
     scope: payload.scope,
@@ -882,7 +974,7 @@ export async function generateLessonDeepDive(
           'You are a passionate Nigerian WAEC/JAMB/University master lecturer answering a student who just raised their hand and asked you to explain a topic even deeper and show another worked example.',
           '1. In `deeperExplanation`, speak warmly and directly to the student in 2–4 rich paragraphs (separated by \\n\\n). Answer their exact question if provided, unpack the deeper "why", illuminate edge cases or derivations, and use a fresh everyday analogy.',
           '2. In `newWorkedExample`, invent ONE completely original, never-seen-before worked example with fresh numbers/scenario showing Problem -> What to Notice First (`teacherThinking`) -> Step-by-Step Reasoning & Math (`solutionSteps`) -> Final Answer (`finalAnswer`) -> Teacher\'s Sanity Check (`sanityCheck`).',
-          '3. Wrap mathematical expressions and symbols in `$...$` LaTeX delimiters so KaTeX renders them cleanly.',
+          '3. Wrap inline math in `$...$` and display equations in `$$...$$`, and ALWAYS double-escape EVERY LaTeX backslash inside JSON strings (`\\\\frac`, `\\\\times`, `\\\\text`, `\\\\rightarrow`, `\\\\downarrow`).',
         ].join('\n'),
         responseMimeType: 'application/json',
         responseSchema: {
@@ -901,7 +993,7 @@ export async function generateLessonDeepDive(
     })
   );
 
-  return parseJsonResponse<GeminiDeepDiveRaw>(response.text);
+  return sanitizeLatexFields(parseJsonResponse<GeminiDeepDiveRaw>(response.text));
 }
 
 interface GeminiFlashcardsRaw {
@@ -952,7 +1044,7 @@ export async function generateActiveRecallFlashcards(
           'You are an expert WAEC/NECO/JAMB tutor creating high-retention active-recall flashcards.',
           'Each frontPrompt must be a crisp, testable question, formula recall prompt, or concept challenge.',
           'Each backAnswer must be a clear, accurate, concise answer (2-4 sentences max) with key formula or exam cue where helpful.',
-          'Ground every flashcard strictly in the provided scope.',
+          'Ground every flashcard strictly in the provided scope. Wrap inline math/chemistry in `$...$` and double-escape ALL LaTeX backslashes inside JSON strings (`\\\\frac`, `\\\\times`, `\\\\text`, `\\\\rightarrow`, `\\\\downarrow`).',
         ].join('\n'),
         responseMimeType: 'application/json',
         responseSchema: {
@@ -977,7 +1069,9 @@ export async function generateActiveRecallFlashcards(
     })
   );
 
-  const parsed = parseJsonResponse<GeminiFlashcardsRaw>(response.text);
+  const parsed = sanitizeLatexFields(
+    parseJsonResponse<GeminiFlashcardsRaw>(response.text)
+  );
   return parsed.cards || [];
 }
 
@@ -1037,6 +1131,7 @@ export async function generateCBTPracticeQuiz(
           'Include a balanced mix of conceptual understanding, calculation/application, and common exam-trap checks.',
           'Ensure exactly ONE option (A, B, C, or D) is unambiguously correct, and write a clear step-by-step explanation showing why the correct answer is right and why distractors fail.',
           'Do not prefix optionA..optionD with "A." or "B." — provide the clean option text only.',
+          'Wrap inline math/chemistry in `$...$` and ALWAYS double-escape ALL LaTeX backslashes inside JSON strings (`\\\\frac`, `\\\\times`, `\\\\text`, `\\\\rightarrow`, `\\\\downarrow`).',
         ].join('\n'),
         responseMimeType: 'application/json',
         responseSchema: {
@@ -1083,6 +1178,8 @@ export async function generateCBTPracticeQuiz(
     })
   );
 
-  const parsed = parseJsonResponse<GeminiQuizRaw>(response.text);
+  const parsed = sanitizeLatexFields(
+    parseJsonResponse<GeminiQuizRaw>(response.text)
+  );
   return parsed.questions || [];
 }

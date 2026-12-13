@@ -21,6 +21,7 @@ import {
 } from './server/alocPastQuestionsServer.js';
 import { isValidClassLevel } from './src/data/curriculumData.js';
 import type { CBTOptionKey } from './src/types/index.js';
+import { sanitizeLatexFields } from './server/latexSanitizer.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
@@ -267,6 +268,9 @@ app.get('/api/study/health', (_req, res) => {
         scope,
         topicTitle,
         subtopicTitle,
+        focusQuestionText,
+        focusCorrectAnswer,
+        includePracticePack,
       } = req.body || {};
 
       if (!subject || typeof subject !== 'string') {
@@ -287,9 +291,18 @@ app.get('/api/study/health', (_req, res) => {
         topicTitle: typeof topicTitle === 'string' ? topicTitle : undefined,
         subtopicTitle:
           typeof subtopicTitle === 'string' ? subtopicTitle : undefined,
+        focusQuestionText:
+          typeof focusQuestionText === 'string'
+            ? focusQuestionText.trim()
+            : undefined,
+        focusCorrectAnswer:
+          typeof focusCorrectAnswer === 'string'
+            ? focusCorrectAnswer.trim()
+            : undefined,
+        includePracticePack: Boolean(includePracticePack),
       });
 
-      res.json({ lecture });
+      res.json({ lecture: sanitizeLatexFields(lecture) });
     } catch (err: unknown) {
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });
@@ -568,28 +581,31 @@ app.get('/api/study/health', (_req, res) => {
     }
   });
 
-  // 7. On-Demand Gemini Teacher Explanation for Real Past Questions
+  // 7. On-Demand Gemini Teacher Explanation for Real Past Questions & Mistake Bank
   app.post('/api/cbt/explain-question', geminiRateLimiter, async (req, res) => {
     try {
       const {
         subject,
+        topic,
         question,
+        questionText,
         options,
         correctOption,
+        correctAnswer,
         studentSelectedOption,
         sourceBadge,
       } = req.body || {};
 
-      if (!question || typeof question !== 'string' || !question.trim()) {
+      const resolvedQuestion =
+        typeof question === 'string' && question.trim()
+          ? question.trim()
+          : typeof questionText === 'string' && questionText.trim()
+          ? questionText.trim()
+          : '';
+
+      if (!resolvedQuestion) {
         res.status(400).json({
           error: 'Question text is required to generate an explanation.',
-        });
-        return;
-      }
-
-      if (!options || typeof options !== 'object') {
-        res.status(400).json({
-          error: 'Question options (A–D) are required for explanation.',
         });
         return;
       }
@@ -602,34 +618,40 @@ app.get('/api/study/health', (_req, res) => {
           : null;
       };
 
-      const parsedCorrect = validKey(correctOption);
-      if (!parsedCorrect) {
-        res.status(400).json({
-          error: 'A valid correctOption (A, B, C, or D) is required.',
-        });
-        return;
-      }
+      const parsedCorrect = validKey(correctOption) || validKey(correctAnswer);
+      const correctAnswerText =
+        typeof correctAnswer === 'string' && !validKey(correctAnswer)
+          ? correctAnswer.trim()
+          : undefined;
 
-      const optsObj = options as Record<string, unknown>;
+      const optsObj =
+        options && typeof options === 'object'
+          ? (options as Record<string, unknown>)
+          : null;
+
       const explanation = await explainPastQuestionWithGemini({
         subject:
           typeof subject === 'string' && subject.trim()
             ? subject.trim()
             : 'General Subject',
-        question: question.trim(),
-        options: {
-          A: String(optsObj.A ?? ''),
-          B: String(optsObj.B ?? ''),
-          C: String(optsObj.C ?? ''),
-          D: String(optsObj.D ?? ''),
-        },
+        topic: typeof topic === 'string' ? topic.trim() : undefined,
+        question: resolvedQuestion,
+        options: optsObj
+          ? {
+              A: String(optsObj.A ?? ''),
+              B: String(optsObj.B ?? ''),
+              C: String(optsObj.C ?? ''),
+              D: String(optsObj.D ?? ''),
+            }
+          : undefined,
         correctOption: parsedCorrect,
+        correctAnswerText,
         studentSelectedOption: validKey(studentSelectedOption),
         sourceBadge:
           typeof sourceBadge === 'string' ? sourceBadge.trim() : undefined,
       });
 
-      res.json(explanation);
+      res.json(sanitizeLatexFields(explanation));
     } catch (err: unknown) {
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });

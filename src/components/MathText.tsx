@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useMemo } from 'react';
 import katex from 'katex';
 
 interface MathTextProps {
@@ -32,6 +32,9 @@ const KNOWN_LATEX_COMMANDS = new Set([
   'mathbb',
   'text',
   'textbf',
+  'textrm',
+  'textit',
+  'ce',
   'frac',
   'dfrac',
   'tfrac',
@@ -124,8 +127,17 @@ const KNOWN_LATEX_COMMANDS = new Set([
   'Rightarrow',
   'Leftarrow',
   'Leftrightarrow',
+  'downarrow',
+  'uparrow',
+  'updownarrow',
+  'Downarrow',
+  'Uparrow',
   'to',
   'mapsto',
+  'implies',
+  'iff',
+  'therefore',
+  'because',
   'in',
   'notin',
   'subset',
@@ -145,11 +157,179 @@ const KNOWN_LATEX_COMMANDS = new Set([
   'ell',
   'rightleftharpoons',
   'longrightarrow',
+  'longleftarrow',
   'simeq',
   'cong',
   'sim',
   'operatorname',
 ]);
+
+const STRIPPED_BRACE_COMMANDS =
+  /(^|[^\\a-zA-Z])(frac|dfrac|tfrac|sqrt|text|textbf|textrm|textit|mathrm|mathbf|overline|underline|vec|hat|bar|tilde|dot|ddot|binom)\s*\{/g;
+
+const STRIPPED_SYMBOL_COMMANDS =
+  /(^|[^\\a-zA-Z])(times|div|rightarrow|leftarrow|leftrightarrow|rightleftharpoons|longrightarrow|longleftarrow|Rightarrow|Leftarrow|Leftrightarrow|downarrow|uparrow|updownarrow|cdot|cdots|ldots|pm|mp|leq|geq|neq|approx|equiv|propto|infty|circ|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|nu|pi|rho|sigma|tau|phi|omega|Gamma|Delta|Theta|Lambda|Sigma|Omega)\b/g;
+
+/**
+ * Defensive client-side repair for control characters or stripped backslashes
+ * (e.g. from cached localStorage entries or older API payloads).
+ */
+function repairIncomingLatexText(input: string): string {
+  if (!input) return '';
+  let text = input;
+  text = text.replace(
+    /\t(ext(?:bf|it|rm)?|imes|heta|au|o|an|frac|riangle|ilde|op)\b/g,
+    '\\t$1'
+  );
+  text = text.replace(/\f(rac|orall)\b/g, '\\f$1');
+  text = text.replace(
+    /\r(ightarrow|ightleftharpoons|ight|ho|angle)\b/g,
+    '\\r$1'
+  );
+  text = text.replace(
+    /\x08(eta|ar|egin|inom|ig|ullet|oldsymbol|ot)\b/g,
+    '\\b$1'
+  );
+  return text;
+}
+
+function normalizeMathExpression(rawLatex: string): string {
+  let expr = rawLatex.trim();
+  // Repair control characters & stripped backslashes inside math
+  expr = expr.replace(/\n(eq|e|abla|u|otin|ot)\b/g, '\\n$1');
+  expr = expr.replace(STRIPPED_BRACE_COMMANDS, '$1\\$2{');
+  expr = expr.replace(STRIPPED_SYMBOL_COMMANDS, '$1\\$2');
+  // KaTeX core does not include mhchem (\ce{...}); convert safely to \text{...}
+  expr = expr.replace(/\\ce\{/g, '\\text{');
+  // Replace \degree with ^\circ so KaTeX renders cleanly without unknown command
+  expr = expr.replace(/\\degree\b/g, '^{\\circ}');
+  return expr;
+}
+
+const SUPERSCRIPT_MAP: Record<string, string> = {
+  '0': '⁰',
+  '1': '¹',
+  '2': '²',
+  '3': '³',
+  '4': '⁴',
+  '5': '⁵',
+  '6': '⁶',
+  '7': '⁷',
+  '8': '⁸',
+  '9': '⁹',
+  '+': '⁺',
+  '-': '⁻',
+  '=': '⁼',
+  '(': '⁽',
+  ')': '⁾',
+  n: 'ⁿ',
+};
+
+const SUBSCRIPT_MAP: Record<string, string> = {
+  '0': '₀',
+  '1': '₁',
+  '2': '₂',
+  '3': '₃',
+  '4': '₄',
+  '5': '₅',
+  '6': '₆',
+  '7': '₇',
+  '8': '₈',
+  '9': '₉',
+  '+': '₊',
+  '-': '₋',
+  '=': '₌',
+  '(': '₍',
+  ')': '₎',
+};
+
+function toMappedScript(str: string, map: Record<string, string>): string | null {
+  let result = '';
+  for (const ch of str) {
+    if (!map[ch]) return null;
+    result += map[ch];
+  }
+  return result;
+}
+
+/**
+ * Clean readable Unicode fallback whenever a malformed LaTeX segment fails KaTeX parsing.
+ * Ensures we NEVER display red KaTeX error strings or raw broken backslashes/dollar signs.
+ */
+function latexToReadablePlainText(raw: string): string {
+  let out = raw.replace(/\$/g, '');
+
+  // Unwrap \text{...}, \mathrm{...}, \mathbf{...}, \textbf{...}, \ce{...}
+  for (let i = 0; i < 3; i += 1) {
+    out = out.replace(
+      /\\(?:text|textbf|textrm|textit|mathrm|mathbf|mathit|ce|operatorname)\{([^{}]*)\}/g,
+      '$1'
+    );
+    out = out.replace(
+      /\\(?:frac|dfrac|tfrac)\{([^{}]+)\}\{([^{}]+)\}/g,
+      '($1)/($2)'
+    );
+    out = out.replace(/\\sqrt\{([^{}]+)\}/g, '√($1)');
+  }
+
+  const symbolMap: Array<[RegExp, string]> = [
+    [/\\rightleftharpoons\b/g, '⇌'],
+    [/\\longrightarrow\b/g, '→'],
+    [/\\longleftarrow\b/g, '←'],
+    [/\\leftrightarrow\b/g, '↔'],
+    [/\\Leftrightarrow\b/g, '⇔'],
+    [/\\Rightarrow\b/g, '⇒'],
+    [/\\Leftarrow\b/g, '⇐'],
+    [/\\rightarrow\b|\\to\b/g, '→'],
+    [/\\leftarrow\b/g, '←'],
+    [/\\downarrow\b/g, '↓'],
+    [/\\uparrow\b/g, '↑'],
+    [/\\times\b/g, '×'],
+    [/\\cdot\b/g, '·'],
+    [/\\div\b/g, '÷'],
+    [/\\pm\b/g, '±'],
+    [/\\mp\b/g, '∓'],
+    [/\\leq?\b/g, '≤'],
+    [/\\geq?\b/g, '≥'],
+    [/\\neq?\b/g, '≠'],
+    [/\\approx\b/g, '≈'],
+    [/\\equiv\b/g, '≡'],
+    [/\\propto\b/g, '∝'],
+    [/\\infty\b/g, '∞'],
+    [/\\circ\b|\\degree\b/g, '°'],
+    [/\\alpha\b/g, 'α'],
+    [/\\beta\b/g, 'β'],
+    [/\\gamma\b/g, 'γ'],
+    [/\\delta\b/g, 'δ'],
+    [/\\Delta\b/g, 'Δ'],
+    [/\\theta\b/g, 'θ'],
+    [/\\lambda\b/g, 'λ'],
+    [/\\mu\b/g, 'μ'],
+    [/\\pi\b/g, 'π'],
+    [/\\rho\b/g, 'ρ'],
+    [/\\sigma\b/g, 'σ'],
+    [/\\Sigma\b/g, 'Σ'],
+    [/\\omega\b/g, 'ω'],
+    [/\\Omega\b/g, 'Ω'],
+    [/\\left|\\right/g, ''],
+    [/\\quad|\\qquad|\\,|\\;|\\!/g, ' '],
+  ];
+
+  for (const [pattern, replacement] of symbolMap) {
+    out = out.replace(pattern, replacement);
+  }
+
+  // Convert simple _{...} and ^{...} to Unicode subscripts/superscripts where possible
+  out = out.replace(/_\{([^{}]+)\}/g, (_, g: string) => toMappedScript(g, SUBSCRIPT_MAP) ?? g);
+  out = out.replace(/_([0-9])/g, (_, d: string) => SUBSCRIPT_MAP[d] ?? d);
+  out = out.replace(/\^\{([^{}]+)\}/g, (_, g: string) => toMappedScript(g, SUPERSCRIPT_MAP) ?? `^(${g})`);
+  out = out.replace(/\^([0-9+-])/g, (_, d: string) => SUPERSCRIPT_MAP[d] ?? `^${d}`);
+
+  // Strip any remaining unknown backslash command prefixes and stray braces
+  out = out.replace(/\\([a-zA-Z]+)/g, '$1');
+  out = out.replace(/[{}]/g, '');
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
 
 function readBraceGroup(str: string, start: number): number {
   if (str[start] !== '{') return start;
@@ -196,12 +376,10 @@ function readLatexCommand(str: string, start: number): { name: string; end: numb
 function consumeMathAtom(str: string, start: number): number {
   let pos = start;
 
-  // Command with optional [...] and zero or more {...} arguments
   const cmd = readLatexCommand(str, pos);
   if (cmd) {
     pos = cmd.end;
 
-    // Handle \begin{env}...\end{env}
     if (cmd.name === 'begin' && str[pos] === '{') {
       const envEnd = readBraceGroup(str, pos);
       const envName = str.slice(pos + 1, envEnd - 1);
@@ -220,7 +398,6 @@ function consumeMathAtom(str: string, start: number): number {
     while (str[pos] === '{') {
       pos = readBraceGroup(str, pos);
     }
-    // Trig/log/operator followed immediately by another command or single var (e.g. \cos\theta, \sin x)
     if (
       /^(sin|cos|tan|csc|sec|cot|log|ln|exp|lim)$/.test(cmd.name) &&
       pos < str.length
@@ -257,7 +434,6 @@ function consumeMathAtom(str: string, start: number): number {
     return start;
   }
 
-  // Consume any trailing subscripts / superscripts (e.g. ^2, _{i}, ^\circ)
   while (pos < str.length && (str[pos] === '^' || str[pos] === '_')) {
     const marker = pos;
     pos += 1;
@@ -288,13 +464,12 @@ function consumeMathAtom(str: string, start: number): number {
 }
 
 /**
- * Finds undelimited raw LaTeX expressions (e.g. \vec{AB}, \sqrt{x^2 + y^2 + z^2},
- * |\vec{a}| = \sqrt{a_x^2 + a_y^2}, \frac{\vec{a}}{|\vec{a}|}, \cos\theta) inside plain text.
+ * Finds undelimited raw LaTeX expressions (e.g. \vec{AB}, \sqrt{x^2 + y^2},
+ * \frac{360}{2 \times 96500}, \text{PbS}\downarrow) inside plain text.
  */
 function splitRawLatexInPlainText(plain: string): TextSegment[] {
   if (!plain) return [];
 
-  // Quick exit if no backslash and no simple superscript/subscript math
   const hasBackslash = plain.includes('\\');
   const hasCaretMath = /[A-Za-z0-9)\]]\^(?:\{[^}]+\}|[0-9+-]+)/.test(plain);
   if (!hasBackslash && !hasCaretMath) {
@@ -305,7 +480,6 @@ function splitRawLatexInPlainText(plain: string): TextSegment[] {
   let cursor = 0;
 
   while (cursor < plain.length) {
-    // Find next LaTeX command or caret expression
     let matchStart = -1;
     let isCaretOnly = false;
 
@@ -321,14 +495,12 @@ function splitRawLatexInPlainText(plain: string): TextSegment[] {
         i + 1 < plain.length &&
         (plain[i + 1] === '{' || /[0-9+-]/.test(plain[i + 1]))
       ) {
-        // Walk back to start of base token (single var or number, not long English word)
         let baseStart = i - 1;
         if (/[0-9]/.test(plain[baseStart])) {
           while (baseStart > cursor && /[0-9.]/.test(plain[baseStart - 1])) {
             baseStart -= 1;
           }
         } else if (/[A-Za-z]/.test(plain[baseStart])) {
-          // Ensure it isn't the end of a multi-letter word like "area^2" unless unit like "cm^2" / "m/s^2"
           if (baseStart > cursor && /[A-Za-z]/.test(plain[baseStart - 1])) {
             let wordStart = baseStart;
             while (wordStart > cursor && /[A-Za-z]/.test(plain[wordStart - 1])) {
@@ -353,14 +525,12 @@ function splitRawLatexInPlainText(plain: string): TextSegment[] {
       break;
     }
 
-    // Expand backwards across tightly attached math prefixes like |, -, +, 2, single-var =
     let exprStart = matchStart;
     if (!isCaretOnly) {
       let back = exprStart;
       while (back > cursor) {
         const ch = plain[back - 1];
         if (ch === '|' || ch === '-' || ch === '+' || ch === '(') {
-          // Include '(' only if matching ')' appears in the expression later
           if (ch === '(') break;
           back -= 1;
           continue;
@@ -376,7 +546,6 @@ function splitRawLatexInPlainText(plain: string): TextSegment[] {
           }
           break;
         }
-        // Handle preceding "= " with a single variable or |...| on the left (e.g. "u = \frac{...}")
         const beforeSlice = plain.slice(cursor, back);
         const eqMatch = beforeSlice.match(
           /(?:^|[\s(:;,])((?:\|[^|\s]{1,16}\||[A-Za-z](?:_[A-Za-z0-9]+)?)\s*=\s*)$/
@@ -390,7 +559,6 @@ function splitRawLatexInPlainText(plain: string): TextSegment[] {
       exprStart = back;
     }
 
-    // Expand forwards across math atoms and operators
     let exprEnd = isCaretOnly
       ? (() => {
           const caretIdx = plain.indexOf('^', matchStart);
@@ -404,17 +572,14 @@ function splitRawLatexInPlainText(plain: string): TextSegment[] {
         })()
       : consumeMathAtom(plain, matchStart);
 
-    // Continue consuming chained math tokens (operators, |, adjacent commands, single vars, numbers)
     while (exprEnd < plain.length) {
-      let next = exprEnd;
+      const next = exprEnd;
 
-      // Immediate closing vertical bar for magnitude |\vec{a}|
       if (plain[next] === '|') {
         exprEnd = next + 1;
         continue;
       }
 
-      // Immediate adjacent command or math atom without space (e.g. |\vec{a}||\vec{b}|\cos\theta)
       if (plain[next] === '\\' && readLatexCommand(plain, next)) {
         const after = consumeMathAtom(plain, next);
         if (after > next) {
@@ -423,12 +588,10 @@ function splitRawLatexInPlainText(plain: string): TextSegment[] {
         }
       }
 
-      // Spaces followed by an operator or another LaTeX command
       let ws = next;
       while (ws < plain.length && plain[ws] === ' ') ws += 1;
 
       if (ws < plain.length && /[=+\-*/<>]/.test(plain[ws])) {
-        // Avoid consuming hyphenated English prose like "\theta - based"
         let afterOp = ws + 1;
         while (afterOp < plain.length && plain[afterOp] === ' ') afterOp += 1;
         if (
@@ -484,7 +647,6 @@ function splitRawLatexInPlainText(plain: string): TextSegment[] {
 function looksLikePureFormula(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
-  // If it already contains explicit delimiters, let the delimiter parser handle it
   if (
     trimmed.includes('$') ||
     trimmed.includes('\\(') ||
@@ -492,12 +654,14 @@ function looksLikePureFormula(text: string): boolean {
   ) {
     return false;
   }
-  // If it has a "Label: equation" prefix or long English prose words, use mixed parser
   if (/^[A-Za-z][A-Za-z\s]{2,}:\s/.test(trimmed)) return false;
-  if (/\b(?:where|when|with|from|that|this|into|then|and|for|the|gives|equals)\b/i.test(trimmed)) {
+  if (
+    /\b(?:where|when|with|from|that|this|into|then|and|for|the|gives|equals)\b/i.test(
+      trimmed
+    )
+  ) {
     return false;
   }
-  // Must contain some math indicator (LaTeX command, =, ^, _, |...|)
   return /\\[a-zA-Z]+|[=^_]/.test(trimmed);
 }
 
@@ -506,7 +670,7 @@ function parseMathSegments(
   asFormula = false,
   block = false
 ): TextSegment[] {
-  const text = input || '';
+  const text = repairIncomingLatexText(input || '');
   if (!text.trim()) return [{ type: 'text', content: text }];
 
   if (asFormula && looksLikePureFormula(text)) {
@@ -514,8 +678,9 @@ function parseMathSegments(
   }
 
   // Match explicit delimiters in priority order: $$...$$, \[...\], \(...\), $...$
+  // Supports multi-token chemistry formulas & fractions inside $...$ (including optional inner padding)
   const delimiterRegex =
-    /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)(?:\\.|[^$\\])+?(?<!\s)\$)/g;
+    /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?:\\.|[^$\n])+?\$)/g;
 
   const segments: TextSegment[] = [];
   let lastIndex = 0;
@@ -524,10 +689,15 @@ function parseMathSegments(
   while ((match = delimiterRegex.exec(text)) !== null) {
     const token = match[0];
 
-    // Guard against accidental currency matching like "$50 to $100"
+    // Guard against accidental currency matching like "$50 to $100" or empty "$ $"
     if (token.startsWith('$') && !token.startsWith('$$')) {
-      const inner = token.slice(1, -1);
-      if (/\n/.test(inner) || /^\d[\d,.]*\s+[a-zA-Z]{2,}/.test(inner)) {
+      const inner = token.slice(1, -1).trim();
+      if (!inner || /^\d[\d,.]*\s+[a-zA-Z]{2,}/.test(inner)) {
+        continue;
+      }
+      // If it starts/ends with space AND has no math signal (no \, ^, _, =, +, -, /, *), skip as plain prose
+      const hasOuterPad = /^\s|\s$/.test(token.slice(1, -1));
+      if (hasOuterPad && !/[\\^_=+\-*/()[\]{}]/.test(inner)) {
         continue;
       }
     }
@@ -581,30 +751,63 @@ function KatexSpan({
   latex: string;
   displayMode?: boolean;
 }) {
-  const containerRef = useRef<HTMLSpanElement | null>(null);
-
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+  const rendered = useMemo<{ html: string | null; fallback: string }>(() => {
+    const normalized = normalizeMathExpression(latex);
+    if (!normalized) {
+      return { html: null, fallback: '' };
+    }
     try {
-      katex.render(latex, el, {
+      // First validate cleanly with throwOnError: true so broken LaTeX never prints red KaTeX errors
+      const html = katex.renderToString(normalized, {
         displayMode,
-        throwOnError: false,
-        strict: 'ignore',
+        throwOnError: true,
+        strict: false,
         trust: false,
       });
+      return { html, fallback: '' };
     } catch {
-      el.textContent = latex;
+      // Attempt a lightweight brace-balance rescue if a trailing } was omitted
+      const openCount = (normalized.match(/(?<!\\)\{/g) || []).length;
+      const closeCount = (normalized.match(/(?<!\\)\}/g) || []).length;
+      if (openCount > closeCount && openCount - closeCount <= 2) {
+        try {
+          const balanced = normalized + '}'.repeat(openCount - closeCount);
+          const html = katex.renderToString(balanced, {
+            displayMode,
+            throwOnError: true,
+            strict: false,
+            trust: false,
+          });
+          return { html, fallback: '' };
+        } catch {
+          // Fall through to clean Unicode plain text fallback
+        }
+      }
+      return { html: null, fallback: latexToReadablePlainText(normalized) };
     }
   }, [latex, displayMode]);
 
+  if (rendered.html) {
+    return (
+      <span
+        className={
+          displayMode ? 'block my-2 overflow-x-auto max-w-full' : 'inline'
+        }
+        dangerouslySetInnerHTML={{ __html: rendered.html }}
+      />
+    );
+  }
+
   return (
     <span
-      ref={containerRef}
       className={
-        displayMode ? 'block my-2 overflow-x-auto max-w-full' : 'inline'
+        displayMode
+          ? 'block my-2 font-mono text-sm tracking-tight'
+          : 'inline font-medium'
       }
-    />
+    >
+      {rendered.fallback}
+    </span>
   );
 }
 

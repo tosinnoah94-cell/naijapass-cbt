@@ -1279,9 +1279,9 @@ export default function ExamResults({
                             )}
                           </button>
                         ) : (
-                          <div className="p-4 rounded-2xl bg-black/70 border border-emerald-300 dark:border-emerald-500/35 space-y-2.5 text-xs text-zinc-800 dark:text-zinc-200">
+                          <div className="p-4 rounded-2xl bg-white dark:bg-[#121216] border border-emerald-300 dark:border-emerald-500/35 space-y-3 text-xs text-zinc-900 dark:text-zinc-100">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                                 <Sparkles className="w-3.5 h-3.5" />
                                 <span>Gemini Teacher Step-by-Step Breakdown</span>
                               </span>
@@ -1292,13 +1292,13 @@ export default function ExamResults({
                               )}
                             </div>
 
-                            <p className="leading-relaxed whitespace-pre-line text-zinc-950 dark:text-white">
+                            <p className="leading-relaxed whitespace-pre-line text-zinc-900 dark:text-zinc-100">
                               <MathText text={aiExplanations[q.id].explanation} />
                             </p>
 
                             {aiExplanations[q.id].commonTrap && (
-                              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/30 text-amber-700 dark:text-amber-300">
-                                <strong className="font-extrabold text-amber-700 dark:text-amber-300">
+                              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-amber-950 dark:text-zinc-100 leading-relaxed">
+                                <strong className="font-extrabold text-amber-800 dark:text-amber-400">
                                   Common Exam Trap:{' '}
                                 </strong>
                                 <MathText text={aiExplanations[q.id].commonTrap} />
@@ -1306,8 +1306,8 @@ export default function ExamResults({
                             )}
 
                             {aiExplanations[q.id].keyTakeaway && (
-                              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/12 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300">
-                                <strong className="font-extrabold text-emerald-700 dark:text-emerald-300">
+                              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 text-emerald-950 dark:text-zinc-100 leading-relaxed">
+                                <strong className="font-extrabold text-emerald-800 dark:text-emerald-400">
                                   Key Exam Rule:{' '}
                                 </strong>
                                 <MathText
@@ -1319,9 +1319,24 @@ export default function ExamResults({
                         )}
 
                         {explainErrors[q.id] && (
-                          <p className="text-xs font-semibold text-red-700 dark:text-red-400">
-                            {explainErrors[q.id]}
-                          </p>
+                          <div
+                            role="alert"
+                            className="p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-300 dark:border-red-500/30 flex flex-wrap items-center justify-between gap-2 text-xs text-red-800 dark:text-red-300"
+                          >
+                            <span className="font-semibold">
+                              {explainErrors[q.id]}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={Boolean(loadingExplainIds[q.id])}
+                              onClick={() =>
+                                handleExplainWithGemini(q, userAnswer)
+                              }
+                              className="px-3 py-1 rounded-lg bg-red-600 dark:bg-red-500 hover:bg-red-700 dark:hover:bg-red-400 text-white font-extrabold text-[11px] transition-colors disabled:opacity-50"
+                            >
+                              Retry
+                            </button>
+                          </div>
                         )}
                       </div>
                     )}

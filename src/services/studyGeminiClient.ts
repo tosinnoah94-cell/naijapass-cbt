@@ -126,6 +126,22 @@ interface LectureApiResponse {
     keyTakeaways: string[];
     revisionChecklist: string[];
     examTips: string[];
+    quickFlashcards?: {
+      frontPrompt: string;
+      backAnswer: string;
+      topic: string;
+    }[];
+    masteryQuiz?: {
+      topic: string;
+      difficulty: string;
+      questionText: string;
+      optionA: string;
+      optionB: string;
+      optionC: string;
+      optionD: string;
+      correctOption: string;
+      explanation: string;
+    }[];
   };
 }
 
@@ -159,6 +175,9 @@ export interface StudyScopeRequest {
   topicTitle?: string;
   subtopicTitle?: string;
   count?: number;
+  focusQuestionText?: string;
+  focusCorrectAnswer?: string;
+  includePracticePack?: boolean;
 }
 
 export const studyGeminiClient = {
@@ -184,6 +203,8 @@ export const studyGeminiClient = {
   async generateLecture(params: StudyScopeRequest): Promise<{
     summaryRecord: StudySummaryRecord;
     savedLibrary: StudySummaryRecord[];
+    quickFlashcards: StudyFlashcard[];
+    masteryQuiz: CBTQuestion[];
   }> {
     const data = await postStudyApi<LectureApiResponse>('/api/study/lecture', {
       fullText: params.sourceFile?.content,
@@ -193,11 +214,15 @@ export const studyGeminiClient = {
       scope: params.scope,
       topicTitle: params.topicTitle,
       subtopicTitle: params.subtopicTitle,
+      focusQuestionText: params.focusQuestionText,
+      focusCorrectAnswer: params.focusCorrectAnswer,
+      includePracticePack: params.includePracticePack,
     });
 
     const lecture = data.lecture;
     const isDocument = Boolean(params.sourceFile);
     const nowIso = new Date().toISOString();
+    const classLevel: ClassLevelId = params.classLevel || 'SS3';
 
     const summaryRecord: StudySummaryRecord = {
       id: `study-lec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -206,7 +231,7 @@ export const studyGeminiClient = {
           ? 'note-summary'
           : 'topic-explanation',
       studyMode: isDocument ? 'document' : 'curriculum',
-      classLevel: params.classLevel || 'SS3',
+      classLevel,
       subject: lecture.subject || params.subject,
       topic:
         params.subtopicTitle ||
@@ -241,8 +266,61 @@ export const studyGeminiClient = {
       createdAtIso: nowIso,
     };
 
+    const quickFlashcards: StudyFlashcard[] = (
+      lecture.quickFlashcards || []
+    ).map((card, idx) => ({
+      id: `ai-card-${Date.now()}-${idx}`,
+      studyMode: isDocument ? 'document' : 'curriculum',
+      classLevel,
+      subject: params.subject,
+      topic:
+        card.topic ||
+        params.subtopicTitle ||
+        params.topicTitle ||
+        params.subject,
+      detectedSubject: params.subject,
+      sourceFileId: params.sourceFile?.id,
+      sourceFileTitle: params.sourceFile?.title,
+      frontPrompt: card.frontPrompt,
+      backAnswer: card.backAnswer,
+      confidenceLevel: 'learning',
+      createdAtIso: nowIso,
+    }));
+
+    const masteryQuiz: CBTQuestion[] = (lecture.masteryQuiz || []).map(
+      (raw) => {
+        const topic =
+          raw.topic?.trim() ||
+          params.subtopicTitle ||
+          params.topicTitle ||
+          params.subject;
+        const correctOption = normalizeOptionKey(raw.correctOption);
+        const id = `study-cbt-${stableHash(
+          `${classLevel}|${params.subject}|${topic}|${raw.questionText}`
+        )}`;
+        return {
+          id,
+          classLevel,
+          subject: params.subject,
+          topic,
+          difficulty: normalizeDifficulty(raw.difficulty),
+          estimatedTime: 45,
+          questionText: raw.questionText.trim(),
+          options: {
+            A: raw.optionA.trim(),
+            B: raw.optionB.trim(),
+            C: raw.optionC.trim(),
+            D: raw.optionD.trim(),
+          },
+          correctOption,
+          correctAnswer: correctOption,
+          explanation: raw.explanation.trim(),
+        };
+      }
+    );
+
     const savedLibrary = storageService.saveStudySummary(summaryRecord);
-    return { summaryRecord, savedLibrary };
+    return { summaryRecord, savedLibrary, quickFlashcards, masteryQuiz };
   },
 
   async explainLessonDeeper(params: {

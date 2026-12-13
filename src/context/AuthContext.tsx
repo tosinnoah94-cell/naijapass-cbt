@@ -18,6 +18,7 @@ import {
 } from '../services/supabase';
 import {
   getDefaultSubjectsForDepartment,
+  normalizeSubscriptionTier,
   storageService,
 } from '../services/storageService';
 import {
@@ -33,6 +34,7 @@ import type {
   AcademicGoalOption,
   ClassLevelId,
   StudentDepartment,
+  SubscriptionTier,
 } from '../types';
 
 export type CloudSyncStatus = 'guest' | 'syncing' | 'synced' | 'offline';
@@ -47,6 +49,9 @@ export interface SupabaseStudentProfile {
   target_exam_name?: string | null;
   target_exam_date?: string | null;
   daily_goal_questions?: number | null;
+  subscription_tier: SubscriptionTier;
+  subscription_plan?: string | null;
+  subscription_expires_at?: string | null;
 }
 
 export interface ProfileUpdatePayload {
@@ -61,7 +66,7 @@ export interface ProfileUpdatePayload {
 }
 
 const PROFILE_SELECT_EXTENDED: string =
-  'id, full_name, class_level, department, target_exam, core_subjects, target_exam_name, target_exam_date, daily_goal_questions';
+  'id, full_name, class_level, department, target_exam, core_subjects, target_exam_name, target_exam_date, daily_goal_questions, subscription_tier, subscription_plan, subscription_expires_at';
 const PROFILE_SELECT_BASE: string =
   'id, full_name, class_level, department, target_exam, core_subjects';
 
@@ -75,7 +80,10 @@ function isMissingColumnError(err: unknown): boolean {
     code === 'PGRST204' ||
     msg.includes('target_exam_name') ||
     msg.includes('target_exam_date') ||
-    msg.includes('daily_goal_questions')
+    msg.includes('daily_goal_questions') ||
+    msg.includes('subscription_tier') ||
+    msg.includes('subscription_plan') ||
+    msg.includes('subscription_expires_at')
   );
 }
 
@@ -212,6 +220,17 @@ function syncProfileToLocalStorage(remote: SupabaseStudentProfile): void {
     academicGoal,
     completedOnboarding: true,
     updatedAtIso: new Date().toISOString(),
+    subscriptionTier: normalizeSubscriptionTier(remote.subscription_tier),
+    subscriptionPlan:
+      typeof remote.subscription_plan === 'string' &&
+      remote.subscription_plan.trim()
+        ? remote.subscription_plan.trim()
+        : null,
+    subscriptionExpiresAt:
+      typeof remote.subscription_expires_at === 'string' &&
+      remote.subscription_expires_at.trim()
+        ? remote.subscription_expires_at.trim()
+        : null,
   });
 
   if (
@@ -297,6 +316,9 @@ function buildFallbackProfileFromUser(
       overrides?.daily_goal_questions !== undefined
         ? overrides.daily_goal_questions
         : localGoal.dailyGoalQuestions,
+    subscription_tier: normalizeSubscriptionTier(local.subscriptionTier),
+    subscription_plan: local.subscriptionPlan ?? null,
+    subscription_expires_at: local.subscriptionExpiresAt ?? null,
   };
 }
 
@@ -485,6 +507,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 typeof existingRec.daily_goal_questions === 'number'
                   ? existingRec.daily_goal_questions
                   : null,
+              subscription_tier: normalizeSubscriptionTier(
+                existingRec.subscription_tier
+              ),
+              subscription_plan:
+                typeof existingRec.subscription_plan === 'string' &&
+                existingRec.subscription_plan.trim()
+                  ? existingRec.subscription_plan.trim()
+                  : null,
+              subscription_expires_at:
+                typeof existingRec.subscription_expires_at === 'string' &&
+                existingRec.subscription_expires_at.trim()
+                  ? existingRec.subscription_expires_at.trim()
+                  : null,
             };
             syncProfileToLocalStorage(loaded);
             return loaded;
@@ -594,6 +629,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 typeof upsertedRec.daily_goal_questions === 'number'
                   ? upsertedRec.daily_goal_questions
                   : seedRow.daily_goal_questions,
+              subscription_tier: normalizeSubscriptionTier(
+                upsertedRec.subscription_tier ?? seedRow.subscription_tier
+              ),
+              subscription_plan:
+                typeof upsertedRec.subscription_plan === 'string' &&
+                upsertedRec.subscription_plan.trim()
+                  ? upsertedRec.subscription_plan.trim()
+                  : seedRow.subscription_plan ?? null,
+              subscription_expires_at:
+                typeof upsertedRec.subscription_expires_at === 'string' &&
+                upsertedRec.subscription_expires_at.trim()
+                  ? upsertedRec.subscription_expires_at.trim()
+                  : seedRow.subscription_expires_at ?? null,
             };
             syncProfileToLocalStorage(saved);
             return saved;
@@ -1105,6 +1153,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           updates.daily_goal_questions !== undefined
             ? updates.daily_goal_questions
             : base.daily_goal_questions ?? null,
+        subscription_tier: normalizeSubscriptionTier(base.subscription_tier),
+        subscription_plan: base.subscription_plan ?? null,
+        subscription_expires_at: base.subscription_expires_at ?? null,
       };
 
       try {
@@ -1219,8 +1270,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             typeof dataRec.daily_goal_questions === 'number'
               ? dataRec.daily_goal_questions
               : nextRow.daily_goal_questions,
+          subscription_tier: normalizeSubscriptionTier(
+            dataRec.subscription_tier ?? nextRow.subscription_tier
+          ),
+          subscription_plan:
+            typeof dataRec.subscription_plan === 'string' &&
+            dataRec.subscription_plan.trim()
+              ? dataRec.subscription_plan.trim()
+              : nextRow.subscription_plan ?? null,
+          subscription_expires_at:
+            typeof dataRec.subscription_expires_at === 'string' &&
+            dataRec.subscription_expires_at.trim()
+              ? dataRec.subscription_expires_at.trim()
+              : nextRow.subscription_expires_at ?? null,
         };
 
+        syncProfileToLocalStorage(saved);
         if (isMountedRef.current) {
           setProfile(saved);
           setLastSyncError(null);

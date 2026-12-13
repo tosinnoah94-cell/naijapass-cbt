@@ -1,7 +1,11 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
   Play,
   RotateCcw,
   Sparkles,
@@ -13,20 +17,20 @@ import {
 } from 'lucide-react';
 import {
   CBTOptionKey,
-  ClassLevelId,
   MistakeBankItem,
   MistakeTopicAggregate,
+  StudyAssistantContext,
 } from '../types';
+import {
+  explainQuestionWithGeminiTeacher,
+  type GeminiQuestionExplanation,
+} from '../services/cbtGeminiClient';
 import { storageService } from '../services/storageService';
 import MathText from './MathText';
 import BackButton from './BackButton';
 
 interface MistakeBankPanelProps {
-  onOpenInStudyAssistant: (
-    classLevel: ClassLevelId,
-    subject: string,
-    topic: string
-  ) => void;
+  onOpenInStudyAssistant: (context: StudyAssistantContext) => void;
   onMistakeCountChange: () => void;
 }
 
@@ -41,11 +45,94 @@ export default function MistakeBankPanel({
   const [selectedTopic, setSelectedTopic] = useState<string>('ALL');
   const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
 
+  // Per-card inline Gemini Teacher Breakdown state
+  const [aiExplanations, setAiExplanations] = useState<
+    Record<string, GeminiQuestionExplanation>
+  >({});
+  const [loadingExplainIds, setLoadingExplainIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [explainErrors, setExplainErrors] = useState<Record<string, string>>(
+    {}
+  );
+  const [expandedExplainIds, setExpandedExplainIds] = useState<
+    Record<string, boolean>
+  >({});
+
   useEffect(() => {
     return storageService.subscribeMistakeBank((items) => {
       setMistakeBank(items);
     });
   }, []);
+
+  const handleExplainMistakeItem = async (
+    item: MistakeBankItem,
+    forceRefresh = false
+  ) => {
+    const id = item.questionId;
+    if (loadingExplainIds[id]) return;
+
+    // If already fetched and not forcing refresh, toggle expand/collapse
+    if (aiExplanations[id] && !forceRefresh) {
+      setExpandedExplainIds((prev) => ({ ...prev, [id]: !prev[id] }));
+      return;
+    }
+
+    setLoadingExplainIds((prev) => ({ ...prev, [id]: true }));
+    setExpandedExplainIds((prev) => ({ ...prev, [id]: true }));
+    setExplainErrors((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+
+    try {
+      const q = item.question;
+      const correctOpt = q.correctOption;
+      const correctAnsLabel = q.options?.[correctOpt]
+        ? `${correctOpt}: ${q.options[correctOpt]}`
+        : correctOpt;
+
+      const result = await explainQuestionWithGeminiTeacher({
+        subject: item.subject,
+        topic: item.topic,
+        question: q.questionText,
+        options: q.options,
+        correctOption: correctOpt,
+        correctAnswer: correctAnsLabel,
+        studentSelectedOption: item.lastSelectedOption,
+        sourceBadge: q.sourceBadge || 'Mistake Bank Review',
+      });
+
+      setAiExplanations((prev) => ({ ...prev, [id]: result }));
+      setExpandedExplainIds((prev) => ({ ...prev, [id]: true }));
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Could not generate Gemini Teacher Breakdown. Please try again.';
+      setExplainErrors((prev) => ({ ...prev, [id]: msg }));
+    } finally {
+      setLoadingExplainIds((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  const handleReviewTopicInStudyAssistant = (item: MistakeBankItem) => {
+    const q = item.question;
+    const correctOpt = q.correctOption;
+    const correctText = q.options?.[correctOpt]
+      ? `${correctOpt}. ${q.options[correctOpt]}`
+      : correctOpt;
+
+    onOpenInStudyAssistant({
+      classLevel: item.classLevel,
+      subject: item.subject,
+      topic: item.topic,
+      questionText: q.questionText,
+      correctAnswer: correctText,
+      source: 'mistake_bank',
+    });
+  };
 
   // Spaced-Repetition Active Review Session State
   const [isReviewSessionActive, setIsReviewSessionActive] =
@@ -637,7 +724,7 @@ export default function MistakeBankPanel({
                   </div>
 
                   {attempt && (
-                    <div className="p-4 rounded-2xl bg-black/70 border border-zinc-200 dark:border-white/10 space-y-2 text-xs">
+                    <div className="p-4 rounded-2xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 space-y-2 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         {attempt.graduated ? (
                           <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-700 dark:text-emerald-300">
@@ -688,94 +775,190 @@ export default function MistakeBankPanel({
           </div>
 
           <div className="space-y-3.5">
-            {filteredMistakes.map((item: MistakeBankItem) => (
-              <div
-                key={item.questionId}
-                className="p-5 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 transition-colors space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
-                      {item.classLevel} • {item.subject}
-                    </span>
-                    <span className="text-xs font-extrabold text-zinc-800 dark:text-zinc-200">
-                      {item.topic}
-                    </span>
+            {filteredMistakes.map((item: MistakeBankItem) => {
+              const id = item.questionId;
+              const isExplaining = Boolean(loadingExplainIds[id]);
+              const aiBreakdown = aiExplanations[id];
+              const explainError = explainErrors[id];
+              const isExpanded = Boolean(expandedExplainIds[id]);
+
+              return (
+                <div
+                  key={id}
+                  className="p-5 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 transition-colors space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
+                        {item.classLevel} • {item.subject}
+                      </span>
+                      <span className="text-xs font-extrabold text-zinc-800 dark:text-zinc-200">
+                        {item.topic}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                      <span className="px-2.5 py-0.5 rounded-full bg-red-50 dark:bg-red-500/15 border border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400 text-[11px] font-extrabold">
+                        Missed {item.timesMissed}{' '}
+                        {item.timesMissed === 1 ? 'Time' : 'Times'}
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                          item.consecutiveCorrectReviews === 1
+                            ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-zinc-50 dark:bg-white/[0.06] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        Review Progress: {item.consecutiveCorrectReviews}/2
+                        Correct
+                      </span>
+                      <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                        Last Attempted: {item.lastAttemptedDateLabel}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 tabular-nums">
-                    <span className="px-2.5 py-0.5 rounded-full bg-red-50 dark:bg-red-500/15 border border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400 text-[11px] font-extrabold">
-                      Missed {item.timesMissed}{' '}
-                      {item.timesMissed === 1 ? 'Time' : 'Times'}
+                  <p className="text-sm font-bold text-zinc-950 dark:text-white leading-relaxed whitespace-pre-line">
+                    <MathText text={item.question.questionText} />
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-zinc-200 dark:border-white/10 text-xs">
+                    <span className="font-semibold text-zinc-500 dark:text-zinc-400">
+                      Status:{' '}
+                      <strong className="text-red-700 dark:text-red-400 capitalize">
+                        {item.failureReason === 'unanswered'
+                          ? 'Left Unanswered'
+                          : `Selected Option ${item.lastSelectedOption}`}
+                      </strong>
                     </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
-                        item.consecutiveCorrectReviews === 1
-                          ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-zinc-50 dark:bg-white/[0.06] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300'
-                      }`}
-                    >
-                      Review Progress: {item.consecutiveCorrectReviews}/2
-                      Correct
-                    </span>
-                    <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
-                      Last Attempted: {item.lastAttemptedDateLabel}
-                    </span>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSingleMistake(id)}
+                        title="Mark this question mastered and remove it from your Mistake Bank"
+                        className="liquid-btn-ghost inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold hover:border-emerald-400 dark:hover:border-emerald-500/40 hover:text-emerald-700 dark:hover:text-emerald-300"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Mark Mastered</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isExplaining}
+                        onClick={() => handleExplainMistakeItem(item)}
+                        className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold disabled:opacity-60 hover:border-emerald-400 dark:hover:border-emerald-500/45"
+                      >
+                        {isExplaining ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 dark:text-emerald-400" />
+                            <span>Generating Gemini Teacher Breakdown...</span>
+                          </>
+                        ) : aiBreakdown ? (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <span>
+                              {isExpanded
+                                ? 'Hide Breakdown'
+                                : 'Show Breakdown'}
+                            </span>
+                            {isExpanded ? (
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <span>Explain Topic</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleReviewTopicInStudyAssistant(item)}
+                        className="liquid-btn-cobalt inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>Review This Topic</span>
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Inline Loading Banner */}
+                  {isExplaining && (
+                    <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 flex items-center gap-2.5 text-xs font-bold text-emerald-950 dark:text-zinc-100">
+                      <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>
+                        Generating Gemini Teacher Breakdown for {item.subject} —{' '}
+                        {item.topic}...
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Inline Error Banner + Retry Button */}
+                  {!isExplaining && explainError && (
+                    <div
+                      role="alert"
+                      className="p-3.5 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-300 dark:border-red-500/30 flex flex-wrap items-center justify-between gap-2.5 text-xs text-red-900 dark:text-red-300"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                        <span className="font-semibold leading-relaxed">
+                          {explainError}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleExplainMistakeItem(item, true)}
+                        className="px-3 py-1.5 rounded-lg bg-red-600 dark:bg-red-500 hover:bg-red-700 dark:hover:bg-red-400 text-white font-extrabold text-[11px] shrink-0 transition-colors"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Expandable Inline Gemini Teacher Step-by-Step Breakdown */}
+                  {!isExplaining && aiBreakdown && isExpanded && (
+                    <div className="p-4 rounded-2xl bg-white dark:bg-[#121216] border border-emerald-300 dark:border-emerald-500/35 space-y-3 text-xs text-zinc-900 dark:text-zinc-100">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Gemini Teacher Step-by-Step Breakdown</span>
+                        </span>
+                        <span className="text-[10px] font-extrabold text-zinc-500 dark:text-zinc-400">
+                          Correct Answer: Option {item.question.correctOption}
+                        </span>
+                      </div>
+
+                      <p className="leading-relaxed whitespace-pre-line text-zinc-900 dark:text-zinc-100">
+                        <MathText text={aiBreakdown.explanation} />
+                      </p>
+
+                      {aiBreakdown.commonTrap && (
+                        <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-amber-950 dark:text-zinc-100 leading-relaxed">
+                          <strong className="font-extrabold text-amber-800 dark:text-amber-400">
+                            Common Exam Trap:{' '}
+                          </strong>
+                          <MathText text={aiBreakdown.commonTrap} />
+                        </div>
+                      )}
+
+                      {aiBreakdown.keyTakeaway && (
+                        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 text-emerald-950 dark:text-zinc-100 leading-relaxed">
+                          <strong className="font-extrabold text-emerald-800 dark:text-emerald-400">
+                            Key Exam Rule:{' '}
+                          </strong>
+                          <MathText text={aiBreakdown.keyTakeaway} />
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-
-                <p className="text-sm font-bold text-zinc-950 dark:text-white leading-relaxed whitespace-pre-line">
-                  <MathText text={item.question.questionText} />
-                </p>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-zinc-200 dark:border-white/10 text-xs">
-                  <span className="font-semibold text-zinc-500 dark:text-zinc-400">
-                    Status:{' '}
-                    <strong className="text-red-700 dark:text-red-400 capitalize">
-                      {item.failureReason === 'unanswered'
-                        ? 'Left Unanswered'
-                        : `Selected Option ${item.lastSelectedOption}`}
-                    </strong>
-                  </span>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveSingleMistake(item.questionId)}
-                      title="Mark this question mastered and remove it from your Mistake Bank"
-                      className="liquid-btn-ghost inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold hover:border-emerald-400 dark:hover:border-emerald-500/40 hover:text-emerald-700 dark:hover:text-emerald-300"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Mark Mastered</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenInStudyAssistant(
-                          item.classLevel,
-                          item.subject,
-                          item.topic
-                        )
-                      }
-                      className="liquid-btn-ghost inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>Explain Topic</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleStartTargetedReview(item.subject, item.topic)
-                      }
-                      className="liquid-btn-cobalt inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-extrabold"
-                    >
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>Review This Topic</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
