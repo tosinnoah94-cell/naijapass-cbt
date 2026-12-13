@@ -158,6 +158,50 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+const FALLBACK_SUBJECT_CODES: Record<string, string> = {
+  'use of english': 'ENG',
+  'english studies': 'ENG',
+  'english language': 'ENG',
+  mathematics: 'MTH',
+  'further mathematics': 'FTH',
+  physics: 'PHY',
+  chemistry: 'CHM',
+  biology: 'BIO',
+  economics: 'ECO',
+  commerce: 'COM',
+  'financial accounting': 'ACC',
+  government: 'GOV',
+  'literature-in-english': 'LIT',
+  geography: 'GEO',
+  'christian religious studies': 'CRS',
+  'islamic religious studies': 'IRS',
+  'civic education': 'CVE',
+  'agricultural science': 'AGR',
+  'computer studies': 'CMP',
+  'data processing': 'DPR',
+  history: 'HIS',
+  'basic science': 'BSC',
+  'basic technology': 'BTC',
+  'business studies': 'BST',
+  'social studies': 'SOS',
+};
+
+function getSubjectShortCode(
+  subjectName: string,
+  classLevel: ClassLevelId
+): string {
+  const catalogMeta = NAPPS_CURRICULUM_SYLLABUS[classLevel]?.[subjectName];
+  if (catalogMeta?.code) return catalogMeta.code;
+  const normalized = subjectName.trim().toLowerCase();
+  if (FALLBACK_SUBJECT_CODES[normalized]) {
+    return FALLBACK_SUBJECT_CODES[normalized];
+  }
+  return subjectName
+    .replace(/[^a-zA-Z]/g, '')
+    .slice(0, 3)
+    .toUpperCase();
+}
+
 export default function Dashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -363,6 +407,36 @@ export default function Dashboard() {
     [studentProfile]
   );
 
+  const dynamicSubjectComboLabel = useMemo<string>(() => {
+    const activeSubjects =
+      user &&
+      Array.isArray(authProfile?.core_subjects) &&
+      authProfile.core_subjects.length > 0
+        ? authProfile.core_subjects
+        : studentProfile.targetSubjects;
+
+    const codes = activeSubjects
+      .slice(0, 4)
+      .map((sub) => getSubjectShortCode(sub, studentProfile.classLevel));
+
+    const prefix = studentProfile.classLevel.startsWith('JSS')
+      ? `${studentProfile.classLevel} Core`
+      : studentProfile.academicGoal === 'Prepare for JAMB'
+      ? `UTME ${studentProfile.department} Combo`
+      : `${studentProfile.classLevel} ${studentProfile.department} Combo`;
+
+    return codes.length > 0
+      ? `${prefix}: ${codes.join(' • ')}`
+      : `${studentProfile.classLevel} • ${studentProfile.department}`;
+  }, [
+    user,
+    authProfile?.core_subjects,
+    studentProfile.targetSubjects,
+    studentProfile.classLevel,
+    studentProfile.department,
+    studentProfile.academicGoal,
+  ]);
+
   const incomingStudyContext = useMemo<StudyAssistantContext | null>(() => {
     const subj = searchParams.get('subject');
     const top = searchParams.get('topic');
@@ -554,6 +628,7 @@ export default function Dashboard() {
         setActiveNav(navId);
       }}
       student={headerStudentProfile}
+      subjectComboLabel={dynamicSubjectComboLabel}
       mistakeCount={outstandingMistakesCount}
       onOpenAuthModal={handleOpenAuthModal}
     >

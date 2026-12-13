@@ -1,4 +1,12 @@
-import { isSupabaseConfigured, supabase } from './supabase';
+import {
+  SESSION_EXPIRED_MESSAGE,
+  clearExpiredLocalSession,
+  ensureFreshSession,
+  executeWithJwtRetry,
+  isJwtExpiredError,
+  isSupabaseConfigured,
+  supabase,
+} from './supabase';
 import { storageService } from './storageService';
 import { buildStudentGrowthReport } from './progressStorage';
 import type {
@@ -12,6 +20,13 @@ export interface CloudHydrationSummary {
   examCount: number;
   mistakeCount: number;
   studyLibraryCount: number;
+  errorMessage?: string | null;
+  sessionExpired?: boolean;
+}
+
+export interface CloudSyncStateEvent {
+  ok: boolean;
+  errorMessage: string | null;
 }
 
 interface CloudExamAttemptRow {
@@ -43,8 +58,91 @@ interface CloudStudyLibraryRow {
   updated_at: string;
 }
 
+interface PostgrestErrorLike {
+  message?: string;
+  code?: string;
+  details?: string | null;
+  hint?: string | null;
+}
+
 let activeCloudUserId: string | null = null;
 let bridgeRegistered = false;
+let lastCloudSyncError: string | null = null;
+const syncStateListeners = new Set<(event: CloudSyncStateEvent) => void>();
+
+function isBrowserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function formatSupabaseError(
+  context: string,
+  err: PostgrestErrorLike | unknown
+): string {
+  if (isBrowserOffline()) {
+    return 'No internet connection. Progress is saved locally and will sync once online.';
+  }
+
+  if (err && typeof err === 'object') {
+    const pg = err as PostgrestErrorLike;
+    const code = typeof pg.code === 'string' && pg.code.trim() ? pg.code.trim() : '';
+    const msg =
+      typeof pg.message === 'string' && pg.message.trim()
+        ? pg.message.trim()
+        : '';
+    if (msg) {
+      return code ? `${context} [${code}]: ${msg}` : `${context}: ${msg}`;
+    }
+  }
+
+  if (err instanceof Error && err.message.trim()) {
+    return `${context}: ${err.message.trim()}`;
+  }
+
+  return `${context}: Unexpected cloud sync error.`;
+}
+
+function logSupabaseError(
+  context: string,
+  err: PostgrestErrorLike | unknown
+): string {
+  const formatted = formatSupabaseError(context, err);
+  if (err && typeof err === 'object') {
+    const pg = err as PostgrestErrorLike;
+    console.error(`[NaijaPass Cloud Sync] ${formatted}`, {
+      code: pg.code,
+      message: pg.message,
+      details: pg.details,
+      hint: pg.hint,
+    });
+  } else {
+    console.error(`[NaijaPass Cloud Sync] ${formatted}`, err);
+  }
+  return formatted;
+}
+
+function emitCloudSyncState(ok: boolean, errorMessage: string | null): void {
+  lastCloudSyncError = ok ? null : errorMessage;
+  syncStateListeners.forEach((listener) => {
+    try {
+      listener({ ok, errorMessage: lastCloudSyncError });
+    } catch {
+      // Ignore listener errors
+    }
+  });
+}
+
+export function getLastCloudSyncError(): string | null {
+  return lastCloudSyncError;
+}
+
+export function subscribeCloudSyncState(
+  listener: (event: CloudSyncStateEvent) => void
+): () => void {
+  syncStateListeners.add(listener);
+  return () => {
+    syncStateListeners.delete(listener);
+  };
+}
 
 function toTimestampMs(iso: string | null | undefined): number {
   if (!iso || typeof iso !== 'string') return 0;
@@ -57,11 +155,13 @@ function toExamRow(
   record: CompletedExamRecord
 ): CloudExamAttemptRow {
   return {
-    id: record.id,
+    id: String(record.id),
     user_id: userId,
-    class_level: record.classLevel,
-    primary_subject: record.primarySubject,
-    score_percentage: record.scorePercentage,
+    class_level: String(record.classLevel || 'SS1'),
+    primary_subject: String(record.primarySubject || 'General'),
+    score_percentage: Number.isFinite(record.scorePercentage)
+      ? record.scorePercentage
+      : 0,
     payload: record,
     created_at: record.timestampIso || new Date().toISOString(),
   };
@@ -72,11 +172,11 @@ function toMistakeRow(
   mistake: MistakeBankItem
 ): CloudMistakeRow {
   return {
-    id: mistake.questionId,
+    id: String(mistake.questionId),
     user_id: userId,
-    subject: mistake.subject,
-    topic: mistake.topic,
-    miss_count: mistake.timesMissed,
+    subject: String(mistake.subject || 'General'),
+    topic: String(mistake.topic || 'General Topic'),
+    miss_count: Math.max(1, Math.floor(Number(mistake.timesMissed) || 1)),
     payload: mistake,
     updated_at: mistake.lastAttemptedIso || new Date().toISOString(),
   };
@@ -87,10 +187,10 @@ function toStudyLibraryRow(
   item: StudySummaryRecord
 ): CloudStudyLibraryRow {
   return {
-    id: item.id,
+    id: String(item.id),
     user_id: userId,
-    title: item.title,
-    subject: item.subject || item.detectedSubject || 'General',
+    title: String(item.title || 'Untitled Study Note'),
+    subject: String(item.subject || item.detectedSubject || 'General'),
     payload: item,
     updated_at: item.createdAtIso || new Date().toISOString(),
   };
@@ -139,161 +239,183 @@ export function getActiveCloudSyncUser(): string | null {
 
 export function setActiveCloudSyncUser(userId: string | null): void {
   activeCloudUserId = userId;
+  if (!userId) {
+    lastCloudSyncError = null;
+  }
   ensureStorageCloudBridgeRegistered();
+}
+
+async function runCloudMutation(
+  context: string,
+  offlineMessage: string,
+  operation: () => PromiseLike<{ error: PostgrestErrorLike | null }>
+): Promise<boolean> {
+  if (isBrowserOffline()) {
+    emitCloudSyncState(false, offlineMessage);
+    return false;
+  }
+
+  try {
+    const { response, sessionExpired, offline } =
+      await executeWithJwtRetry(operation);
+
+    if (sessionExpired) {
+      activeCloudUserId = null;
+      return false;
+    }
+
+    if (offline) {
+      emitCloudSyncState(false, offlineMessage);
+      return false;
+    }
+
+    if (!response) {
+      return false;
+    }
+
+    if (response.error) {
+      const msg = logSupabaseError(`${context} failed`, response.error);
+      emitCloudSyncState(false, msg);
+      return false;
+    }
+
+    emitCloudSyncState(true, null);
+    return true;
+  } catch (err) {
+    const msg = logSupabaseError(`${context} exception`, err);
+    emitCloudSyncState(false, msg);
+    return false;
+  }
 }
 
 export async function syncExamAttempt(
   userId: string,
   record: CompletedExamRecord
-): Promise<void> {
-  if (!isSupabaseConfigured || !userId || !record?.id) return;
-  try {
-    const { error } = await supabase
-      .from('exam_attempts')
-      .upsert(toExamRow(userId, record));
-    if (error) {
-      console.warn('[NaijaPass Cloud Sync] exam_attempts upsert warning:', error.message);
-    }
-  } catch (err) {
-    console.warn('[NaijaPass Cloud Sync] exam_attempts offline/skipped:', err);
-  }
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !userId || !record?.id) return false;
+  return runCloudMutation(
+    'exam_attempts upsert',
+    'No internet connection. Exam saved locally and will sync when back online.',
+    () =>
+      supabase
+        .from('exam_attempts')
+        .upsert(toExamRow(userId, record), { onConflict: 'user_id,id' })
+  );
 }
 
 export async function syncMistakeItem(
   userId: string,
   mistake: MistakeBankItem
-): Promise<void> {
-  if (!isSupabaseConfigured || !userId || !mistake?.questionId) return;
-  try {
-    const { error } = await supabase
-      .from('mistake_bank')
-      .upsert(toMistakeRow(userId, mistake));
-    if (error) {
-      console.warn('[NaijaPass Cloud Sync] mistake_bank upsert warning:', error.message);
-    }
-  } catch (err) {
-    console.warn('[NaijaPass Cloud Sync] mistake_bank offline/skipped:', err);
-  }
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !userId || !mistake?.questionId) return false;
+  return runCloudMutation(
+    'mistake_bank upsert',
+    'No internet connection. Mistakes saved locally and will sync when back online.',
+    () =>
+      supabase
+        .from('mistake_bank')
+        .upsert(toMistakeRow(userId, mistake), { onConflict: 'user_id,id' })
+  );
 }
 
 export async function syncMistakeItems(
   userId: string,
   mistakes: MistakeBankItem[]
-): Promise<void> {
-  if (!isSupabaseConfigured || !userId || mistakes.length === 0) return;
-  try {
-    const rows = mistakes.map((m) => toMistakeRow(userId, m));
-    const { error } = await supabase.from('mistake_bank').upsert(rows);
-    if (error) {
-      console.warn('[NaijaPass Cloud Sync] mistake_bank batch upsert warning:', error.message);
-    }
-  } catch (err) {
-    console.warn('[NaijaPass Cloud Sync] mistake_bank batch offline/skipped:', err);
-  }
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !userId || mistakes.length === 0) return true;
+  const rows = mistakes.map((m) => toMistakeRow(userId, m));
+  return runCloudMutation(
+    'mistake_bank batch upsert',
+    'No internet connection. Mistakes saved locally and will sync when back online.',
+    () =>
+      supabase
+        .from('mistake_bank')
+        .upsert(rows, { onConflict: 'user_id,id' })
+  );
 }
 
 export async function deleteCloudMistake(
   userId: string,
   mistakeId: string
-): Promise<void> {
-  if (!isSupabaseConfigured || !userId || !mistakeId) return;
-  try {
-    const { error } = await supabase
-      .from('mistake_bank')
-      .delete()
-      .eq('user_id', userId)
-      .eq('id', mistakeId);
-    if (error) {
-      console.warn('[NaijaPass Cloud Sync] mistake_bank delete warning:', error.message);
-    }
-  } catch (err) {
-    console.warn('[NaijaPass Cloud Sync] mistake_bank delete offline/skipped:', err);
-  }
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !userId || !mistakeId) return false;
+  return runCloudMutation(
+    'mistake_bank delete',
+    'No internet connection. Mistake removal saved locally.',
+    () =>
+      supabase
+        .from('mistake_bank')
+        .delete()
+        .eq('user_id', userId)
+        .eq('id', mistakeId)
+  );
 }
 
 export async function deleteCloudMistakes(
   userId: string,
   mistakeIds: string[]
-): Promise<void> {
-  if (!isSupabaseConfigured || !userId || mistakeIds.length === 0) return;
-  try {
-    const { error } = await supabase
-      .from('mistake_bank')
-      .delete()
-      .eq('user_id', userId)
-      .in('id', mistakeIds);
-    if (error) {
-      console.warn('[NaijaPass Cloud Sync] mistake_bank batch delete warning:', error.message);
-    }
-  } catch (err) {
-    console.warn('[NaijaPass Cloud Sync] mistake_bank batch delete offline/skipped:', err);
-  }
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !userId || mistakeIds.length === 0) return true;
+  return runCloudMutation(
+    'mistake_bank batch delete',
+    'No internet connection. Mistake removals saved locally.',
+    () =>
+      supabase
+        .from('mistake_bank')
+        .delete()
+        .eq('user_id', userId)
+        .in('id', mistakeIds)
+  );
 }
 
-export async function clearCloudMistakes(userId: string): Promise<void> {
-  if (!isSupabaseConfigured || !userId) return;
-  try {
-    const { error } = await supabase
-      .from('mistake_bank')
-      .delete()
-      .eq('user_id', userId);
-    if (error) {
-      console.warn('[NaijaPass Cloud Sync] mistake_bank clear warning:', error.message);
-    }
-  } catch (err) {
-    console.warn('[NaijaPass Cloud Sync] mistake_bank clear offline/skipped:', err);
-  }
+export async function clearCloudMistakes(userId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !userId) return false;
+  return runCloudMutation(
+    'mistake_bank clear',
+    'No internet connection. Mistake Bank cleared locally.',
+    () => supabase.from('mistake_bank').delete().eq('user_id', userId)
+  );
 }
 
-export async function clearCloudExamAttempts(userId: string): Promise<void> {
-  if (!isSupabaseConfigured || !userId) return;
-  try {
-    const { error } = await supabase
-      .from('exam_attempts')
-      .delete()
-      .eq('user_id', userId);
-    if (error) {
-      console.warn('[NaijaPass Cloud Sync] exam_attempts clear warning:', error.message);
-    }
-  } catch (err) {
-    console.warn('[NaijaPass Cloud Sync] exam_attempts clear offline/skipped:', err);
-  }
+export async function clearCloudExamAttempts(userId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !userId) return false;
+  return runCloudMutation(
+    'exam_attempts clear',
+    'No internet connection. Exam history cleared locally.',
+    () => supabase.from('exam_attempts').delete().eq('user_id', userId)
+  );
 }
 
 export async function syncStudyLibraryItem(
   userId: string,
   item: StudySummaryRecord
-): Promise<void> {
-  if (!isSupabaseConfigured || !userId || !item?.id) return;
-  try {
-    const { error } = await supabase
-      .from('study_library')
-      .upsert(toStudyLibraryRow(userId, item));
-    if (error) {
-      console.warn('[NaijaPass Cloud Sync] study_library upsert warning:', error.message);
-    }
-  } catch (err) {
-    console.warn('[NaijaPass Cloud Sync] study_library offline/skipped:', err);
-  }
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !userId || !item?.id) return false;
+  return runCloudMutation(
+    'study_library upsert',
+    'No internet connection. Study note saved locally and will sync when online.',
+    () =>
+      supabase
+        .from('study_library')
+        .upsert(toStudyLibraryRow(userId, item), { onConflict: 'user_id,id' })
+  );
 }
 
 export async function deleteCloudStudyItem(
   userId: string,
   itemId: string
-): Promise<void> {
-  if (!isSupabaseConfigured || !userId || !itemId) return;
-  try {
-    const { error } = await supabase
-      .from('study_library')
-      .delete()
-      .eq('user_id', userId)
-      .eq('id', itemId);
-    if (error) {
-      console.warn('[NaijaPass Cloud Sync] study_library delete warning:', error.message);
-    }
-  } catch (err) {
-    console.warn('[NaijaPass Cloud Sync] study_library delete offline/skipped:', err);
-  }
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !userId || !itemId) return false;
+  return runCloudMutation(
+    'study_library delete',
+    'No internet connection. Study note removal saved locally.',
+    () =>
+      supabase
+        .from('study_library')
+        .delete()
+        .eq('user_id', userId)
+        .eq('id', itemId)
+  );
 }
 
 export function ensureStorageCloudBridgeRegistered(): void {
@@ -353,8 +475,10 @@ export function ensureStorageCloudBridgeRegistered(): void {
 
 /**
  * Hydrates exam_attempts, mistake_bank, and study_library from Supabase for the authenticated student,
- * merges cleanly with any existing local items (deduplicating by id and keeping higher miss_count / newer timestamps),
+ * merges cleanly with any existing local items (deduplicating by (user_id, id) and keeping higher miss_count / newer timestamps),
  * updates localStorage via storageService, and upserts local-only items back to Supabase.
+ *
+ * Empty tables (0 rows, error === null) are treated as healthy synced state.
  */
 export async function hydrateUserCloudData(
   userId: string
@@ -367,35 +491,151 @@ export async function hydrateUserCloudData(
       examCount: storageService.getExamHistory().length,
       mistakeCount: storageService.getMistakeBank().length,
       studyLibraryCount: storageService.getStudySummaries().length,
+      errorMessage: 'Supabase cloud sync is not configured in this environment.',
     };
   }
 
-  try {
-    const [examsRes, mistakesRes, libraryRes] = await Promise.all([
+  const offlineMsg =
+    'Browser is offline. Progress is safely cached locally and will sync when reconnected.';
+
+  if (isBrowserOffline()) {
+    emitCloudSyncState(false, offlineMsg);
+    return {
+      ok: false,
+      examCount: storageService.getExamHistory().length,
+      mistakeCount: storageService.getMistakeBank().length,
+      studyLibraryCount: storageService.getStudySummaries().length,
+      errorMessage: offlineMsg,
+    };
+  }
+
+  // Ensure access token is fresh (refreshing proactively if past or within 60s of expiry)
+  const fresh = await ensureFreshSession();
+  if (fresh.expired) {
+    activeCloudUserId = null;
+    return {
+      ok: false,
+      examCount: storageService.getExamHistory().length,
+      mistakeCount: storageService.getMistakeBank().length,
+      studyLibraryCount: storageService.getStudySummaries().length,
+      errorMessage: SESSION_EXPIRED_MESSAGE,
+      sessionExpired: true,
+    };
+  }
+  if (fresh.offline) {
+    emitCloudSyncState(false, offlineMsg);
+    return {
+      ok: false,
+      examCount: storageService.getExamHistory().length,
+      mistakeCount: storageService.getMistakeBank().length,
+      studyLibraryCount: storageService.getStudySummaries().length,
+      errorMessage: offlineMsg,
+    };
+  }
+  if (!fresh.session) {
+    return {
+      ok: false,
+      examCount: storageService.getExamHistory().length,
+      mistakeCount: storageService.getMistakeBank().length,
+      studyLibraryCount: storageService.getStudySummaries().length,
+      errorMessage: SESSION_EXPIRED_MESSAGE,
+      sessionExpired: true,
+    };
+  }
+
+  const fetchAllTables = () =>
+    Promise.all([
       supabase
         .from('exam_attempts')
-        .select('id, payload, created_at')
+        .select(
+          'id, user_id, class_level, primary_subject, score_percentage, payload, created_at'
+        )
         .eq('user_id', userId)
         .order('created_at', { ascending: true }),
       supabase
         .from('mistake_bank')
-        .select('id, miss_count, payload, updated_at')
+        .select('id, user_id, subject, topic, miss_count, payload, updated_at')
         .eq('user_id', userId)
         .order('updated_at', { ascending: false }),
       supabase
         .from('study_library')
-        .select('id, payload, updated_at')
+        .select('id, user_id, title, subject, payload, updated_at')
         .eq('user_id', userId)
         .order('updated_at', { ascending: false }),
     ]);
 
+  try {
+    let [examsRes, mistakesRes, libraryRes] = await fetchAllTables();
+
+    // If any query returned PGRST303 / JWT expired, refresh once and retry
+    if (
+      isJwtExpiredError(examsRes.error) ||
+      isJwtExpiredError(mistakesRes.error) ||
+      isJwtExpiredError(libraryRes.error)
+    ) {
+      const refreshed = await ensureFreshSession({ forceRefresh: true });
+      if (refreshed.offline) {
+        emitCloudSyncState(false, offlineMsg);
+        return {
+          ok: false,
+          examCount: storageService.getExamHistory().length,
+          mistakeCount: storageService.getMistakeBank().length,
+          studyLibraryCount: storageService.getStudySummaries().length,
+          errorMessage: offlineMsg,
+        };
+      }
+      if (!refreshed.session) {
+        activeCloudUserId = null;
+        return {
+          ok: false,
+          examCount: storageService.getExamHistory().length,
+          mistakeCount: storageService.getMistakeBank().length,
+          studyLibraryCount: storageService.getStudySummaries().length,
+          errorMessage: SESSION_EXPIRED_MESSAGE,
+          sessionExpired: true,
+        };
+      }
+
+      [examsRes, mistakesRes, libraryRes] = await fetchAllTables();
+
+      if (
+        isJwtExpiredError(examsRes.error) ||
+        isJwtExpiredError(mistakesRes.error) ||
+        isJwtExpiredError(libraryRes.error)
+      ) {
+        activeCloudUserId = null;
+        await clearExpiredLocalSession();
+        return {
+          ok: false,
+          examCount: storageService.getExamHistory().length,
+          mistakeCount: storageService.getMistakeBank().length,
+          studyLibraryCount: storageService.getStudySummaries().length,
+          errorMessage: SESSION_EXPIRED_MESSAGE,
+          sessionExpired: true,
+        };
+      }
+    }
+
+    const tableErrors: string[] = [];
+    if (examsRes.error) {
+      tableErrors.push(logSupabaseError('exam_attempts fetch failed', examsRes.error));
+    }
+    if (mistakesRes.error) {
+      tableErrors.push(logSupabaseError('mistake_bank fetch failed', mistakesRes.error));
+    }
+    if (libraryRes.error) {
+      tableErrors.push(logSupabaseError('study_library fetch failed', libraryRes.error));
+    }
+
     if (examsRes.error && mistakesRes.error && libraryRes.error) {
-      console.warn('[NaijaPass Cloud Sync] Hydration failed across all tables.');
+      const combinedError = tableErrors[0] || 'Cloud tables could not be reached.';
+      emitCloudSyncState(false, combinedError);
       return {
         ok: false,
         examCount: storageService.getExamHistory().length,
         mistakeCount: storageService.getMistakeBank().length,
         studyLibraryCount: storageService.getStudySummaries().length,
+        errorMessage: combinedError,
       };
     }
 
@@ -574,27 +814,91 @@ export async function hydrateUserCloudData(
     buildStudentGrowthReport();
     storageService.notifySyncUpdated();
 
-    // Upsert local-only / locally newer items back to Supabase in the background
-    const pushTasks: Promise<unknown>[] = [];
+    // Upsert local-only / locally newer items back to Supabase using exact composite PK (user_id, id)
+    const pushErrors: string[] = [];
+    let pushSessionExpired = false;
+    const pushTasks: Promise<void>[] = [];
+
     if (examsToPush.length > 0 && !examsRes.error) {
       pushTasks.push(
-        Promise.resolve(
-          supabase
-            .from('exam_attempts')
-            .upsert(examsToPush.map((r) => toExamRow(userId, r)))
-        ).catch(() => undefined)
+        (async () => {
+          const { response, sessionExpired, offline } =
+            await executeWithJwtRetry(
+              () =>
+                supabase
+                  .from('exam_attempts')
+                  .upsert(
+                    examsToPush.map((r) => toExamRow(userId, r)),
+                    { onConflict: 'user_id,id' }
+                  ),
+              { skipPreCheck: true }
+            );
+          if (sessionExpired) {
+            pushSessionExpired = true;
+          } else if (offline) {
+            pushErrors.push(offlineMsg);
+          } else if (response?.error) {
+            pushErrors.push(
+              logSupabaseError('exam_attempts sync push failed', response.error)
+            );
+          }
+        })()
       );
     }
+
     if (mistakesToPush.length > 0 && !mistakesRes.error) {
-      pushTasks.push(syncMistakeItems(userId, mistakesToPush));
+      pushTasks.push(
+        (async () => {
+          const { response, sessionExpired, offline } =
+            await executeWithJwtRetry(
+              () =>
+                supabase
+                  .from('mistake_bank')
+                  .upsert(
+                    mistakesToPush.map((m) => toMistakeRow(userId, m)),
+                    { onConflict: 'user_id,id' }
+                  ),
+              { skipPreCheck: true }
+            );
+          if (sessionExpired) {
+            pushSessionExpired = true;
+          } else if (offline) {
+            pushErrors.push(offlineMsg);
+          } else if (response?.error) {
+            pushErrors.push(
+              logSupabaseError('mistake_bank sync push failed', response.error)
+            );
+          }
+        })()
+      );
     }
+
     if (libraryToPush.length > 0 && !libraryRes.error) {
       pushTasks.push(
-        Promise.resolve(
-          supabase
-            .from('study_library')
-            .upsert(libraryToPush.map((item) => toStudyLibraryRow(userId, item)))
-        ).catch(() => undefined)
+        (async () => {
+          const { response, sessionExpired, offline } =
+            await executeWithJwtRetry(
+              () =>
+                supabase
+                  .from('study_library')
+                  .upsert(
+                    libraryToPush.map((item) =>
+                      toStudyLibraryRow(userId, item)
+                    ),
+                    { onConflict: 'user_id,id' }
+                  ),
+              { skipPreCheck: true }
+            );
+          if (sessionExpired) {
+            pushSessionExpired = true;
+          } else if (offline) {
+            pushErrors.push(offlineMsg);
+          } else if (response?.error) {
+            pushErrors.push(
+              logSupabaseError('study_library sync push failed', response.error)
+            );
+          }
+        })()
       );
     }
 
@@ -602,19 +906,49 @@ export async function hydrateUserCloudData(
       await Promise.allSettled(pushTasks);
     }
 
+    if (pushSessionExpired) {
+      activeCloudUserId = null;
+      return {
+        ok: false,
+        examCount: mergedExams.length,
+        mistakeCount: mergedMistakes.length,
+        studyLibraryCount: mergedLibrary.length,
+        errorMessage: SESSION_EXPIRED_MESSAGE,
+        sessionExpired: true,
+      };
+    }
+
+    const allErrors = [...tableErrors, ...pushErrors];
+    if (allErrors.length > 0) {
+      const summaryError = allErrors.join(' | ');
+      emitCloudSyncState(false, summaryError);
+      return {
+        ok: false,
+        examCount: mergedExams.length,
+        mistakeCount: mergedMistakes.length,
+        studyLibraryCount: mergedLibrary.length,
+        errorMessage: summaryError,
+      };
+    }
+
+    // All queries succeeded cleanly (even if tables have 0 rows!)
+    emitCloudSyncState(true, null);
     return {
       ok: true,
       examCount: mergedExams.length,
       mistakeCount: mergedMistakes.length,
       studyLibraryCount: mergedLibrary.length,
+      errorMessage: null,
     };
   } catch (err) {
-    console.warn('[NaijaPass Cloud Sync] Hydration encountered network error:', err);
+    const msg = logSupabaseError('Cloud hydration request failed', err);
+    emitCloudSyncState(false, msg);
     return {
       ok: false,
       examCount: storageService.getExamHistory().length,
       mistakeCount: storageService.getMistakeBank().length,
       studyLibraryCount: storageService.getStudySummaries().length,
+      errorMessage: msg,
     };
   }
 }

@@ -8,15 +8,24 @@ import React, {
   useState,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from '../services/supabase';
+import {
+  SESSION_EXPIRED_MESSAGE,
+  ensureFreshSession,
+  executeWithJwtRetry,
+  isSupabaseConfigured,
+  onSessionExpired,
+  supabase,
+} from '../services/supabase';
 import {
   getDefaultSubjectsForDepartment,
   storageService,
 } from '../services/storageService';
 import {
   ensureStorageCloudBridgeRegistered,
+  getActiveCloudSyncUser,
   hydrateUserCloudData,
   setActiveCloudSyncUser,
+  subscribeCloudSyncState,
 } from '../services/cloudSyncService';
 import { isValidClassLevel } from '../data/curriculumData';
 import type {
@@ -60,7 +69,11 @@ interface AuthContextValue {
   profile: SupabaseStudentProfile | null;
   loading: boolean;
   syncStatus: CloudSyncStatus;
+  lastSyncError: string | null;
+  sessionExpiredNotice: string | null;
   isSupabaseConfigured: boolean;
+  dismissSessionExpiredNotice: () => void;
+  retrySync: () => Promise<void>;
   signUp: (
     email: string,
     password: string,
@@ -238,29 +251,90 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<SupabaseStudentProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('guest');
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState<
+    string | null
+  >(null);
   const isMountedRef = useRef<boolean>(true);
+  const syncStatusRef = useRef<CloudSyncStatus>('guest');
   const hydratedUserIdRef = useRef<string | null>(null);
+  const inFlightHydrationRef = useRef<{
+    userId: string;
+    promise: Promise<void>;
+  } | null>(null);
 
-  const runCloudHydration = useCallback(async (userId: string) => {
-    setActiveCloudSyncUser(userId);
-    if (hydratedUserIdRef.current === userId) {
-      if (isMountedRef.current) setSyncStatus('synced');
-      return;
-    }
+  useEffect(() => {
+    syncStatusRef.current = syncStatus;
+  }, [syncStatus]);
 
-    hydratedUserIdRef.current = userId;
-    if (isMountedRef.current) setSyncStatus('syncing');
-
-    const result = await hydrateUserCloudData(userId);
-    if (!isMountedRef.current) return;
-
-    if (result.ok) {
-      setSyncStatus('synced');
-    } else {
-      hydratedUserIdRef.current = null;
-      setSyncStatus('offline');
-    }
+  const dismissSessionExpiredNotice = useCallback(() => {
+    setSessionExpiredNotice(null);
   }, []);
+
+  const runCloudHydration = useCallback(
+    async (userId: string, options?: { force?: boolean }) => {
+      const force = Boolean(options?.force);
+      setActiveCloudSyncUser(userId);
+
+      if (!force && hydratedUserIdRef.current === userId) {
+        if (isMountedRef.current) {
+          setSyncStatus(
+            typeof navigator !== 'undefined' && navigator.onLine === false
+              ? 'offline'
+              : 'synced'
+          );
+        }
+        return;
+      }
+
+      if (
+        !force &&
+        inFlightHydrationRef.current &&
+        inFlightHydrationRef.current.userId === userId
+      ) {
+        await inFlightHydrationRef.current.promise;
+        return;
+      }
+
+      const task = (async () => {
+        if (isMountedRef.current) {
+          setSyncStatus('syncing');
+          setLastSyncError(null);
+        }
+
+        const result = await hydrateUserCloudData(userId);
+        if (!isMountedRef.current) return;
+
+        if (result.sessionExpired) {
+          hydratedUserIdRef.current = null;
+          return;
+        }
+
+        if (result.ok) {
+          hydratedUserIdRef.current = userId;
+          setLastSyncError(null);
+          setSyncStatus('synced');
+        } else {
+          hydratedUserIdRef.current = null;
+          setLastSyncError(
+            result.errorMessage ||
+              'Cloud sync could not complete. Click Retry Sync to try again.'
+          );
+          setSyncStatus('offline');
+        }
+      })();
+
+      inFlightHydrationRef.current = { userId, promise: task };
+      try {
+        await task;
+      } finally {
+        if (inFlightHydrationRef.current?.promise === task) {
+          inFlightHydrationRef.current = null;
+        }
+      }
+    },
+    []
+  );
 
   const ensureAndLoadProfile = useCallback(
     async (
@@ -271,15 +345,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         if (!explicitSeed) {
-          const { data: existing, error: fetchError } = await supabase
-            .from('profiles')
-            .select(
-              'id, full_name, class_level, department, target_exam, core_subjects'
-            )
-            .eq('id', authUser.id)
-            .maybeSingle();
+          const { response, sessionExpired, offline } =
+            await executeWithJwtRetry(() =>
+              supabase
+                .from('profiles')
+                .select(
+                  'id, full_name, class_level, department, target_exam, core_subjects'
+                )
+                .eq('id', authUser.id)
+                .maybeSingle()
+            );
 
-          if (!fetchError && existing) {
+          if (sessionExpired) {
+            return null;
+          }
+
+          if (offline || !response) {
+            const fallback = buildFallbackProfileFromUser(authUser);
+            syncProfileToLocalStorage(fallback);
+            return fallback;
+          }
+
+          const { data: existing, error: fetchError } = response;
+
+          if (fetchError) {
+            console.error('[NaijaPass Auth] profiles select failed:', {
+              code: fetchError.code,
+              message: fetchError.message,
+              details: fetchError.details,
+            });
+          } else if (existing) {
             const loaded: SupabaseStudentProfile = {
               id: String(existing.id),
               full_name:
@@ -308,48 +403,81 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // First login or sign-up: upsert the student's profile row strictly scoped to authUser.id
+        // First login or sign-up: upsert the student's profile row with exact schema columns
         const seedRow = buildFallbackProfileFromUser(authUser, explicitSeed);
-        const { data: upserted, error: upsertError } = await supabase
-          .from('profiles')
-          .upsert(seedRow, { onConflict: 'id' })
-          .select(
-            'id, full_name, class_level, department, target_exam, core_subjects'
-          )
-          .single();
+        const upsertPayload = {
+          id: seedRow.id,
+          full_name: seedRow.full_name,
+          class_level: seedRow.class_level,
+          department: seedRow.department,
+          target_exam: seedRow.target_exam,
+          core_subjects: seedRow.core_subjects,
+          updated_at: new Date().toISOString(),
+        };
 
-        if (!upsertError && upserted) {
-          const saved: SupabaseStudentProfile = {
-            id: String(upserted.id),
-            full_name:
-              typeof upserted.full_name === 'string'
-                ? upserted.full_name
-                : seedRow.full_name,
-            class_level: isValidClassLevel(upserted.class_level)
-              ? upserted.class_level
-              : seedRow.class_level,
-            department:
-              typeof upserted.department === 'string'
-                ? upserted.department
-                : seedRow.department,
-            target_exam:
-              typeof upserted.target_exam === 'string'
-                ? upserted.target_exam
-                : seedRow.target_exam,
-            core_subjects: Array.isArray(upserted.core_subjects)
-              ? upserted.core_subjects.filter(
-                  (s: unknown): s is string => typeof s === 'string'
-                )
-              : seedRow.core_subjects,
-          };
-          syncProfileToLocalStorage(saved);
-          return saved;
+        const {
+          response: upsertRes,
+          sessionExpired: upsertExpired,
+          offline: upsertOffline,
+        } = await executeWithJwtRetry(() =>
+          supabase
+            .from('profiles')
+            .upsert(upsertPayload, { onConflict: 'id' })
+            .select(
+              'id, full_name, class_level, department, target_exam, core_subjects'
+            )
+            .single()
+        );
+
+        if (upsertExpired) {
+          return null;
+        }
+
+        if (!upsertOffline && upsertRes) {
+          const { data: upserted, error: upsertError } = upsertRes;
+
+          if (upsertError) {
+            console.error('[NaijaPass Auth] profiles upsert failed:', {
+              code: upsertError.code,
+              message: upsertError.message,
+              details: upsertError.details,
+            });
+          }
+
+          if (!upsertError && upserted) {
+            const saved: SupabaseStudentProfile = {
+              id: String(upserted.id),
+              full_name:
+                typeof upserted.full_name === 'string'
+                  ? upserted.full_name
+                  : seedRow.full_name,
+              class_level: isValidClassLevel(upserted.class_level)
+                ? upserted.class_level
+                : seedRow.class_level,
+              department:
+                typeof upserted.department === 'string'
+                  ? upserted.department
+                  : seedRow.department,
+              target_exam:
+                typeof upserted.target_exam === 'string'
+                  ? upserted.target_exam
+                  : seedRow.target_exam,
+              core_subjects: Array.isArray(upserted.core_subjects)
+                ? upserted.core_subjects.filter(
+                    (s: unknown): s is string => typeof s === 'string'
+                  )
+                : seedRow.core_subjects,
+            };
+            syncProfileToLocalStorage(saved);
+            return saved;
+          }
         }
 
         // Even if the profiles table is temporarily unavailable, keep local profile synced cleanly
         syncProfileToLocalStorage(seedRow);
         return seedRow;
-      } catch {
+      } catch (err) {
+        console.error('[NaijaPass Auth] profiles request exception:', err);
         const fallback = buildFallbackProfileFromUser(authUser, explicitSeed);
         syncProfileToLocalStorage(fallback);
         return fallback;
@@ -369,12 +497,55 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    const unsubscribeSessionExpired = onSessionExpired((message) => {
+      if (!isMountedRef.current) return;
+      setActiveCloudSyncUser(null);
+      hydratedUserIdRef.current = null;
+      inFlightHydrationRef.current = null;
+      setSession(null);
+      setUser(null);
+      setProfile(null);
+      setSyncStatus('guest');
+      setLastSyncError(null);
+      setSessionExpiredNotice(message || SESSION_EXPIRED_MESSAGE);
+      setLoading(false);
+    });
+
     const hydrateInitialSession = async () => {
       try {
-        const { data, error } = await supabase.auth.getSession();
+        const fresh = await ensureFreshSession();
         if (!isMountedRef.current) return;
 
-        if (error || !data.session) {
+        if (fresh.expired) {
+          // onSessionExpired already cleared stale auth state and displayed the friendly notice
+          setLoading(false);
+          return;
+        }
+
+        if (fresh.offline) {
+          const { data } = await supabase.auth.getSession();
+          if (!isMountedRef.current) return;
+          if (data.session?.user) {
+            setSession(data.session);
+            setUser(data.session.user);
+            setActiveCloudSyncUser(data.session.user.id);
+            setProfile(buildFallbackProfileFromUser(data.session.user));
+            setLastSyncError(
+              'Your device is offline. Changes are saved locally and will sync automatically when reconnected.'
+            );
+            setSyncStatus('offline');
+          } else {
+            setActiveCloudSyncUser(null);
+            setSession(null);
+            setUser(null);
+            setProfile(null);
+            setSyncStatus('guest');
+          }
+          setLoading(false);
+          return;
+        }
+
+        if (!fresh.session) {
           setActiveCloudSyncUser(null);
           setSession(null);
           setUser(null);
@@ -384,18 +555,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        setSession(data.session);
-        setUser(data.session.user);
-        setActiveCloudSyncUser(data.session.user.id);
+        setSession(fresh.session);
+        setUser(fresh.session.user);
+        setActiveCloudSyncUser(fresh.session.user.id);
         setSyncStatus('syncing');
 
         const [loadedProfile] = await Promise.all([
-          ensureAndLoadProfile(data.session.user),
-          runCloudHydration(data.session.user.id),
+          ensureAndLoadProfile(fresh.session.user),
+          runCloudHydration(fresh.session.user.id),
         ]);
 
         if (isMountedRef.current) {
-          setProfile(loadedProfile);
+          if (loadedProfile) {
+            setProfile(loadedProfile);
+          }
           setLoading(false);
         }
       } catch {
@@ -414,31 +587,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     hydrateInitialSession();
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      (_event, nextSession) => {
+      (event, nextSession) => {
         if (!isMountedRef.current) return;
-        setSession(nextSession);
-        setUser(nextSession?.user ?? null);
 
         if (!nextSession?.user) {
           setActiveCloudSyncUser(null);
           hydratedUserIdRef.current = null;
+          inFlightHydrationRef.current = null;
+          setSession(null);
+          setUser(null);
           setProfile(null);
           setSyncStatus('guest');
+          setLastSyncError(null);
           setLoading(false);
           return;
         }
 
+        setSession(nextSession);
+        setUser(nextSession.user);
+        setActiveCloudSyncUser(nextSession.user.id);
+
+        if (event === 'SIGNED_IN') {
+          setSessionExpiredNotice(null);
+        }
+
         const nextUser = nextSession.user;
-        setActiveCloudSyncUser(nextUser.id);
+
+        // Avoid redundant refetches on routine periodic TOKEN_REFRESHED when already synced
+        if (
+          event === 'TOKEN_REFRESHED' &&
+          hydratedUserIdRef.current === nextUser.id &&
+          syncStatusRef.current === 'synced'
+        ) {
+          return;
+        }
+
+        const shouldForceSync =
+          event === 'TOKEN_REFRESHED' && syncStatusRef.current === 'offline';
 
         window.setTimeout(() => {
           Promise.all([
             ensureAndLoadProfile(nextUser),
-            runCloudHydration(nextUser.id),
+            runCloudHydration(nextUser.id, { force: shouldForceSync }),
           ])
             .then(([loaded]) => {
               if (isMountedRef.current) {
-                setProfile(loaded);
+                if (loaded) {
+                  setProfile(loaded);
+                }
                 setLoading(false);
               }
             })
@@ -451,11 +647,86 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     );
 
+    const unsubscribeCloudState = subscribeCloudSyncState((event) => {
+      if (!isMountedRef.current) return;
+      if (event.ok) {
+        setLastSyncError(null);
+        setSyncStatus((prev) => (prev === 'guest' ? 'guest' : 'synced'));
+      } else {
+        setLastSyncError(event.errorMessage);
+        setSyncStatus((prev) => (prev === 'guest' ? 'guest' : 'offline'));
+      }
+    });
+
+    const handleOffline = () => {
+      if (!isMountedRef.current) return;
+      setLastSyncError(
+        'Your device is offline. Changes are saved locally and will sync automatically when reconnected.'
+      );
+      setSyncStatus((prev) => (prev === 'guest' ? 'guest' : 'offline'));
+    };
+
+    const handleOnline = () => {
+      if (!isMountedRef.current) return;
+      const uid = hydratedUserIdRef.current || getActiveCloudSyncUser();
+      if (uid) {
+        void runCloudHydration(uid, { force: true });
+      }
+    };
+
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+
     return () => {
       isMountedRef.current = false;
+      unsubscribeSessionExpired();
       authListener.subscription.unsubscribe();
+      unsubscribeCloudState();
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
     };
   }, [ensureAndLoadProfile, runCloudHydration]);
+
+  const retrySync = useCallback(async (): Promise<void> => {
+    if (!isSupabaseConfigured || !user) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setLastSyncError(
+        'Your device is currently offline. Reconnect to the internet and click Retry Sync.'
+      );
+      setSyncStatus('offline');
+      return;
+    }
+
+    const fresh = await ensureFreshSession();
+    if (!isMountedRef.current) return;
+
+    if (fresh.expired) {
+      return;
+    }
+
+    if (fresh.offline) {
+      setLastSyncError(
+        'Could not reach NaijaPass Cloud right now. Check your connection and click Retry Sync.'
+      );
+      setSyncStatus('offline');
+      return;
+    }
+
+    const targetUser = fresh.session?.user ?? user;
+    if (fresh.session) {
+      setSession(fresh.session);
+      setUser(fresh.session.user);
+    }
+
+    const [reloadedProfile] = await Promise.all([
+      ensureAndLoadProfile(targetUser),
+      runCloudHydration(targetUser.id, { force: true }),
+    ]);
+
+    if (isMountedRef.current && reloadedProfile) {
+      setProfile(reloadedProfile);
+    }
+  }, [user, ensureAndLoadProfile, runCloudHydration]);
 
   const signUp = useCallback(
     async (
@@ -532,13 +803,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
 
         if (data.session && data.user) {
+          setSessionExpiredNotice(null);
           setSession(data.session);
           setUser(data.user);
           const [createdProfile] = await Promise.all([
             ensureAndLoadProfile(data.user, profileSeed),
             runCloudHydration(data.user.id),
           ]);
-          if (isMountedRef.current) {
+          if (isMountedRef.current && createdProfile) {
             setProfile(createdProfile);
           }
           return { error: null, requiresEmailConfirmation: false };
@@ -591,13 +863,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (data.session && data.user) {
+          setSessionExpiredNotice(null);
           setSession(data.session);
           setUser(data.user);
           const [loadedProfile] = await Promise.all([
             ensureAndLoadProfile(data.user),
             runCloudHydration(data.user.id),
           ]);
-          if (isMountedRef.current) {
+          if (isMountedRef.current && loadedProfile) {
             setProfile(loadedProfile);
           }
         }
@@ -613,6 +886,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async (): Promise<AuthActionResult> => {
     setActiveCloudSyncUser(null);
     hydratedUserIdRef.current = null;
+    inFlightHydrationRef.current = null;
+    setLastSyncError(null);
+    setSessionExpiredNotice(null);
 
     if (!isSupabaseConfigured) {
       storageService.clearLocalUserCacheOnSignOut();
@@ -631,6 +907,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
         setProfile(null);
         setSyncStatus('guest');
+        setLastSyncError(null);
       }
       if (error) {
         return { error: formatFriendlyAuthError(error) };
@@ -643,6 +920,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
         setProfile(null);
         setSyncStatus('guest');
+        setLastSyncError(null);
       }
       return { error: formatFriendlyAuthError(err) };
     }
@@ -683,15 +961,55 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
 
       try {
-        const { data, error } = await supabase
-          .from('profiles')
-          .upsert(nextRow, { onConflict: 'id' })
-          .select(
-            'id, full_name, class_level, department, target_exam, core_subjects'
-          )
-          .single();
+        const upsertPayload = {
+          id: nextRow.id,
+          full_name: nextRow.full_name,
+          class_level: nextRow.class_level,
+          department: nextRow.department,
+          target_exam: nextRow.target_exam,
+          core_subjects: nextRow.core_subjects,
+          updated_at: new Date().toISOString(),
+        };
+
+        const { response, sessionExpired, offline } =
+          await executeWithJwtRetry(() =>
+            supabase
+              .from('profiles')
+              .upsert(upsertPayload, { onConflict: 'id' })
+              .select(
+                'id, full_name, class_level, department, target_exam, core_subjects'
+              )
+              .single()
+          );
+
+        if (sessionExpired) {
+          return { error: SESSION_EXPIRED_MESSAGE, profile: null };
+        }
+
+        if (offline || !response) {
+          setLastSyncError(
+            'Your device appears offline. Profile changes are saved locally and will sync when reconnected.'
+          );
+          setSyncStatus('offline');
+          return {
+            error:
+              'Could not sync profile while offline. Your changes are saved on this device.',
+            profile: null,
+          };
+        }
+
+        const { data, error } = response;
 
         if (error) {
+          console.error('[NaijaPass Auth] profiles updateProfile upsert failed:', {
+            code: error.code,
+            message: error.message,
+            details: error.details,
+          });
+          setLastSyncError(
+            `profiles upsert failed${error.code ? ` [${error.code}]` : ''}: ${error.message}`
+          );
+          setSyncStatus('offline');
           return { error: formatFriendlyAuthError(error), profile: null };
         }
 
@@ -721,9 +1039,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (isMountedRef.current) {
           setProfile(saved);
+          setLastSyncError(null);
+          setSyncStatus('synced');
         }
         return { error: null, profile: saved };
       } catch (err) {
+        console.error('[NaijaPass Auth] updateProfile exception:', err);
         return { error: formatFriendlyAuthError(err), profile: null };
       }
     },
@@ -737,7 +1058,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile,
       loading,
       syncStatus,
+      lastSyncError,
+      sessionExpiredNotice,
       isSupabaseConfigured,
+      dismissSessionExpiredNotice,
+      retrySync,
       signUp,
       signIn,
       signOut,
@@ -749,6 +1074,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile,
       loading,
       syncStatus,
+      lastSyncError,
+      sessionExpiredNotice,
+      dismissSessionExpiredNotice,
+      retrySync,
       signUp,
       signIn,
       signOut,
