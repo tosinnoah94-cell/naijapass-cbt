@@ -56,6 +56,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import StudyAssistantPanel from '../components/StudyAssistantPanel';
 import MistakeBankPanel from '../components/MistakeBankPanel';
 import CompeteLeaderboardPanel from '../components/CompeteLeaderboardPanel';
+import ExamCountdownStreakCard from '../components/ExamCountdownStreakCard';
 import OnboardingWizard from '../components/OnboardingWizard';
 import AuthModal, { AuthModalTab } from '../components/AuthModal';
 import {
@@ -486,6 +487,12 @@ export default function Dashboard() {
     [activeNav, historyVersion]
   );
 
+  const examHistory = useMemo(
+    () => storageService.getExamHistory(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeNav, historyVersion]
+  );
+
   const outstandingMistakesCount = useMemo(
     () => storageService.getMistakeBank().length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -800,6 +807,12 @@ export default function Dashboard() {
         ========================================================= */}
         {!isRefreshingData && activeNav === 'dashboard' && (
           <>
+            {/* 0. EXAM COUNTDOWN + DAILY STUDY STREAK & GOAL TRACKER */}
+            <ExamCountdownStreakCard
+              examHistory={examHistory}
+              historyVersion={historyVersion}
+            />
+
             {/* 1. STUDENT PROFILE SUMMARY (Starts at 0 Exams, 0%, 0 Mistakes for Brand-New Users) */}
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">

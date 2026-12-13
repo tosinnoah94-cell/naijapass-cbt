@@ -43,6 +43,9 @@ export interface SupabaseStudentProfile {
   department: string | null;
   target_exam: string | null;
   core_subjects: string[] | null;
+  target_exam_name?: string | null;
+  target_exam_date?: string | null;
+  daily_goal_questions?: number | null;
 }
 
 export interface ProfileUpdatePayload {
@@ -51,6 +54,28 @@ export interface ProfileUpdatePayload {
   department?: string;
   target_exam?: string;
   core_subjects?: string[];
+  target_exam_name?: string | null;
+  target_exam_date?: string | null;
+  daily_goal_questions?: number | null;
+}
+
+const PROFILE_SELECT_EXTENDED: string =
+  'id, full_name, class_level, department, target_exam, core_subjects, target_exam_name, target_exam_date, daily_goal_questions';
+const PROFILE_SELECT_BASE: string =
+  'id, full_name, class_level, department, target_exam, core_subjects';
+
+function isMissingColumnError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string };
+  const code = typeof e.code === 'string' ? e.code.trim().toUpperCase() : '';
+  const msg = typeof e.message === 'string' ? e.message.toLowerCase() : '';
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    msg.includes('target_exam_name') ||
+    msg.includes('target_exam_date') ||
+    msg.includes('daily_goal_questions')
+  );
 }
 
 export interface AuthActionResult {
@@ -187,6 +212,21 @@ function syncProfileToLocalStorage(remote: SupabaseStudentProfile): void {
     completedOnboarding: true,
     updatedAtIso: new Date().toISOString(),
   });
+
+  if (
+    remote.target_exam_name ||
+    remote.target_exam_date ||
+    typeof remote.daily_goal_questions === 'number'
+  ) {
+    storageService.saveStudyGoalSettings({
+      targetExamName: remote.target_exam_name || undefined,
+      targetExamDate: remote.target_exam_date || undefined,
+      dailyGoalQuestions:
+        typeof remote.daily_goal_questions === 'number'
+          ? remote.daily_goal_questions
+          : undefined,
+    });
+  }
 }
 
 function buildFallbackProfileFromUser(
@@ -235,6 +275,8 @@ function buildFallbackProfileFromUser(
     (typeof meta.target_exam === 'string' ? meta.target_exam.trim() : '') ||
     normalizeAcademicGoal(local.academicGoal, classLevel);
 
+  const localGoal = storageService.getStudyGoalSettings();
+
   return {
     id: authUser.id,
     full_name: fullName,
@@ -242,6 +284,18 @@ function buildFallbackProfileFromUser(
     department: rawDept || appDept,
     target_exam: targetExam,
     core_subjects: coreSubjects,
+    target_exam_name:
+      overrides?.target_exam_name !== undefined
+        ? overrides.target_exam_name
+        : localGoal.targetExamName,
+    target_exam_date:
+      overrides?.target_exam_date !== undefined
+        ? overrides.target_exam_date
+        : localGoal.targetExamDate,
+    daily_goal_questions:
+      overrides?.daily_goal_questions !== undefined
+        ? overrides.daily_goal_questions
+        : localGoal.dailyGoalQuestions,
   };
 }
 
@@ -345,16 +399,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         if (!explicitSeed) {
-          const { response, sessionExpired, offline } =
+          let { response, sessionExpired, offline } =
             await executeWithJwtRetry(() =>
               supabase
                 .from('profiles')
-                .select(
-                  'id, full_name, class_level, department, target_exam, core_subjects'
-                )
+                .select(PROFILE_SELECT_EXTENDED)
                 .eq('id', authUser.id)
                 .maybeSingle()
             );
+
+          if (
+            !sessionExpired &&
+            !offline &&
+            response?.error &&
+            isMissingColumnError(response.error)
+          ) {
+            const fallbackSelect = await executeWithJwtRetry(() =>
+              supabase
+                .from('profiles')
+                .select(PROFILE_SELECT_BASE)
+                .eq('id', authUser.id)
+                .maybeSingle()
+            );
+            response = fallbackSelect.response;
+            sessionExpired = fallbackSelect.sessionExpired;
+            offline = fallbackSelect.offline;
+          }
 
           if (sessionExpired) {
             return null;
@@ -375,28 +445,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               details: fetchError.details,
             });
           } else if (existing) {
+            const existingRec = existing as unknown as Record<string, unknown>;
             const loaded: SupabaseStudentProfile = {
-              id: String(existing.id),
+              id: String(existingRec.id),
               full_name:
-                typeof existing.full_name === 'string'
-                  ? existing.full_name
+                typeof existingRec.full_name === 'string'
+                  ? existingRec.full_name
                   : null,
-              class_level: isValidClassLevel(existing.class_level)
-                ? existing.class_level
+              class_level: isValidClassLevel(
+                typeof existingRec.class_level === 'string'
+                  ? existingRec.class_level
+                  : null
+              )
+                ? (existingRec.class_level as ClassLevelId)
                 : null,
               department:
-                typeof existing.department === 'string'
-                  ? existing.department
+                typeof existingRec.department === 'string'
+                  ? existingRec.department
                   : null,
               target_exam:
-                typeof existing.target_exam === 'string'
-                  ? existing.target_exam
+                typeof existingRec.target_exam === 'string'
+                  ? existingRec.target_exam
                   : null,
-              core_subjects: Array.isArray(existing.core_subjects)
-                ? existing.core_subjects.filter(
+              core_subjects: Array.isArray(existingRec.core_subjects)
+                ? existingRec.core_subjects.filter(
                     (s: unknown): s is string => typeof s === 'string'
                   )
                 : null,
+              target_exam_name:
+                typeof existingRec.target_exam_name === 'string'
+                  ? existingRec.target_exam_name
+                  : null,
+              target_exam_date:
+                typeof existingRec.target_exam_date === 'string'
+                  ? existingRec.target_exam_date
+                  : null,
+              daily_goal_questions:
+                typeof existingRec.daily_goal_questions === 'number'
+                  ? existingRec.daily_goal_questions
+                  : null,
             };
             syncProfileToLocalStorage(loaded);
             return loaded;
@@ -405,7 +492,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // First login or sign-up: upsert the student's profile row with exact schema columns
         const seedRow = buildFallbackProfileFromUser(authUser, explicitSeed);
-        const upsertPayload = {
+        const baseUpsertPayload = {
           id: seedRow.id,
           full_name: seedRow.full_name,
           class_level: seedRow.class_level,
@@ -414,20 +501,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           core_subjects: seedRow.core_subjects,
           updated_at: new Date().toISOString(),
         };
+        const extendedUpsertPayload = {
+          ...baseUpsertPayload,
+          target_exam_name: seedRow.target_exam_name ?? null,
+          target_exam_date: seedRow.target_exam_date ?? null,
+          daily_goal_questions: seedRow.daily_goal_questions ?? null,
+        };
 
-        const {
+        let {
           response: upsertRes,
           sessionExpired: upsertExpired,
           offline: upsertOffline,
         } = await executeWithJwtRetry(() =>
           supabase
             .from('profiles')
-            .upsert(upsertPayload, { onConflict: 'id' })
-            .select(
-              'id, full_name, class_level, department, target_exam, core_subjects'
-            )
+            .upsert(extendedUpsertPayload, { onConflict: 'id' })
+            .select(PROFILE_SELECT_EXTENDED)
             .single()
         );
+
+        if (
+          !upsertExpired &&
+          !upsertOffline &&
+          upsertRes?.error &&
+          isMissingColumnError(upsertRes.error)
+        ) {
+          const fallbackUpsert = await executeWithJwtRetry(() =>
+            supabase
+              .from('profiles')
+              .upsert(baseUpsertPayload, { onConflict: 'id' })
+              .select(PROFILE_SELECT_BASE)
+              .single()
+          );
+          upsertRes = fallbackUpsert.response;
+          upsertExpired = fallbackUpsert.sessionExpired;
+          upsertOffline = fallbackUpsert.offline;
+        }
 
         if (upsertExpired) {
           return null;
@@ -445,28 +554,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
 
           if (!upsertError && upserted) {
+            const upsertedRec = upserted as unknown as Record<string, unknown>;
             const saved: SupabaseStudentProfile = {
-              id: String(upserted.id),
+              id: String(upsertedRec.id),
               full_name:
-                typeof upserted.full_name === 'string'
-                  ? upserted.full_name
+                typeof upsertedRec.full_name === 'string'
+                  ? upsertedRec.full_name
                   : seedRow.full_name,
-              class_level: isValidClassLevel(upserted.class_level)
-                ? upserted.class_level
+              class_level: isValidClassLevel(
+                typeof upsertedRec.class_level === 'string'
+                  ? upsertedRec.class_level
+                  : null
+              )
+                ? (upsertedRec.class_level as ClassLevelId)
                 : seedRow.class_level,
               department:
-                typeof upserted.department === 'string'
-                  ? upserted.department
+                typeof upsertedRec.department === 'string'
+                  ? upsertedRec.department
                   : seedRow.department,
               target_exam:
-                typeof upserted.target_exam === 'string'
-                  ? upserted.target_exam
+                typeof upsertedRec.target_exam === 'string'
+                  ? upsertedRec.target_exam
                   : seedRow.target_exam,
-              core_subjects: Array.isArray(upserted.core_subjects)
-                ? upserted.core_subjects.filter(
+              core_subjects: Array.isArray(upsertedRec.core_subjects)
+                ? upsertedRec.core_subjects.filter(
                     (s: unknown): s is string => typeof s === 'string'
                   )
                 : seedRow.core_subjects,
+              target_exam_name:
+                typeof upsertedRec.target_exam_name === 'string'
+                  ? upsertedRec.target_exam_name
+                  : seedRow.target_exam_name,
+              target_exam_date:
+                typeof upsertedRec.target_exam_date === 'string'
+                  ? upsertedRec.target_exam_date
+                  : seedRow.target_exam_date,
+              daily_goal_questions:
+                typeof upsertedRec.daily_goal_questions === 'number'
+                  ? upsertedRec.daily_goal_questions
+                  : seedRow.daily_goal_questions,
             };
             syncProfileToLocalStorage(saved);
             return saved;
@@ -958,10 +1084,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 (s): s is string => typeof s === 'string' && s.trim().length > 0
               )
             : base.core_subjects,
+        target_exam_name:
+          updates.target_exam_name !== undefined
+            ? updates.target_exam_name
+            : base.target_exam_name ?? null,
+        target_exam_date:
+          updates.target_exam_date !== undefined
+            ? updates.target_exam_date
+            : base.target_exam_date ?? null,
+        daily_goal_questions:
+          updates.daily_goal_questions !== undefined
+            ? updates.daily_goal_questions
+            : base.daily_goal_questions ?? null,
       };
 
       try {
-        const upsertPayload = {
+        const baseUpsertPayload = {
           id: nextRow.id,
           full_name: nextRow.full_name,
           class_level: nextRow.class_level,
@@ -970,17 +1108,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           core_subjects: nextRow.core_subjects,
           updated_at: new Date().toISOString(),
         };
+        const extendedUpsertPayload = {
+          ...baseUpsertPayload,
+          target_exam_name: nextRow.target_exam_name ?? null,
+          target_exam_date: nextRow.target_exam_date ?? null,
+          daily_goal_questions: nextRow.daily_goal_questions ?? null,
+        };
 
-        const { response, sessionExpired, offline } =
+        let { response, sessionExpired, offline } =
           await executeWithJwtRetry(() =>
             supabase
               .from('profiles')
-              .upsert(upsertPayload, { onConflict: 'id' })
-              .select(
-                'id, full_name, class_level, department, target_exam, core_subjects'
-              )
+              .upsert(extendedUpsertPayload, { onConflict: 'id' })
+              .select(PROFILE_SELECT_EXTENDED)
               .single()
           );
+
+        if (
+          !sessionExpired &&
+          !offline &&
+          response?.error &&
+          isMissingColumnError(response.error)
+        ) {
+          const fallbackRes = await executeWithJwtRetry(() =>
+            supabase
+              .from('profiles')
+              .upsert(baseUpsertPayload, { onConflict: 'id' })
+              .select(PROFILE_SELECT_BASE)
+              .single()
+          );
+          response = fallbackRes.response;
+          sessionExpired = fallbackRes.sessionExpired;
+          offline = fallbackRes.offline;
+        }
 
         if (sessionExpired) {
           return { error: SESSION_EXPIRED_MESSAGE, profile: null };
@@ -1013,28 +1173,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { error: formatFriendlyAuthError(error), profile: null };
         }
 
+        const dataRec = (data || {}) as unknown as Record<string, unknown>;
         const saved: SupabaseStudentProfile = {
-          id: String(data.id),
+          id: String(dataRec.id ?? nextRow.id),
           full_name:
-            typeof data.full_name === 'string'
-              ? data.full_name
+            typeof dataRec.full_name === 'string'
+              ? dataRec.full_name
               : nextRow.full_name,
-          class_level: isValidClassLevel(data.class_level)
-            ? data.class_level
+          class_level: isValidClassLevel(
+            typeof dataRec.class_level === 'string' ? dataRec.class_level : null
+          )
+            ? (dataRec.class_level as ClassLevelId)
             : nextRow.class_level,
           department:
-            typeof data.department === 'string'
-              ? data.department
+            typeof dataRec.department === 'string'
+              ? dataRec.department
               : nextRow.department,
           target_exam:
-            typeof data.target_exam === 'string'
-              ? data.target_exam
+            typeof dataRec.target_exam === 'string'
+              ? dataRec.target_exam
               : nextRow.target_exam,
-          core_subjects: Array.isArray(data.core_subjects)
-            ? data.core_subjects.filter(
+          core_subjects: Array.isArray(dataRec.core_subjects)
+            ? dataRec.core_subjects.filter(
                 (s: unknown): s is string => typeof s === 'string'
               )
             : nextRow.core_subjects,
+          target_exam_name:
+            typeof dataRec.target_exam_name === 'string'
+              ? dataRec.target_exam_name
+              : nextRow.target_exam_name,
+          target_exam_date:
+            typeof dataRec.target_exam_date === 'string'
+              ? dataRec.target_exam_date
+              : nextRow.target_exam_date,
+          daily_goal_questions:
+            typeof dataRec.daily_goal_questions === 'number'
+              ? dataRec.daily_goal_questions
+              : nextRow.daily_goal_questions,
         };
 
         if (isMountedRef.current) {

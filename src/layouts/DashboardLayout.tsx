@@ -11,11 +11,13 @@ import {
   LogIn,
   LogOut,
   Loader2,
+  MessageSquarePlus,
   RefreshCw,
   Share,
   X,
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
+import FeedbackModal from '../components/FeedbackModal';
 import { useAuth } from '../context/AuthContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { DashboardNavId, StudentProfileDemo } from '../types';
@@ -60,6 +62,15 @@ export default function DashboardLayout({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [syncPopoverOpen, setSyncPopoverOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
+
+  const handleFeedbackSubmitted = (msg: string) => {
+    setFeedbackToast(msg);
+    window.setTimeout(() => {
+      setFeedbackToast((prev) => (prev === msg ? null : prev));
+    }, 4500);
+  };
 
   const handleSignOut = async () => {
     if (signingOut) return;
@@ -145,6 +156,21 @@ export default function DashboardLayout({
                 </button>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setNotificationsOpen(false);
+                setSyncPopoverOpen(false);
+                setFeedbackOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-brand-bg hover:bg-slate-200/70 border border-slate-200/80 text-xs font-extrabold text-brand-navy transition-colors shrink-0"
+              title="Send feedback or report a bug"
+            >
+              <MessageSquarePlus className="w-4 h-4 text-brand-green shrink-0" />
+              <span className="hidden xl:inline">Feedback / Report Bug</span>
+              <span className="hidden sm:inline xl:hidden">Feedback</span>
+            </button>
 
             <div className="relative">
               <button
@@ -373,6 +399,30 @@ export default function DashboardLayout({
           {children}
         </main>
       </div>
+
+      <FeedbackModal
+        isOpen={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        onSubmitted={handleFeedbackSubmitted}
+      />
+
+      {feedbackToast && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 max-w-sm bg-brand-navy text-white px-4 py-3 rounded-2xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-bold"
+        >
+          <CheckCircle2 className="w-4 h-4 text-brand-green shrink-0" />
+          <span>{feedbackToast}</span>
+          <button
+            type="button"
+            onClick={() => setFeedbackToast(null)}
+            aria-label="Dismiss toast"
+            className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -16,15 +16,24 @@ import {
   Sparkles,
   Target,
   FileCheck2,
+  Flag,
   Loader2,
+  Share2,
   Trophy,
+  X,
 } from 'lucide-react';
 import { CBTQuestion, CBTOptionKey, CBTSubjectId } from '../../types';
 import {
   explainQuestionWithGeminiTeacher,
   GeminiQuestionExplanation,
 } from '../../services/cbtGeminiClient';
+import { storageService } from '../../services/storageService';
 import MathText from '../MathText';
+import FeedbackModal, {
+  type FeedbackPrefillContext,
+} from '../FeedbackModal';
+import ShareScoreCardModal from '../ShareScoreCardModal';
+import type { ScoreCardData } from '../../utils/scoreCardCanvas';
 
 interface ExamResultsProps {
   selectedSubjects: CBTSubjectId[];
@@ -87,7 +96,30 @@ export default function ExamResults({
     {}
   );
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [shareCardOpen, setShareCardOpen] = useState<boolean>(false);
+  const [reportContext, setReportContext] =
+    useState<FeedbackPrefillContext | null>(null);
+  const [reportToast, setReportToast] = useState<string | null>(null);
   const reviewRef = useRef<HTMLDivElement | null>(null);
+
+  const handleOpenQuestionReport = (q: CBTQuestion) => {
+    const cleanText = q.questionText.replace(/\s+/g, ' ').trim();
+    const snippet =
+      cleanText.length > 220 ? `${cleanText.slice(0, 219)}…` : cleanText;
+    setReportContext({
+      category: 'question_issue',
+      subject: q.subject,
+      topic: q.topic,
+      questionPreview: `${snippet} [Key: ${q.correctOption}]`,
+    });
+  };
+
+  const handleReportSubmitted = (msg: string) => {
+    setReportToast(msg);
+    window.setTimeout(() => {
+      setReportToast((prev) => (prev === msg ? null : prev));
+    }, 4500);
+  };
 
   const handleExplainWithGemini = async (
     q: CBTQuestion,
@@ -301,6 +333,46 @@ export default function ExamResults({
 
   const minutesSpent = Math.floor(timeSpentSeconds / 60);
   const secondsSpent = timeSpentSeconds % 60;
+
+  const scoreCardData = useMemo<ScoreCardData>(() => {
+    const profile = storageService.getStudentProfile();
+    return {
+      variant: 'exam',
+      studentName: profile.studentName || 'NaijaPass Scholar',
+      classLevel: activeClassLevel,
+      examTitle: isUtmeMock
+        ? 'JAMB UTME 4-Subject Mock'
+        : selectedSubjects.length === 1
+        ? `${selectedSubjects[0]} CBT Exam`
+        : 'NaijaPass CBT Assessment',
+      isUtmeMock,
+      utmeAggregate: utmeAggregateScore,
+      utmeRemark: utmePerformanceRemark,
+      percentage,
+      correctCount,
+      totalQuestions,
+      timeSpentLabel: `${minutesSpent}m ${secondsSpent}s`,
+      subjectRows: subjectBreakdown.map((row) => ({
+        subject: row.subject,
+        score: row.percentage,
+        maxScore: 100,
+        correct: row.correct,
+        total: row.total,
+      })),
+    };
+  }, [
+    activeClassLevel,
+    isUtmeMock,
+    selectedSubjects,
+    utmeAggregateScore,
+    utmePerformanceRemark,
+    percentage,
+    correctCount,
+    totalQuestions,
+    minutesSpent,
+    secondsSpent,
+    subjectBreakdown,
+  ]);
 
   const handleReviewExamClick = () => {
     setShowReviewSection(true);
@@ -889,6 +961,15 @@ export default function ExamResults({
 
           <button
             type="button"
+            onClick={() => setShareCardOpen(true)}
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors shadow-xs"
+          >
+            <Share2 className="w-4 h-4" />
+            <span>Share Score Card</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleReviewExamClick}
             className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-brand-navy hover:bg-slate-800 transition-colors shadow-xs"
           >
@@ -1044,32 +1125,44 @@ export default function ExamResults({
                       )}
                     </div>
 
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${
-                        isCorrect
-                          ? 'bg-brand-green/15 text-brand-green'
-                          : isUnanswered
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-rose-100 text-rose-700'
-                      }`}
-                    >
-                      {isCorrect ? (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Correct (
-                          {q.correctOption})
-                        </>
-                      ) : isUnanswered ? (
-                        <>
-                          <HelpCircle className="w-3.5 h-3.5" /> Unanswered
-                          (Correct: {q.correctOption})
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="w-3.5 h-3.5" /> Your Answer:{' '}
-                          {userAnswer} (Correct: {q.correctOption})
-                        </>
-                      )}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenQuestionReport(q)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-900 text-[11px] font-bold text-slate-500 transition-colors"
+                        title="Flag wrong answer key, typo, or formula issue"
+                      >
+                        <Flag className="w-3 h-3" />
+                        <span>Report Question</span>
+                      </button>
+
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${
+                          isCorrect
+                            ? 'bg-brand-green/15 text-brand-green'
+                            : isUnanswered
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-rose-100 text-rose-700'
+                        }`}
+                      >
+                        {isCorrect ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Correct (
+                            {q.correctOption})
+                          </>
+                        ) : isUnanswered ? (
+                          <>
+                            <HelpCircle className="w-3.5 h-3.5" /> Unanswered
+                            (Correct: {q.correctOption})
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="w-3.5 h-3.5" /> Your Answer:{' '}
+                            {userAnswer} (Correct: {q.correctOption})
+                          </>
+                        )}
+                      </span>
+                    </div>
                   </div>
 
                   <p className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed whitespace-pre-line">
@@ -1217,6 +1310,36 @@ export default function ExamResults({
               </div>
             )}
           </div>
+        </div>
+      )}
+      <ShareScoreCardModal
+        isOpen={shareCardOpen}
+        onClose={() => setShareCardOpen(false)}
+        data={scoreCardData}
+      />
+
+      <FeedbackModal
+        isOpen={Boolean(reportContext)}
+        onClose={() => setReportContext(null)}
+        initialContext={reportContext}
+        onSubmitted={handleReportSubmitted}
+      />
+
+      {reportToast && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 max-w-sm bg-brand-navy text-white px-4 py-3 rounded-2xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-bold"
+        >
+          <CheckCircle2 className="w-4 h-4 text-brand-green shrink-0" />
+          <span>{reportToast}</span>
+          <button
+            type="button"
+            onClick={() => setReportToast(null)}
+            aria-label="Dismiss toast"
+            className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>

@@ -20,6 +20,13 @@ import {
   StudySessionRecord,
 } from '../types';
 import { NAPPS_CURRICULUM_SYLLABUS } from '../data/curriculumData';
+import {
+  clampDailyGoalQuestions,
+  getDefaultExamDateForPreset,
+  getDefaultStudyGoalSettings,
+  parseLocalDateKey,
+  type StudyGoalSettings,
+} from '../utils/studyStreak';
 
 export const STORAGE_KEYS = {
   STUDENT_PROFILE: 'naijapass_cbt_student_profile_v1',
@@ -39,6 +46,7 @@ export const STORAGE_KEYS = {
   TOPIC_RECOVERY: 'naijapass_cbt_topic_recovery_v2',
   SEEN_QUESTION_STEMS: 'naijapass_cbt_seen_question_stems_v1',
   SEEN_ALOC_QUESTION_IDS: 'naijapass_cbt_seen_aloc_ids_v1',
+  STUDY_GOAL_SETTINGS: 'naijapass_cbt_study_goal_settings_v1',
 } as const;
 
 export interface PersistedPerformanceAnalytics {
@@ -273,6 +281,70 @@ export const storageService = {
       updatedAtIso: new Date().toISOString(),
     };
     safeWriteJson(STORAGE_KEYS.STUDENT_PROFILE, normalized);
+    return normalized;
+  },
+
+  // =========================================================
+  // EXAM COUNTDOWN & DAILY STUDY GOAL SETTINGS
+  // =========================================================
+  getStudyGoalSettings(): StudyGoalSettings {
+    const profile = this.getStudentProfile();
+    const defaults = getDefaultStudyGoalSettings(profile.academicGoal);
+    const stored = safeReadJson<Partial<StudyGoalSettings> | null>(
+      STORAGE_KEYS.STUDY_GOAL_SETTINGS,
+      null
+    );
+    if (!stored) return defaults;
+
+    const targetExamName =
+      typeof stored.targetExamName === 'string' && stored.targetExamName.trim()
+        ? stored.targetExamName.trim()
+        : defaults.targetExamName;
+
+    const targetExamDate =
+      typeof stored.targetExamDate === 'string' &&
+      parseLocalDateKey(stored.targetExamDate)
+        ? stored.targetExamDate.trim()
+        : getDefaultExamDateForPreset(targetExamName);
+
+    return {
+      targetExamName,
+      targetExamDate,
+      dailyGoalQuestions: clampDailyGoalQuestions(stored.dailyGoalQuestions),
+      updatedAtIso:
+        typeof stored.updatedAtIso === 'string' && stored.updatedAtIso
+          ? stored.updatedAtIso
+          : defaults.updatedAtIso,
+    };
+  },
+
+  saveStudyGoalSettings(
+    settings: Partial<StudyGoalSettings>
+  ): StudyGoalSettings {
+    const current = this.getStudyGoalSettings();
+    const targetExamName =
+      typeof settings.targetExamName === 'string' &&
+      settings.targetExamName.trim()
+        ? settings.targetExamName.trim()
+        : current.targetExamName;
+    const targetExamDate =
+      typeof settings.targetExamDate === 'string' &&
+      parseLocalDateKey(settings.targetExamDate)
+        ? settings.targetExamDate.trim()
+        : current.targetExamDate;
+    const dailyGoalQuestions =
+      settings.dailyGoalQuestions !== undefined
+        ? clampDailyGoalQuestions(settings.dailyGoalQuestions)
+        : current.dailyGoalQuestions;
+
+    const normalized: StudyGoalSettings = {
+      targetExamName,
+      targetExamDate,
+      dailyGoalQuestions,
+      updatedAtIso: new Date().toISOString(),
+    };
+    safeWriteJson(STORAGE_KEYS.STUDY_GOAL_SETTINGS, normalized);
+    notifyStorageSyncListeners();
     return normalized;
   },
 

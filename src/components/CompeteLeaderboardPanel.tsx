@@ -8,6 +8,7 @@ import {
   Medal,
   Play,
   RefreshCw,
+  Share2,
   Trophy,
   Users,
 } from 'lucide-react';
@@ -18,6 +19,8 @@ import {
   type LeaderboardPeriod,
 } from '../services/leaderboardService';
 import type { ClassLevelId, StudentOnboardingProfile } from '../types';
+import ShareScoreCardModal from './ShareScoreCardModal';
+import type { ScoreCardData } from '../utils/scoreCardCanvas';
 
 interface CompeteLeaderboardPanelProps {
   studentProfile: StudentOnboardingProfile;
@@ -61,6 +64,7 @@ export default function CompeteLeaderboardPanel({
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [shareCardOpen, setShareCardOpen] = useState<boolean>(false);
 
   const loadRankings = useCallback(async () => {
     setLoading(true);
@@ -95,6 +99,23 @@ export default function CompeteLeaderboardPanel({
   const periodLabel = period === 'week' ? 'This Week' : 'This Month';
   const chartTitle =
     period === 'week' ? 'Chart of the Week' : 'Chart of the Month';
+
+  const standingShareData = useMemo<ScoreCardData | null>(() => {
+    if (!currentUserEntry) return null;
+    return {
+      variant: 'leaderboard',
+      studentName: currentUserEntry.studentName,
+      classLevel: currentUserEntry.classLevel,
+      department: currentUserEntry.department,
+      periodTitle: chartTitle,
+      scopeLabel: classFilter === 'ALL' ? 'All Classes' : classFilter,
+      rank: currentUserEntry.rank,
+      totalPoints: currentUserEntry.totalPoints,
+      averageScore: currentUserEntry.averageScore,
+      bestScore: currentUserEntry.bestScore,
+      examsCompleted: currentUserEntry.examsCompleted,
+    };
+  }, [currentUserEntry, chartTitle, classFilter]);
 
   // Arrange podium visually on md+ as [2nd, 1st, 3rd] while keeping 1st first on mobile
   const podiumSlots = useMemo(() => {
@@ -249,39 +270,50 @@ export default function CompeteLeaderboardPanel({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 lg:min-w-[460px]">
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5">
-                <p className="text-[11px] font-semibold text-slate-500">
-                  Total Points
-                </p>
-                <p className="text-lg font-extrabold text-brand-navy tabular-nums">
-                  {currentUserEntry.totalPoints.toLocaleString()}
-                </p>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 lg:min-w-[430px]">
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Total Points
+                  </p>
+                  <p className="text-lg font-extrabold text-brand-navy tabular-nums">
+                    {currentUserEntry.totalPoints.toLocaleString()}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Avg Score
+                  </p>
+                  <p className="text-lg font-extrabold text-brand-green tabular-nums">
+                    {formatScore(currentUserEntry.averageScore)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Best Score
+                  </p>
+                  <p className="text-lg font-extrabold text-slate-900 tabular-nums">
+                    {formatScore(currentUserEntry.bestScore)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Exams Done
+                  </p>
+                  <p className="text-lg font-extrabold text-slate-900 tabular-nums">
+                    {currentUserEntry.examsCompleted}
+                  </p>
+                </div>
               </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5">
-                <p className="text-[11px] font-semibold text-slate-500">
-                  Avg Score
-                </p>
-                <p className="text-lg font-extrabold text-brand-green tabular-nums">
-                  {formatScore(currentUserEntry.averageScore)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5">
-                <p className="text-[11px] font-semibold text-slate-500">
-                  Best Score
-                </p>
-                <p className="text-lg font-extrabold text-slate-900 tabular-nums">
-                  {formatScore(currentUserEntry.bestScore)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5">
-                <p className="text-[11px] font-semibold text-slate-500">
-                  Exams Done
-                </p>
-                <p className="text-lg font-extrabold text-slate-900 tabular-nums">
-                  {currentUserEntry.examsCompleted}
-                </p>
-              </div>
+
+              <button
+                type="button"
+                onClick={() => setShareCardOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-extrabold transition-colors shrink-0"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Share Score Card</span>
+              </button>
             </div>
           </div>
         ) : (
@@ -831,6 +863,11 @@ export default function CompeteLeaderboardPanel({
           </section>
         </>
       )}
+      <ShareScoreCardModal
+        isOpen={shareCardOpen}
+        onClose={() => setShareCardOpen(false)}
+        data={standingShareData}
+      />
     </div>
   );
 }
