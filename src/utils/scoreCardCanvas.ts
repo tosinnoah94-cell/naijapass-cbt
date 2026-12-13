@@ -41,15 +41,16 @@ export type ScoreCardData = ExamScoreCardData | LeaderboardScoreCardData;
 
 const CARD_WIDTH = 1080;
 const CARD_HEIGHT = 1350;
-const NAVY = '#123D83';
-const NAVY_DARK = '#0B2757';
-const GREEN = '#19A66A';
-const GREEN_LIGHT = '#34D399';
-const SLATE_900 = '#0F172A';
-const SLATE_600 = '#475569';
-const SLATE_400 = '#94A3B8';
-const SLATE_200 = '#E2E8F0';
-const SLATE_100 = '#F1F5F9';
+const CARBON = '#09090B';
+const CARBON_ELEVATED = '#121216';
+const GREEN = '#10B981';
+const GREEN_LIGHT = '#00E599';
+const GOLD = '#F59E0B';
+const ZINC_950 = '#09090B';
+const ZINC_600 = '#52525B';
+const ZINC_400 = '#A1A1AA';
+const ZINC_200 = '#E4E4E7';
+const ZINC_100 = '#F4F4F5';
 const BRAND_URL = 'naijapass-cbt.vercel.app';
 
 const FONT_FAMILY =
@@ -141,16 +142,16 @@ function drawStatTile(
   h: number,
   label: string,
   value: string,
-  accentColor: string = NAVY
+  accentColor: string = ZINC_950
 ): void {
   drawRoundedRect(ctx, x, y, w, h, 24);
-  ctx.fillStyle = SLATE_100;
+  ctx.fillStyle = ZINC_100;
   ctx.fill();
-  ctx.strokeStyle = SLATE_200;
+  ctx.strokeStyle = ZINC_200;
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  ctx.fillStyle = SLATE_600;
+  ctx.fillStyle = ZINC_600;
   ctx.font = `700 22px ${FONT_FAMILY}`;
   ctx.textAlign = 'left';
   ctx.fillText(label.toUpperCase(), x + 28, y + 48);
@@ -169,21 +170,21 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
     throw new Error('Could not initialize HTML5 canvas for score card.');
   }
 
-  // 1. Background Navy Gradient
+  // 1. Background Carbon Black Gradient
   const bgGrad = ctx.createLinearGradient(0, 0, CARD_WIDTH, CARD_HEIGHT);
-  bgGrad.addColorStop(0, NAVY);
-  bgGrad.addColorStop(1, NAVY_DARK);
+  bgGrad.addColorStop(0, CARBON_ELEVATED);
+  bgGrad.addColorStop(1, CARBON);
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
 
-  // Subtle decorative geometry
+  // Subtle Electric Emerald mist glow
   ctx.save();
-  ctx.fillStyle = 'rgba(25, 166, 106, 0.14)';
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
   ctx.beginPath();
   ctx.arc(CARD_WIDTH - 90, 120, 260, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
   ctx.beginPath();
   ctx.arc(110, CARD_HEIGHT - 160, 290, 0, Math.PI * 2);
   ctx.fill();
@@ -250,7 +251,7 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
       : data.examTitle.toUpperCase();
   ctx.fillText(truncateText(ctx, kicker, innerW), innerX, cardY + 64);
 
-  ctx.fillStyle = SLATE_900;
+  ctx.fillStyle = ZINC_950;
   ctx.font = `900 46px ${FONT_FAMILY}`;
   ctx.fillText(
     truncateText(ctx, data.studentName || 'NaijaPass Scholar', innerW),
@@ -258,7 +259,7 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
     cardY + 122
   );
 
-  ctx.fillStyle = SLATE_600;
+  ctx.fillStyle = ZINC_600;
   ctx.font = `600 24px ${FONT_FAMILY}`;
   const subMeta =
     data.variant === 'leaderboard'
@@ -274,20 +275,21 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
 
   drawRoundedRect(ctx, heroX, heroY, heroW, heroH, 32);
   const heroGrad = ctx.createLinearGradient(heroX, heroY, heroX + heroW, heroY + heroH);
-  heroGrad.addColorStop(0, NAVY);
-  heroGrad.addColorStop(1, '#1A4FA3');
+  heroGrad.addColorStop(0, CARBON_ELEVATED);
+  heroGrad.addColorStop(1, CARBON);
   ctx.fillStyle = heroGrad;
   ctx.fill();
 
-  // Subtle emerald stripe on left of hero banner
+  // Subtle accent stripe on left of hero banner
   drawRoundedRect(ctx, heroX, heroY, 16, heroH, 8);
-  ctx.fillStyle = GREEN;
+  ctx.fillStyle =
+    data.variant === 'exam' && data.isUtmeMock ? GOLD : GREEN;
   ctx.fill();
 
   if (data.variant === 'exam') {
     if (data.isUtmeMock && typeof data.utmeAggregate === 'number') {
       ctx.textAlign = 'left';
-      ctx.fillStyle = GREEN_LIGHT;
+      ctx.fillStyle = GOLD;
       ctx.font = `800 22px ${FONT_FAMILY}`;
       ctx.fillText('JAMB UTME AGGREGATE SCORE', heroX + 48, heroY + 56);
 
@@ -382,7 +384,7 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
 
   if (data.variant === 'exam' && data.subjectRows.length > 1) {
     ctx.textAlign = 'left';
-    ctx.fillStyle = SLATE_600;
+    ctx.fillStyle = ZINC_600;
     ctx.font = `800 22px ${FONT_FAMILY}`;
     ctx.fillText(
       data.isUtmeMock
@@ -399,15 +401,15 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
     rowsToShow.forEach((row, index) => {
       const ry = sectionY + 46 + index * (rowHeight + rowGap);
       drawRoundedRect(ctx, innerX, ry, innerW, rowHeight, 22);
-      ctx.fillStyle = SLATE_100;
+      ctx.fillStyle = ZINC_100;
       ctx.fill();
-      ctx.strokeStyle = SLATE_200;
+      ctx.strokeStyle = ZINC_200;
       ctx.lineWidth = 2;
       ctx.stroke();
 
       // Subject name
       ctx.textAlign = 'left';
-      ctx.fillStyle = NAVY;
+      ctx.fillStyle = ZINC_950;
       ctx.font = `800 28px ${FONT_FAMILY}`;
       ctx.fillText(
         truncateText(ctx, row.subject, innerW - 240),
@@ -440,7 +442,7 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
     });
   } else if (data.variant === 'exam') {
     ctx.textAlign = 'left';
-    ctx.fillStyle = SLATE_600;
+    ctx.fillStyle = ZINC_600;
     ctx.font = `800 22px ${FONT_FAMILY}`;
     ctx.fillText('PERFORMANCE HIGHLIGHTS', innerX, sectionY + 22);
 
@@ -451,7 +453,7 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
     const row2Y = row1Y + tileH + tileGap;
 
     const subjectName = data.subjectRows[0]?.subject || 'CBT Practice';
-    drawStatTile(ctx, innerX, row1Y, tileW, tileH, 'Subject', subjectName, NAVY);
+    drawStatTile(ctx, innerX, row1Y, tileW, tileH, 'Subject', subjectName, ZINC_950);
     drawStatTile(
       ctx,
       innerX + tileW + tileGap,
@@ -480,11 +482,11 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
       tileH,
       'Time Spent',
       data.timeSpentLabel,
-      NAVY
+      ZINC_950
     );
   } else {
     ctx.textAlign = 'left';
-    ctx.fillStyle = SLATE_600;
+    ctx.fillStyle = ZINC_600;
     ctx.font = `800 22px ${FONT_FAMILY}`;
     ctx.fillText('SCHOLAR PERFORMANCE STATS', innerX, sectionY + 22);
 
@@ -519,7 +521,7 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
       tileH,
       'Best Score',
       bestLabel,
-      NAVY
+      ZINC_950
     );
     drawStatTile(
       ctx,
@@ -529,7 +531,7 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
       tileH,
       'Exams Completed',
       String(data.examsCompleted),
-      NAVY
+      ZINC_950
     );
     drawStatTile(
       ctx,
@@ -545,7 +547,7 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
 
   // Subtle verification line at bottom of white card
   ctx.textAlign = 'center';
-  ctx.fillStyle = SLATE_400;
+  ctx.fillStyle = ZINC_400;
   ctx.font = `600 20px ${FONT_FAMILY}`;
   ctx.fillText(
     'Generated on NaijaPass CBT — Nigerian JAMB UTME, WAEC & NECO Practice Platform',
@@ -553,7 +555,7 @@ export function renderScoreCardToDataUrl(data: ScoreCardData): string {
     cardY + cardH - 36
   );
 
-  // 6. Brand Footer on Navy Canvas
+  // 6. Brand Footer on Carbon Canvas
   ctx.textAlign = 'center';
   ctx.fillStyle = GREEN_LIGHT;
   ctx.font = `900 34px ${FONT_FAMILY}`;

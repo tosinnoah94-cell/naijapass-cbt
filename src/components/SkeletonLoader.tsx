@@ -19,8 +19,8 @@ export default function SkeletonLoader({
       aria-label={message}
     >
       {message && (
-        <div className="flex items-center justify-center gap-2 text-xs font-bold text-slate-500 pb-2">
-          <div className="w-4 h-4 rounded-full border-2 border-brand-green border-t-transparent animate-spin" />
+        <div className="flex items-center justify-center gap-2.5 text-xs font-bold text-zinc-600 dark:text-zinc-300 pb-2">
+          <div className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
           <span>{message}</span>
         </div>
       )}
@@ -30,12 +30,12 @@ export default function SkeletonLoader({
           {[...Array(5)].map((_, i) => (
             <div
               key={i}
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 h-24 flex items-center gap-3.5"
+              className="liquid-glass p-5 rounded-2xl h-24 flex items-center gap-3.5"
             >
-              <div className="w-11 h-11 rounded-xl bg-slate-200 shrink-0" />
+              <div className="w-11 h-11 rounded-xl bg-zinc-200 dark:bg-white/10 shrink-0" />
               <div className="space-y-2 flex-1">
-                <div className="w-16 h-3 bg-slate-200 rounded" />
-                <div className="w-12 h-5 bg-slate-200 rounded" />
+                <div className="w-16 h-3 bg-zinc-200 dark:bg-white/10 rounded" />
+                <div className="w-12 h-5 bg-zinc-300 dark:bg-white/15 rounded" />
               </div>
             </div>
           ))}
@@ -47,40 +47,40 @@ export default function SkeletonLoader({
           {[...Array(count)].map((_, i) => (
             <div
               key={i}
-              className="rounded-3xl border border-slate-200 bg-white p-6 h-64 flex flex-col justify-between"
+              className="liquid-glass rounded-3xl p-6 h-64 flex flex-col justify-between"
             >
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <div className="w-12 h-6 bg-slate-200 rounded-xl" />
-                  <div className="w-20 h-6 bg-slate-200 rounded-full" />
+                  <div className="w-12 h-6 bg-zinc-200 dark:bg-white/10 rounded-xl" />
+                  <div className="w-20 h-6 bg-zinc-200 dark:bg-white/10 rounded-full" />
                 </div>
                 <div className="space-y-2">
-                  <div className="w-3/4 h-5 bg-slate-200 rounded" />
-                  <div className="w-1/2 h-4 bg-slate-200 rounded" />
+                  <div className="w-3/4 h-5 bg-zinc-300 dark:bg-white/15 rounded" />
+                  <div className="w-1/2 h-4 bg-zinc-200 dark:bg-white/10 rounded" />
                 </div>
-                <div className="w-full h-2 bg-slate-100 rounded-full" />
+                <div className="w-full h-2 bg-zinc-200 dark:bg-white/10 rounded-full" />
               </div>
-              <div className="w-full h-10 bg-slate-200 rounded-xl" />
+              <div className="w-full h-10 bg-zinc-200 dark:bg-white/10 rounded-xl" />
             </div>
           ))}
         </div>
       )}
 
       {type === 'question' && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-8 space-y-6">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-            <div className="w-32 h-6 bg-slate-200 rounded-xl" />
-            <div className="w-28 h-8 bg-slate-200 rounded-xl" />
+        <div className="liquid-glass-matte rounded-3xl p-8 space-y-6">
+          <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-white/10">
+            <div className="w-32 h-6 bg-zinc-200 dark:bg-white/10 rounded-xl" />
+            <div className="w-28 h-8 bg-zinc-200 dark:bg-white/10 rounded-xl" />
           </div>
           <div className="space-y-3">
-            <div className="w-full h-6 bg-slate-200 rounded" />
-            <div className="w-5/6 h-6 bg-slate-200 rounded" />
+            <div className="w-full h-6 bg-zinc-300 dark:bg-white/15 rounded" />
+            <div className="w-5/6 h-6 bg-zinc-200 dark:bg-white/10 rounded" />
           </div>
           <div className="space-y-3 pt-4">
             {[...Array(4)].map((_, i) => (
               <div
                 key={i}
-                className="w-full h-14 bg-slate-100 rounded-2xl border border-slate-200"
+                className="w-full h-14 bg-zinc-100 dark:bg-white/5 rounded-2xl border border-zinc-200 dark:border-white/10"
               />
             ))}
           </div>
@@ -88,16 +88,16 @@ export default function SkeletonLoader({
       )}
 
       {type === 'chart' && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 h-72 flex flex-col justify-between">
+        <div className="liquid-glass rounded-3xl p-6 h-72 flex flex-col justify-between">
           <div className="flex justify-between items-center">
-            <div className="w-40 h-5 bg-slate-200 rounded" />
-            <div className="w-24 h-5 bg-slate-200 rounded" />
+            <div className="w-40 h-5 bg-zinc-300 dark:bg-white/15 rounded" />
+            <div className="w-24 h-5 bg-zinc-200 dark:bg-white/10 rounded" />
           </div>
           <div className="flex items-end justify-between gap-3 h-40 pt-4">
             {[...Array(6)].map((_, i) => (
               <div
                 key={i}
-                className="w-full bg-slate-100 rounded-t-xl"
+                className="w-full bg-zinc-200 dark:bg-white/10 rounded-t-xl"
                 style={{ height: `${(i % 3) * 25 + 40}%` }}
               />
             ))}

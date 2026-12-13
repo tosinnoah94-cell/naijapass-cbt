@@ -33,6 +33,7 @@ import FeedbackModal, {
   type FeedbackPrefillContext,
 } from '../FeedbackModal';
 import ShareScoreCardModal from '../ShareScoreCardModal';
+import BackButton from '../BackButton';
 import type { ScoreCardData } from '../../utils/scoreCardCanvas';
 
 interface ExamResultsProps {
@@ -437,10 +438,27 @@ export default function ExamResults({
 
   return (
     <div className="max-w-5xl mx-auto space-y-8">
+      {/* Top-Left Back to Dashboard Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BackButton label="Back to Dashboard" to="/dashboard" />
+        <button
+          type="button"
+          onClick={onReconfigure}
+          className="liquid-btn-ghost inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold"
+        >
+          <Settings2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          <span>New CBT Setup</span>
+        </button>
+      </div>
+
       {/* Top Score Summary Banner */}
-      <div className="bg-brand-navy text-white rounded-3xl p-6 sm:p-8 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-2.5">
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-brand-green text-xs font-extrabold">
+      <div className="liquid-glass-elevated relative overflow-hidden rounded-3xl p-6 sm:p-8 border-emerald-300 dark:border-emerald-500/20 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-emerald-50 dark:bg-emerald-500/15 blur-3xl"
+        />
+        <div className="relative space-y-2.5">
+          <span className="liquid-pill inline-flex items-center gap-2 px-3 py-1 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">
             {isUtmeMock ? (
               <>
                 <Trophy className="w-4 h-4" /> Official JAMB UTME 4-Subject Mock Report
@@ -451,12 +469,12 @@ export default function ExamResults({
               </>
             )}
           </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-white tracking-tight">
             {isUtmeMock ? 'UTME Mock Examination Completed' : 'Examination Completed'}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-200 max-w-xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 max-w-xl leading-relaxed">
             Subjects Tested:{' '}
-            <strong className="text-white">
+            <strong className="text-zinc-950 dark:text-white">
               {selectedSubjects.join(', ')}
             </strong>
             .{' '}
@@ -466,55 +484,55 @@ export default function ExamResults({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3.5 shrink-0">
+        <div className="relative flex flex-wrap items-center gap-3.5 shrink-0">
           {isUtmeMock && utmeAggregateScore !== null ? (
             <>
-              <div className="bg-brand-green rounded-2xl p-5 text-center min-w-[164px] shadow-sm">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/90">
+              <div className="bg-amber-50 dark:bg-amber-500/15 border border-amber-400/70 dark:border-amber-400/45 rounded-2xl p-5 text-center min-w-[164px] shadow-glow-gold">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                   UTME Aggregate
                 </p>
-                <p className="text-3xl sm:text-4xl font-extrabold mt-1 text-white">
+                <p className="text-3xl sm:text-4xl font-extrabold mt-1 text-zinc-950 dark:text-white tabular-nums">
                   {utmeAggregateScore}{' '}
-                  <span className="text-lg text-white/80">/ 400</span>
+                  <span className="text-lg text-amber-600 dark:text-amber-400">/ 400</span>
                 </p>
-                <p className="text-[11px] font-bold text-white/95 mt-1">
+                <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-1">
                   {utmePerformanceRemark}
                 </p>
               </div>
 
-              <div className="bg-white/10 border border-white/15 rounded-2xl p-5 text-center min-w-[138px]">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-brand-green">
+              <div className="bg-zinc-50 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/15 backdrop-blur-md rounded-2xl p-5 text-center min-w-[138px]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                   Overall Accuracy
                 </p>
-                <p className="text-3xl sm:text-4xl font-extrabold mt-1">
+                <p className="text-3xl sm:text-4xl font-extrabold mt-1 text-zinc-950 dark:text-white tabular-nums">
                   {percentage}%
                 </p>
-                <p className="text-xs text-slate-300 mt-1">
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 mt-1 tabular-nums">
                   {correctCount} / {totalQuestions} Correct
                 </p>
               </div>
             </>
           ) : (
             <>
-              <div className="bg-white/10 border border-white/15 rounded-2xl p-5 text-center min-w-[140px]">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-brand-green">
+              <div className="bg-zinc-50 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/15 backdrop-blur-md rounded-2xl p-5 text-center min-w-[140px]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                   Total Score
                 </p>
-                <p className="text-3xl sm:text-4xl font-extrabold mt-1">
+                <p className="text-3xl sm:text-4xl font-extrabold mt-1 text-zinc-950 dark:text-white tabular-nums">
                   {correctCount}{' '}
-                  <span className="text-lg text-slate-300">/ {totalQuestions}</span>
+                  <span className="text-lg text-zinc-500 dark:text-zinc-400">/ {totalQuestions}</span>
                 </p>
-                <p className="text-xs text-slate-300 mt-1">Questions Correct</p>
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 mt-1">Questions Correct</p>
               </div>
 
-              <div className="bg-brand-green rounded-2xl p-5 text-center min-w-[140px] shadow-sm">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/90">
+              <div className="bg-emerald-600 dark:bg-emerald-500 border border-emerald-700 dark:border-emerald-400/50 rounded-2xl p-5 text-center min-w-[140px] shadow-glow-emerald">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-50 dark:text-[#02130C]/80">
                   Overall Score
                 </p>
-                <p className="text-3xl sm:text-4xl font-extrabold mt-1 text-white">
+                <p className="text-3xl sm:text-4xl font-extrabold mt-1 text-white dark:text-[#02130C] tabular-nums">
                   {percentage}%
                 </p>
-                <p className="text-xs text-white/90 mt-1">Accuracy Rate</p>
+                <p className="text-xs font-semibold text-emerald-50/95 dark:text-[#02130C]/80 mt-1">Accuracy Rate</p>
               </div>
             </>
           )}
@@ -523,53 +541,53 @@ export default function ExamResults({
 
       {/* 4 Core Automatic Marking Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-brand-green/15 text-brand-green flex items-center justify-center shrink-0">
+        <div className="liquid-glass p-5 rounded-2xl flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-500">Correct Answers</p>
-            <p className="text-xl font-extrabold text-brand-navy">
+            <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">Correct Answers</p>
+            <p className="text-xl font-extrabold text-zinc-950 dark:text-white tabular-nums">
               {correctCount}
             </p>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+        <div className="liquid-glass p-5 rounded-2xl flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-300 dark:border-red-500/25 text-red-700 dark:text-red-400 flex items-center justify-center shrink-0">
             <XCircle className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-500">
+            <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
               Incorrect Answers
             </p>
-            <p className="text-xl font-extrabold text-brand-navy">
+            <p className="text-xl font-extrabold text-zinc-950 dark:text-white tabular-nums">
               {incorrectCount}
             </p>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+        <div className="liquid-glass p-5 rounded-2xl flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/25 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
             <HelpCircle className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-500">
+            <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
               Unanswered Questions
             </p>
-            <p className="text-xl font-extrabold text-brand-navy">
+            <p className="text-xl font-extrabold text-zinc-950 dark:text-white tabular-nums">
               {unansweredCount}
             </p>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-brand-navy/10 text-brand-navy flex items-center justify-center shrink-0">
+        <div className="liquid-glass p-5 rounded-2xl flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-500">Time Spent</p>
-            <p className="text-xl font-extrabold text-brand-navy">
+            <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">Time Spent</p>
+            <p className="text-xl font-extrabold text-zinc-950 dark:text-white tabular-nums">
               {minutesSpent}m {secondsSpent}s
             </p>
           </div>
@@ -577,23 +595,23 @@ export default function ExamResults({
       </div>
 
       {/* Subject-by-Subject Performance Breakdown */}
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+      <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-white/10">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-brand-navy/10 text-brand-navy flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
               {isUtmeMock ? (
-                <Trophy className="w-5 h-5 text-brand-green" />
+                <Trophy className="w-5 h-5" />
               ) : (
                 <BarChart3 className="w-5 h-5" />
               )}
             </div>
             <div>
-              <h2 className="text-lg font-extrabold text-brand-navy">
+              <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white">
                 {isUtmeMock
                   ? 'UTME Subject-by-Subject Score Card (/100 Each)'
                   : 'Subject-by-Subject Performance'}
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 {isUtmeMock
                   ? 'Normalized JAMB UTME score out of 100 per subject summing to your /400 aggregate'
                   : `Sequential score breakdown across your selected ${activeClassLevel} subject combination`}
@@ -602,8 +620,9 @@ export default function ExamResults({
           </div>
 
           {isUtmeMock && utmeAggregateScore !== null && (
-            <span className="px-3.5 py-1.5 rounded-xl bg-brand-navy text-white text-xs font-extrabold">
-              Total Aggregate: <span className="text-brand-green">{utmeAggregateScore} / 400</span>
+            <span className="px-3.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-zinc-950 dark:text-white text-xs font-extrabold tabular-nums">
+              Total Aggregate:{' '}
+              <span className="text-emerald-700 dark:text-emerald-300">{utmeAggregateScore} / 400</span>
             </span>
           )}
         </div>
@@ -612,37 +631,37 @@ export default function ExamResults({
           {subjectBreakdown.map((row) => (
             <div
               key={row.subject}
-              className="p-5 rounded-2xl bg-brand-bg/70 border border-slate-200/80 space-y-3"
+              className="p-5 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                     Questions {row.startQuestionNumber}–{row.endQuestionNumber}
                   </span>
-                  <h3 className="text-base font-extrabold text-brand-navy">
+                  <h3 className="text-base font-extrabold text-zinc-950 dark:text-white">
                     {row.subject}
                   </h3>
                 </div>
-                <div className="text-right">
+                <div className="text-right tabular-nums">
                   {isUtmeMock ? (
                     <>
-                      <span className="text-xl font-extrabold text-brand-navy">
+                      <span className="text-xl font-extrabold text-zinc-950 dark:text-white">
                         {row.percentage}
-                        <span className="text-xs font-bold text-slate-500">
+                        <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
                           {' '}
                           / 100
                         </span>
                       </span>
-                      <span className="block text-xs font-bold text-brand-green">
+                      <span className="block text-xs font-bold text-emerald-700 dark:text-emerald-300">
                         {row.correct} / {row.total} raw correct
                       </span>
                     </>
                   ) : (
                     <>
-                      <span className="text-lg font-extrabold text-brand-navy">
+                      <span className="text-lg font-extrabold text-zinc-950 dark:text-white">
                         {row.correct} / {row.total}
                       </span>
-                      <span className="block text-xs font-extrabold text-brand-green">
+                      <span className="block text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
                         {row.percentage}%
                       </span>
                     </>
@@ -650,21 +669,21 @@ export default function ExamResults({
                 </div>
               </div>
 
-              <div className="w-full h-2.5 bg-white rounded-full overflow-hidden border border-slate-200/70">
+              <div className="w-full h-2.5 bg-black/70 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10">
                 <div
-                  className="h-full bg-brand-green rounded-full transition-all duration-500"
+                  className="h-full bg-emerald-600 dark:bg-emerald-500 rounded-full transition-all duration-500 shadow-[0_0_12px_rgba(16,185,129,0.5)]"
                   style={{ width: `${row.percentage}%` }}
                 />
               </div>
 
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-600 pt-1">
-                <span className="text-brand-green">
+              <div className="flex items-center justify-between text-xs font-semibold pt-1 tabular-nums">
+                <span className="text-emerald-700 dark:text-emerald-300">
                   ✓ {row.correct} Correct
                 </span>
-                <span className="text-rose-600">
+                <span className="text-red-700 dark:text-red-400">
                   ✗ {row.incorrect} Incorrect
                 </span>
-                <span className="text-amber-700">
+                <span className="text-amber-700 dark:text-amber-300">
                   • {row.unanswered} Unanswered
                 </span>
               </div>
@@ -674,25 +693,25 @@ export default function ExamResults({
       </section>
 
       {/* Topic Performance Breakdown with Visual Progress Bars */}
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+      <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-white/10">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-brand-green/15 text-brand-green flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
               <Target className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-extrabold text-brand-navy">
+              <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white">
                 Topic Performance Analytics ({topicBreakdown.length} Syllabus
                 Topics Tested)
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Accuracy breakdown across every {activeClassLevel} curriculum
                 topic encountered in this examination
               </p>
             </div>
           </div>
 
-          <span className="text-xs font-bold text-slate-500">
+          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
             Click any topic card to filter question review
           </span>
         </div>
@@ -703,15 +722,15 @@ export default function ExamResults({
             const isModerate =
               item.accuracyPercentage >= 50 && item.accuracyPercentage < 70;
             const barColor = isStrong
-              ? 'bg-brand-green'
+              ? 'bg-emerald-600 dark:bg-emerald-500'
               : isModerate
-              ? 'bg-amber-500'
-              : 'bg-rose-500';
+              ? 'bg-amber-500 dark:bg-amber-400'
+              : 'bg-red-600 dark:bg-red-500';
             const badgeColor = isStrong
-              ? 'bg-brand-green/15 text-brand-green'
+              ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30'
               : isModerate
-              ? 'bg-amber-100 text-amber-800'
-              : 'bg-rose-100 text-rose-700';
+              ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30'
+              : 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400 border border-red-300 dark:border-red-500/30';
 
             return (
               <button
@@ -720,20 +739,20 @@ export default function ExamResults({
                 onClick={() =>
                   handleJumpToTopicReview(item.subject, item.topic)
                 }
-                className="p-4 rounded-2xl bg-brand-bg/60 hover:bg-brand-bg border border-slate-200/80 hover:border-brand-navy/40 text-left transition-all space-y-3"
+                className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/[0.08] border border-zinc-200 dark:border-white/10 hover:border-emerald-400 dark:hover:border-emerald-500/40 text-left transition-all space-y-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
-                    <span className="inline-block px-2 py-0.5 rounded bg-brand-navy text-white text-[10px] font-extrabold">
+                    <span className="inline-block px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
                       {item.subject}
                     </span>
-                    <h3 className="text-xs sm:text-sm font-extrabold text-brand-navy leading-snug">
+                    <h3 className="text-xs sm:text-sm font-extrabold text-zinc-950 dark:text-white leading-snug">
                       {item.topic}
                     </h3>
                   </div>
 
-                  <div className="text-right shrink-0">
-                    <span className="text-sm font-extrabold text-brand-navy block">
+                  <div className="text-right shrink-0 tabular-nums">
+                    <span className="text-sm font-extrabold text-zinc-950 dark:text-white block">
                       {item.correct}/{item.total}
                     </span>
                     <span
@@ -745,20 +764,20 @@ export default function ExamResults({
                 </div>
 
                 {/* Visual Progress Bar */}
-                <div className="w-full h-2 bg-white rounded-full overflow-hidden border border-slate-200/80">
+                <div className="w-full h-2 bg-black/70 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${barColor}`}
                     style={{ width: `${item.accuracyPercentage}%` }}
                   />
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
                   <span>
                     Attempted: {item.attempted}/{item.total}
                   </span>
                   <span>Correct: {item.correct}</span>
                   {item.unanswered > 0 && (
-                    <span className="text-amber-700">
+                    <span className="text-amber-700 dark:text-amber-300">
                       Skipped: {item.unanswered}
                     </span>
                   )}
@@ -772,17 +791,17 @@ export default function ExamResults({
       {/* Strengths, Weaknesses & Study Recommendations Grid */}
       <div className="grid lg:grid-cols-12 gap-6 items-stretch">
         {/* Strongest Topics */}
-        <section className="lg:col-span-4 bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs flex flex-col justify-between space-y-4">
+        <section className="lg:col-span-4 liquid-glass rounded-3xl p-6 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-              <div className="w-8 h-8 rounded-xl bg-brand-green/15 text-brand-green flex items-center justify-center">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-200 dark:border-white/10">
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
                 <TrendingUp className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-base font-extrabold text-brand-navy">
+                <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
                   Strongest Topics
                 </h2>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   Syllabus units with ≥ 70% accuracy
                 </p>
               </div>
@@ -793,27 +812,27 @@ export default function ExamResults({
                 {strongestTopics.map((item) => (
                   <li
                     key={item.key}
-                    className="p-3 rounded-xl bg-brand-green/5 border border-brand-green/25 flex items-start justify-between gap-2 text-xs"
+                    className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 flex items-start justify-between gap-2 text-xs"
                   >
-                    <div className="font-bold text-brand-navy leading-snug">
+                    <div className="font-bold text-zinc-950 dark:text-white leading-snug">
                       <span className="mr-1.5" aria-hidden="true">
                         ✅
                       </span>
                       <span>{item.topic}</span>
                       {selectedSubjects.length > 1 && (
-                        <span className="block text-[10px] font-semibold text-slate-500 ml-5">
+                        <span className="block text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 ml-5">
                           {item.subject}
                         </span>
                       )}
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-brand-green text-white text-[11px] font-extrabold shrink-0">
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold shrink-0 tabular-nums">
                       {item.correct}/{item.total} ({item.accuracyPercentage}%)
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <div className="p-4 rounded-2xl bg-brand-bg/60 text-xs font-semibold text-slate-500">
+              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                 No topics reached the 70% mastery threshold on this attempt.
                 Review the explanations below or open the Study Assistant to
                 build mastery.
@@ -823,17 +842,17 @@ export default function ExamResults({
         </section>
 
         {/* Needs Improvement */}
-        <section className="lg:col-span-4 bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs flex flex-col justify-between space-y-4">
+        <section className="lg:col-span-4 liquid-glass rounded-3xl p-6 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-              <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-200 dark:border-white/10">
+              <div className="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-300 dark:border-red-500/25 text-red-700 dark:text-red-400 flex items-center justify-center">
                 <AlertTriangle className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-base font-extrabold text-brand-navy">
+                <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
                   Needs Improvement
                 </h2>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   Syllabus units scoring below 70%
                 </p>
               </div>
@@ -844,15 +863,15 @@ export default function ExamResults({
                 {weakTopics.map((item) => (
                   <li
                     key={item.key}
-                    className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 flex items-start justify-between gap-2 text-xs"
+                    className="p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-300 dark:border-red-500/25 flex items-start justify-between gap-2 text-xs"
                   >
-                    <div className="font-bold text-slate-800 leading-snug">
+                    <div className="font-bold text-zinc-950 dark:text-white leading-snug">
                       <span className="mr-1.5" aria-hidden="true">
                         ❌
                       </span>
                       <span>{item.topic}</span>
                       {selectedSubjects.length > 1 && (
-                        <span className="block text-[10px] font-semibold text-slate-500 ml-5">
+                        <span className="block text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 ml-5">
                           {item.subject}
                         </span>
                       )}
@@ -860,7 +879,7 @@ export default function ExamResults({
                     <button
                       type="button"
                       onClick={() => handleLaunchStudyAssistantForTopic(item)}
-                      className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-brand-navy text-white text-[10px] font-extrabold shrink-0 transition-colors"
+                      className="px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-500/85 hover:bg-emerald-500 text-zinc-950 dark:text-white text-[10px] font-extrabold shrink-0 transition-colors tabular-nums"
                     >
                       {item.accuracyPercentage}% • Study
                     </button>
@@ -868,7 +887,7 @@ export default function ExamResults({
                 ))}
               </ul>
             ) : (
-              <div className="p-4 rounded-2xl bg-brand-green/10 border border-brand-green/30 text-xs font-bold text-brand-navy">
+              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 text-xs font-bold text-emerald-700 dark:text-emerald-300">
                 Outstanding performance! You achieved 70% or higher across every
                 topic tested in this session.
               </div>
@@ -877,17 +896,17 @@ export default function ExamResults({
         </section>
 
         {/* Actionable Study Recommendations */}
-        <section className="lg:col-span-4 bg-brand-navy text-white rounded-3xl p-6 shadow-xs flex flex-col justify-between space-y-4">
+        <section className="lg:col-span-4 liquid-glass-elevated border-emerald-300 dark:border-emerald-500/25 rounded-3xl p-6 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-white/15">
-              <div className="w-8 h-8 rounded-xl bg-brand-green text-white flex items-center justify-center">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-200 dark:border-white/10">
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-base font-extrabold text-white">
+                <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
                   Recommended Focus
                 </h2>
-                <p className="text-[11px] text-slate-300">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   Personalized revision plan from weak topics
                 </p>
               </div>
@@ -898,9 +917,9 @@ export default function ExamResults({
                 {studyRecommendations.map((rec) => (
                   <li
                     key={rec.key}
-                    className="p-3 rounded-xl bg-white/10 border border-white/10 space-y-2"
+                    className="p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 space-y-2"
                   >
-                    <p className="font-semibold text-slate-100 leading-relaxed">
+                    <p className="font-semibold text-zinc-800 dark:text-zinc-200 leading-relaxed">
                       • {rec.message}
                     </p>
                     <div className="flex items-center justify-between gap-2 pt-1">
@@ -909,14 +928,14 @@ export default function ExamResults({
                         onClick={() =>
                           handleJumpToTopicReview(rec.subject, rec.topic)
                         }
-                        className="text-[11px] font-extrabold text-slate-300 hover:text-white hover:underline"
+                        className="text-[11px] font-extrabold text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:underline"
                       >
                         Inspect missed questions →
                       </button>
                       <button
                         type="button"
                         onClick={() => handleLaunchStudyAssistantForTopic(rec)}
-                        className="text-[11px] font-extrabold text-brand-green hover:underline"
+                        className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline"
                       >
                         Open in Study Assistant →
                       </button>
@@ -925,7 +944,7 @@ export default function ExamResults({
                 ))}
               </ul>
             ) : (
-              <div className="p-4 rounded-2xl bg-white/10 text-xs text-slate-200 leading-relaxed">
+              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
                 • You demonstrated strong mastery across all tested{' '}
                 {activeClassLevel} topics. Use the Study Assistant to generate
                 flashcards or summary notes for your next syllabus unit.
@@ -936,7 +955,7 @@ export default function ExamResults({
           <button
             type="button"
             onClick={() => handleLaunchStudyAssistantForTopic()}
-            className="w-full py-2.5 px-4 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-extrabold transition-colors flex items-center justify-center gap-2"
+            className="liquid-btn-primary w-full py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>Study Weak Topics in Assistant</span>
@@ -945,12 +964,12 @@ export default function ExamResults({
       </div>
 
       {/* Primary Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-3xl border border-slate-200/90 shadow-xs">
+      <div className="liquid-glass flex flex-wrap items-center justify-between gap-4 p-5 rounded-3xl">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => handleLaunchStudyAssistantForTopic()}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-brand-green hover:bg-brand-greenDark transition-colors shadow-xs"
+            className="liquid-btn-primary inline-flex items-center gap-2 px-6 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
           >
             <Sparkles className="w-4 h-4" />
             <span>
@@ -962,16 +981,16 @@ export default function ExamResults({
           <button
             type="button"
             onClick={() => setShareCardOpen(true)}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors shadow-xs"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/20 hover:bg-emerald-100 dark:hover:bg-emerald-500/30 border border-emerald-300 dark:border-emerald-500/35 transition-colors"
           >
-            <Share2 className="w-4 h-4" />
+            <Share2 className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
             <span>Share Score Card</span>
           </button>
 
           <button
             type="button"
             onClick={handleReviewExamClick}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-brand-navy hover:bg-slate-800 transition-colors shadow-xs"
+            className="liquid-btn-cobalt inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
           >
             <Eye className="w-4 h-4" />
             <span>Review Examination ({totalQuestions})</span>
@@ -980,7 +999,7 @@ export default function ExamResults({
           <button
             type="button"
             onClick={onRetake}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold text-brand-navy bg-brand-bg border border-slate-200 hover:bg-slate-200/70 transition-colors"
+            className="liquid-btn-ghost inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
           >
             <RotateCcw className="w-4 h-4" />
             <span>Retake Same Exam</span>
@@ -989,7 +1008,7 @@ export default function ExamResults({
           <button
             type="button"
             onClick={onReconfigure}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold text-brand-navy bg-brand-bg border border-slate-200 hover:bg-slate-200/70 transition-colors"
+            className="liquid-btn-ghost inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
           >
             <Settings2 className="w-4 h-4" />
             <span>New Configuration</span>
@@ -998,7 +1017,7 @@ export default function ExamResults({
 
         <Link
           to="/dashboard"
-          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold text-slate-700 hover:text-brand-navy bg-slate-100 hover:bg-slate-200 transition-colors"
+          className="liquid-btn-ghost inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
         >
           <LayoutDashboard className="w-4 h-4" />
           <span>Dashboard</span>
@@ -1008,12 +1027,19 @@ export default function ExamResults({
       {/* Detailed Question-by-Question Review & Explanations */}
       {showReviewSection && (
         <div ref={reviewRef} className="space-y-5 pt-2">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-3xl border border-slate-200/90">
-            <div>
-              <h2 className="text-lg font-extrabold text-brand-navy">
-                Detailed Examination Review & Explanations
-              </h2>
-              <p className="text-xs text-slate-500">
+          <div className="liquid-glass flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-3xl">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <BackButton
+                  variant="compact"
+                  label="Back to Dashboard"
+                  to="/dashboard"
+                />
+                <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white">
+                  Detailed Examination Review & Explanations
+                </h2>
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
                 Showing {filteredReviewQuestions.length} of {totalQuestions}{' '}
                 questions
                 {topicFilter !== 'ALL' ? ` • Filtered by "${topicFilter}"` : ''}
@@ -1026,7 +1052,7 @@ export default function ExamResults({
                 <button
                   type="button"
                   onClick={() => setTopicFilter('ALL')}
-                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-brand-green/15 text-brand-navy hover:bg-brand-green/25 transition-colors"
+                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/30 transition-colors"
                 >
                   Clear Topic Filter ✕
                 </button>
@@ -1040,7 +1066,7 @@ export default function ExamResults({
                     setTopicFilter('ALL');
                   }}
                   aria-label="Filter by subject"
-                  className="px-3 py-2 rounded-xl text-xs font-extrabold text-brand-navy bg-brand-bg border border-slate-200 focus:outline-none"
+                  className="liquid-input px-3 py-2 rounded-xl text-xs font-extrabold"
                 >
                   <option value="ALL">
                     All Subjects ({selectedSubjects.length})
@@ -1053,7 +1079,7 @@ export default function ExamResults({
                 </select>
               )}
 
-              <div className="inline-flex items-center gap-1 bg-brand-bg p-1 rounded-xl border border-slate-200 text-xs font-extrabold">
+              <div className="inline-flex flex-wrap items-center gap-1 bg-black/70 p-1 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-extrabold">
                 {(
                   [
                     { id: 'all', label: `All (${totalQuestions})` },
@@ -1072,10 +1098,10 @@ export default function ExamResults({
                     key={tab.id}
                     type="button"
                     onClick={() => setReviewFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg transition-colors ${
+                    className={`px-3 py-1.5 rounded-lg transition-colors tabular-nums ${
                       reviewFilter === tab.id
-                        ? 'bg-brand-navy text-white'
-                        : 'text-slate-600 hover:text-brand-navy'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/35'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
                     }`}
                   >
                     {tab.label}
@@ -1096,30 +1122,30 @@ export default function ExamResults({
               return (
                 <div
                   key={q.id}
-                  className={`bg-white rounded-3xl p-6 border-2 space-y-4 ${
+                  className={`liquid-glass-matte rounded-3xl p-6 border space-y-4 ${
                     isCorrect
-                      ? 'border-brand-green/30'
+                      ? 'border-emerald-300 dark:border-emerald-500/30'
                       : isUnanswered
-                      ? 'border-amber-300'
-                      : 'border-rose-200'
+                      ? 'border-amber-300 dark:border-amber-500/35'
+                      : 'border-red-300 dark:border-red-500/35'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-md bg-brand-navy text-white text-[11px] font-extrabold">
+                      <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[11px] font-extrabold">
                         {q.subject}
                       </span>
                       {q.isRealPastQuestion && q.sourceBadge && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold">
-                          <FileCheck2 className="w-3 h-3 text-brand-green" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 text-[11px] font-extrabold">
+                          <FileCheck2 className="w-3 h-3 text-emerald-700 dark:text-emerald-300" />
                           <span>{q.sourceBadge}</span>
                         </span>
                       )}
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-brand-navy">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
                         Question {number} • {q.topic}
                       </span>
                       {wasFlagged && (
-                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">
+                        <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">
                           Flagged During Exam
                         </span>
                       )}
@@ -1129,7 +1155,7 @@ export default function ExamResults({
                       <button
                         type="button"
                         onClick={() => handleOpenQuestionReport(q)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-900 text-[11px] font-bold text-slate-500 transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] hover:bg-amber-100 dark:hover:bg-amber-500/15 hover:border-amber-400 dark:hover:border-amber-500/35 hover:text-amber-700 dark:hover:text-amber-300 text-[11px] font-bold text-zinc-500 dark:text-zinc-400 transition-colors"
                         title="Flag wrong answer key, typo, or formula issue"
                       >
                         <Flag className="w-3 h-3" />
@@ -1137,12 +1163,12 @@ export default function ExamResults({
                       </button>
 
                       <span
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
                           isCorrect
-                            ? 'bg-brand-green/15 text-brand-green'
+                            ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/30'
                             : isUnanswered
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-rose-100 text-rose-700'
+                            ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/30'
+                            : 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400 border-red-300 dark:border-red-500/30'
                         }`}
                       >
                         {isCorrect ? (
@@ -1165,12 +1191,12 @@ export default function ExamResults({
                     </div>
                   </div>
 
-                  <p className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed whitespace-pre-line">
+                  <p className="text-sm sm:text-base font-bold text-zinc-950 dark:text-white leading-relaxed whitespace-pre-line">
                     <MathText text={q.questionText} />
                   </p>
 
                   {q.imageUrl && !failedImages[q.id] && (
-                    <div className="rounded-2xl border border-slate-200 bg-brand-bg/50 p-3 flex justify-center">
+                    <div className="rounded-2xl border border-zinc-200 dark:border-white/15 bg-white/95 p-3 flex justify-center">
                       <img
                         src={q.imageUrl}
                         alt={`${q.subject} diagram for question ${number}`}
@@ -1194,10 +1220,10 @@ export default function ExamResults({
                           key={key}
                           className={`p-3.5 rounded-xl border font-semibold flex items-center justify-between gap-2.5 ${
                             isRightOption
-                              ? 'bg-brand-green/10 border-brand-green text-brand-navy font-bold'
+                              ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/60 text-emerald-700 dark:text-emerald-300 font-bold shadow-sm shadow-emerald-500/10'
                               : isUserWrongOption
-                              ? 'bg-rose-50 border-rose-300 text-rose-800'
-                              : 'bg-brand-bg/50 border-slate-200 text-slate-600'
+                              ? 'bg-red-50 dark:bg-red-500/15 border-red-300 dark:border-red-500/60 text-red-700 dark:text-red-400'
+                              : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300'
                           }`}
                         >
                           <div className="flex items-center gap-2.5">
@@ -1209,12 +1235,12 @@ export default function ExamResults({
                             </span>
                           </div>
                           {isRightOption && (
-                            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-brand-green text-white shrink-0">
+                            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-600 dark:bg-emerald-500 text-white dark:text-[#02130C] shrink-0">
                               Correct
                             </span>
                           )}
                           {isUserWrongOption && (
-                            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-rose-600 text-white shrink-0">
+                            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-red-600 dark:bg-red-500 text-white shrink-0">
                               Your Pick
                             </span>
                           )}
@@ -1223,14 +1249,14 @@ export default function ExamResults({
                     })}
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-brand-bg border border-slate-200/80 text-xs text-slate-700 leading-relaxed space-y-3">
+                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed space-y-3">
                     <div>
-                      <strong className="text-brand-navy">Explanation: </strong>
+                      <strong className="text-emerald-700 dark:text-emerald-300">Explanation: </strong>
                       <MathText text={q.explanation} />
                     </div>
 
                     {(q.isRealPastQuestion || isUtmeMock) && (
-                      <div className="pt-2 border-t border-slate-200/80 space-y-3">
+                      <div className="pt-2.5 border-t border-zinc-200 dark:border-white/10 space-y-3">
                         {!aiExplanations[q.id] ? (
                           <button
                             type="button"
@@ -1238,41 +1264,41 @@ export default function ExamResults({
                             onClick={() =>
                               handleExplainWithGemini(q, userAnswer)
                             }
-                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-navy hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-extrabold transition-colors"
+                            className="liquid-btn-cobalt inline-flex items-center gap-2 px-4 py-2 rounded-xl disabled:opacity-60 text-xs font-extrabold"
                           >
                             {loadingExplainIds[q.id] ? (
                               <>
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-green" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700 dark:text-emerald-300" />
                                 <span>Generating Gemini Teacher Breakdown...</span>
                               </>
                             ) : (
                               <>
-                                <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+                                <Sparkles className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                                 <span>Explain with Gemini Teacher</span>
                               </>
                             )}
                           </button>
                         ) : (
-                          <div className="p-4 rounded-2xl bg-white border border-brand-green/35 space-y-2.5 text-xs text-slate-800">
+                          <div className="p-4 rounded-2xl bg-black/70 border border-emerald-300 dark:border-emerald-500/35 space-y-2.5 text-xs text-zinc-800 dark:text-zinc-200">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                                 <Sparkles className="w-3.5 h-3.5" />
                                 <span>Gemini Teacher Step-by-Step Breakdown</span>
                               </span>
                               {q.sourceBadge && (
-                                <span className="text-[10px] font-extrabold text-slate-400">
+                                <span className="text-[10px] font-extrabold text-zinc-500 dark:text-zinc-400">
                                   {q.sourceBadge}
                                 </span>
                               )}
                             </div>
 
-                            <p className="leading-relaxed whitespace-pre-line text-slate-800">
+                            <p className="leading-relaxed whitespace-pre-line text-zinc-950 dark:text-white">
                               <MathText text={aiExplanations[q.id].explanation} />
                             </p>
 
                             {aiExplanations[q.id].commonTrap && (
-                              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/90 text-amber-950">
-                                <strong className="font-extrabold">
+                              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/30 text-amber-700 dark:text-amber-300">
+                                <strong className="font-extrabold text-amber-700 dark:text-amber-300">
                                   Common Exam Trap:{' '}
                                 </strong>
                                 <MathText text={aiExplanations[q.id].commonTrap} />
@@ -1280,8 +1306,8 @@ export default function ExamResults({
                             )}
 
                             {aiExplanations[q.id].keyTakeaway && (
-                              <div className="p-3 rounded-xl bg-brand-green/10 border border-brand-green/25 text-brand-navy">
-                                <strong className="font-extrabold">
+                              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/12 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300">
+                                <strong className="font-extrabold text-emerald-700 dark:text-emerald-300">
                                   Key Exam Rule:{' '}
                                 </strong>
                                 <MathText
@@ -1293,7 +1319,7 @@ export default function ExamResults({
                         )}
 
                         {explainErrors[q.id] && (
-                          <p className="text-xs font-semibold text-rose-700">
+                          <p className="text-xs font-semibold text-red-700 dark:text-red-400">
                             {explainErrors[q.id]}
                           </p>
                         )}
@@ -1305,7 +1331,7 @@ export default function ExamResults({
             })}
 
             {filteredReviewQuestions.length === 0 && (
-              <div className="bg-white rounded-3xl p-8 text-center border border-slate-200 text-sm font-semibold text-slate-500">
+              <div className="liquid-glass rounded-3xl p-8 text-center text-sm font-semibold text-zinc-500 dark:text-zinc-400">
                 No questions match the selected filter.
               </div>
             )}
@@ -1328,15 +1354,15 @@ export default function ExamResults({
       {reportToast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 max-w-sm bg-brand-navy text-white px-4 py-3 rounded-2xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-bold"
+          className="liquid-glass-elevated fixed bottom-5 right-5 z-50 max-w-sm text-zinc-950 dark:text-white px-4 py-3 rounded-2xl border-emerald-300 dark:border-emerald-500/35 flex items-center gap-2.5 text-xs font-bold"
         >
-          <CheckCircle2 className="w-4 h-4 text-brand-green shrink-0" />
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>{reportToast}</span>
           <button
             type="button"
             onClick={() => setReportToast(null)}
             aria-label="Dismiss toast"
-            className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 shrink-0"
+            className="p-1 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>

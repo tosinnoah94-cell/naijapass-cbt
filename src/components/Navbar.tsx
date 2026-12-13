@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GraduationCap, Menu, X, ArrowRight } from 'lucide-react';
+import ThemeToggle from './ThemeToggle';
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -13,83 +14,87 @@ export default function Navbar() {
   ];
 
   return (
-    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-3 group">
-          <div className="w-10 h-10 rounded-xl bg-brand-navy flex items-center justify-center text-white shadow-sm group-hover:bg-brand-green transition-colors duration-200">
-            <GraduationCap className="w-6 h-6" />
+    <header className="sticky top-0 z-50 px-3 sm:px-6 pt-3">
+      <div className="max-w-7xl mx-auto liquid-glass-elevated rounded-2xl px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-4">
+        <Link to="/" className="flex items-center gap-3 group shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-emerald-600 dark:bg-emerald-500 flex items-center justify-center text-white dark:text-[#02130C] shadow-emerald-glow border border-emerald-400/40 group-hover:scale-105 transition-transform duration-200">
+            <GraduationCap className="w-5 h-5" />
           </div>
           <div className="flex flex-col">
-            <span className="font-extrabold text-xl tracking-tight text-brand-navy leading-none">
-              NaijaPass <span className="text-brand-green">CBT</span>
+            <span className="font-extrabold text-lg sm:text-xl tracking-tight text-zinc-950 dark:text-white leading-none whitespace-nowrap">
+              NaijaPass <span className="text-emerald-600 dark:text-emerald-400">CBT</span>
             </span>
-            <span className="text-[11px] font-medium text-slate-500 mt-0.5">
-              UTME Practice Platform
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mt-0.5 whitespace-nowrap">
+              UTME &amp; SSCE Practice Platform
             </span>
           </div>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-8">
+        <nav className="hidden md:flex items-center gap-7">
           {navLinks.map((link) => (
             <a
               key={link.name}
               href={link.href}
-              className="text-sm font-semibold text-slate-600 hover:text-brand-navy transition-colors"
+              className="text-sm font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               {link.name}
             </a>
           ))}
         </nav>
 
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-2.5 shrink-0">
+          <ThemeToggle compact />
           <Link
             to="/dashboard"
-            className="px-4 py-2.5 text-sm font-semibold text-brand-navy hover:bg-slate-100 rounded-xl transition-colors"
+            className="liquid-btn-ghost px-4 py-2.5 text-sm font-semibold rounded-xl whitespace-nowrap shrink-0"
           >
             Student Dashboard
           </Link>
           <Link
             to="/dashboard"
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-brand-green hover:bg-brand-greenDark rounded-xl shadow-sm hover:shadow transition-all duration-200 active:scale-[0.98]"
+            className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm font-extrabold rounded-xl whitespace-nowrap shrink-0"
           >
             Start Practising <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="md:hidden p-2.5 rounded-xl text-slate-600 hover:text-brand-navy hover:bg-slate-100"
-          aria-label="Toggle Menu"
-        >
-          {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-        </button>
+        <div className="md:hidden flex items-center gap-2">
+          <ThemeToggle compact />
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="p-2.5 rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+            aria-label="Toggle Menu"
+          >
+            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          </button>
+        </div>
       </div>
 
       {mobileMenuOpen && (
-        <div className="md:hidden bg-white border-b border-slate-200 px-4 pt-3 pb-6 space-y-3">
+        <div className="md:hidden max-w-7xl mx-auto mt-2 liquid-glass-elevated rounded-2xl px-4 pt-3 pb-5 space-y-2 animate-modal-in">
           {navLinks.map((link) => (
             <a
               key={link.name}
               href={link.href}
               onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2.5 rounded-lg text-base font-semibold text-slate-700 hover:bg-brand-bg hover:text-brand-navy"
+              className="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-950 dark:hover:text-white transition-colors"
             >
               {link.name}
             </a>
           ))}
-          <div className="pt-3 border-t border-slate-100 flex flex-col gap-2.5">
+          <div className="pt-3 border-t border-zinc-200 dark:border-white/10 flex flex-col gap-2.5">
             <Link
               to="/dashboard"
               onClick={() => setMobileMenuOpen(false)}
-              className="w-full py-3 text-center text-sm font-bold text-brand-navy bg-brand-bg rounded-xl"
+              className="liquid-btn-ghost w-full py-3 text-center text-sm font-bold rounded-xl"
             >
               Student Dashboard
             </Link>
             <Link
               to="/dashboard"
               onClick={() => setMobileMenuOpen(false)}
-              className="w-full py-3 text-center text-sm font-bold text-white bg-brand-green rounded-xl shadow-sm"
+              className="liquid-btn-primary w-full py-3 text-center text-sm font-extrabold rounded-xl"
             >
               Start Practising
             </Link>

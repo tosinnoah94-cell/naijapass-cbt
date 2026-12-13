@@ -19,6 +19,7 @@ import {
 } from '../types';
 import { storageService } from '../services/storageService';
 import MathText from './MathText';
+import BackButton from './BackButton';
 
 interface MistakeBankPanelProps {
   onOpenInStudyAssistant: (
@@ -257,20 +258,22 @@ export default function MistakeBankPanel({
   return (
     <div className="space-y-6">
       {/* 1. Header Banner & Spaced Repetition Rule Explanation */}
-      <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+      <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-white/10">
           <div className="space-y-1">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-rose-600">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-red-700 dark:text-red-400">
               Spaced-Repetition Mistake Bank
             </span>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-brand-navy">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-zinc-950 dark:text-white">
               Clear My Mistakes ({mistakeBank.length} Questions Need Review)
             </h2>
-            <p className="text-xs text-slate-500 max-w-2xl">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-2xl">
               Every incorrect or unanswered CBT question is automatically
               captured here. Answer a question correctly{' '}
-              <strong>twice in separate review sessions (2/2)</strong> to
-              permanently clear it from your Mistake Bank.
+              <strong className="text-zinc-800 dark:text-zinc-200">
+                twice in separate review sessions (2/2)
+              </strong>{' '}
+              to permanently clear it from your Mistake Bank.
             </p>
           </div>
 
@@ -283,7 +286,7 @@ export default function MistakeBankPanel({
                   onClick={() =>
                     handleStartTargetedReview(selectedSubject, selectedTopic)
                   }
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-brand-green hover:bg-brand-greenDark disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-all"
+                  className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-3 rounded-2xl disabled:opacity-50 text-xs sm:text-sm font-extrabold"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>
@@ -297,7 +300,7 @@ export default function MistakeBankPanel({
                   <button
                     type="button"
                     onClick={() => setShowClearConfirm((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs sm:text-sm font-extrabold transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-red-50 dark:bg-red-500/15 hover:bg-red-100 dark:hover:bg-red-500/25 border border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400 text-xs sm:text-sm font-extrabold transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
                     <span>Clear All Mistakes</span>
@@ -309,23 +312,21 @@ export default function MistakeBankPanel({
                 <button
                   type="button"
                   onClick={handleStartNextSpacedSession}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-extrabold transition-colors"
+                  className="liquid-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Start Review Session #2</span>
                 </button>
-                <button
-                  type="button"
+                <BackButton
+                  variant="compact"
+                  label="Back to Mistakes"
                   onClick={() => setIsReviewSessionActive(false)}
-                  className="px-4 py-2.5 rounded-xl bg-brand-bg border border-slate-200 text-xs font-extrabold text-brand-navy hover:bg-slate-200/70 transition-colors"
-                >
-                  Exit Review
-                </button>
+                />
                 {mistakeBank.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setShowClearConfirm((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-extrabold transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-red-50 dark:bg-red-500/15 hover:bg-red-100 dark:hover:bg-red-500/25 border border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400 text-xs font-extrabold transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Clear All Mistakes</span>
@@ -341,11 +342,11 @@ export default function MistakeBankPanel({
           <div
             role="alertdialog"
             aria-label="Confirm clearing mistakes"
-            className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="p-4 rounded-2xl bg-red-50 dark:bg-red-500/12 border border-red-300 dark:border-red-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <div className="text-xs text-rose-900 space-y-0.5">
+              <AlertTriangle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-red-700 dark:text-red-400 space-y-0.5">
                 <p className="font-extrabold">
                   Clear all {mistakeBank.length}{' '}
                   {mistakeBank.length === 1 ? 'mistake' : 'mistakes'}? This
@@ -354,7 +355,7 @@ export default function MistakeBankPanel({
                 {hasActiveFilter &&
                   filteredMistakes.length > 0 &&
                   filteredMistakes.length < mistakeBank.length && (
-                    <p className="text-rose-700">
+                    <p className="text-red-700 dark:text-red-300">
                       You can clear just the {filteredMistakes.length} filtered{' '}
                       {filteredMistakes.length === 1 ? 'question' : 'questions'}{' '}
                       or wipe your entire Mistake Bank ({mistakeBank.length}{' '}
@@ -368,7 +369,7 @@ export default function MistakeBankPanel({
               <button
                 type="button"
                 onClick={() => setShowClearConfirm(false)}
-                className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-extrabold text-slate-700 transition-colors"
+                className="liquid-btn-ghost px-3.5 py-2 rounded-xl text-xs font-extrabold"
               >
                 Cancel
               </button>
@@ -378,7 +379,7 @@ export default function MistakeBankPanel({
                   <button
                     type="button"
                     onClick={handleClearFilteredMistakes}
-                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-rose-100 border border-rose-300 text-xs font-extrabold text-rose-700 transition-colors"
+                    className="px-3.5 py-2 rounded-xl bg-red-50 dark:bg-red-500/20 hover:bg-red-100 dark:hover:bg-red-500/30 border border-red-300 dark:border-red-500/40 text-xs font-extrabold text-red-700 dark:text-red-400 transition-colors"
                   >
                     Clear Filtered ({filteredMistakes.length})
                   </button>
@@ -386,7 +387,7 @@ export default function MistakeBankPanel({
               <button
                 type="button"
                 onClick={handleClearAllMistakes}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 dark:bg-red-500 hover:bg-red-700 dark:hover:bg-red-400 text-white text-xs font-extrabold transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Yes, Clear All</span>
@@ -399,8 +400,8 @@ export default function MistakeBankPanel({
         {mostMissedTopics.length > 0 && (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-brand-navy flex items-center gap-1.5">
-                <Target className="w-3.5 h-3.5 text-rose-600" />
+              <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                <Target className="w-3.5 h-3.5 text-red-700 dark:text-red-400" />
                 <span>Most Missed Topics (Click to Practice Topic)</span>
               </span>
               {(selectedSubject !== 'ALL' || selectedTopic !== 'ALL') && (
@@ -410,7 +411,7 @@ export default function MistakeBankPanel({
                     setSelectedSubject('ALL');
                     setSelectedTopic('ALL');
                   }}
-                  className="text-xs font-extrabold text-brand-green hover:underline"
+                  className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 hover:underline"
                 >
                   Reset Filters (Show All {mistakeBank.length})
                 </button>
@@ -432,16 +433,16 @@ export default function MistakeBankPanel({
                     }}
                     className={`px-3.5 py-2 rounded-xl border text-xs font-extrabold transition-all flex items-center gap-2 ${
                       isSelected
-                        ? 'bg-brand-navy text-white border-brand-navy shadow-2xs'
-                        : 'bg-rose-50/70 border-rose-200/90 text-brand-navy hover:border-brand-navy'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/20 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-sm shadow-emerald-500/15'
+                        : 'bg-red-50 dark:bg-red-500/10 border-red-300 dark:border-red-500/25 text-zinc-800 dark:text-zinc-200 hover:border-red-400 dark:hover:border-red-500/50 hover:bg-red-100 dark:hover:bg-red-500/15'
                     }`}
                   >
                     <span>{item.shortTopic}</span>
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
                         isSelected
-                          ? 'bg-brand-green text-white'
-                          : 'bg-rose-600 text-white'
+                          ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-[#02130C]'
+                          : 'bg-red-100 dark:bg-red-500/80 text-red-700 dark:text-white'
                       }`}
                     >
                       {item.totalMissOccurrences}{' '}
@@ -456,11 +457,11 @@ export default function MistakeBankPanel({
 
         {/* 3. Targeted Practice Filters (By Subject & By Topic) */}
         {mistakeBank.length > 0 && (
-          <div className="grid sm:grid-cols-2 gap-3.5 pt-2 border-t border-slate-100">
+          <div className="grid sm:grid-cols-2 gap-3.5 pt-3 border-t border-zinc-200 dark:border-white/10">
             <div>
               <label
                 htmlFor="mistake-subject-filter"
-                className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5"
+                className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5"
               >
                 <Filter className="w-3 h-3 inline mr-1" />
                 Filter Mistakes by Subject
@@ -472,7 +473,7 @@ export default function MistakeBankPanel({
                   setSelectedSubject(e.target.value);
                   setSelectedTopic('ALL');
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-brand-bg border border-slate-200 text-xs font-extrabold text-brand-navy"
+                className="liquid-input w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold"
               >
                 <option value="ALL">
                   All Subjects ({mistakeBank.length} Questions)
@@ -488,7 +489,7 @@ export default function MistakeBankPanel({
             <div>
               <label
                 htmlFor="mistake-topic-filter"
-                className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5"
+                className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5"
               >
                 <Filter className="w-3 h-3 inline mr-1" />
                 Filter Mistakes by Topic
@@ -497,7 +498,7 @@ export default function MistakeBankPanel({
                 id="mistake-topic-filter"
                 value={selectedTopic}
                 onChange={(e) => setSelectedTopic(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-brand-bg border border-slate-200 text-xs font-extrabold text-brand-navy"
+                className="liquid-input w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold"
               >
                 <option value="ALL">
                   All Topics ({availableTopics.length} Topics)
@@ -515,14 +516,14 @@ export default function MistakeBankPanel({
 
       {/* 4. Empty / Zero-Mistakes Celebration State */}
       {mistakeBank.length === 0 && (
-        <section className="bg-white rounded-3xl border-2 border-brand-green/40 p-10 text-center space-y-4 max-w-2xl mx-auto">
-          <div className="w-14 h-14 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center mx-auto">
+        <section className="liquid-glass-elevated border-emerald-300 dark:border-emerald-500/30 rounded-3xl p-10 text-center space-y-4 max-w-2xl mx-auto">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/15">
             <Award className="w-7 h-7" />
           </div>
-          <h3 className="text-xl font-extrabold text-brand-navy">
+          <h3 className="text-xl font-extrabold text-zinc-950 dark:text-white">
             All caught up! No mistakes to review.
           </h3>
-          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+          <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
             Your Mistake Bank is 100% clear. Any question you miss or leave
             unanswered in future CBT examinations will automatically appear here
             for spaced-repetition mastery.
@@ -532,13 +533,13 @@ export default function MistakeBankPanel({
 
       {/* 5. ACTIVE SPACED-REPETITION REVIEW SESSION PLAYER */}
       {isReviewSessionActive && sessionQueue.length > 0 && (
-        <section className="bg-white rounded-3xl border-2 border-brand-green/40 p-6 space-y-5 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+        <section className="liquid-glass-matte border-emerald-300 dark:border-emerald-500/30 rounded-3xl p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-white/10">
             <div>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 Active Spaced-Repetition Review Session
               </span>
-              <h3 className="text-lg font-extrabold text-brand-navy">
+              <h3 className="text-lg font-extrabold text-zinc-950 dark:text-white tabular-nums">
                 Answered {Object.keys(sessionAnswers).length} of{' '}
                 {sessionQueue.length} Review Questions
               </h3>
@@ -547,7 +548,7 @@ export default function MistakeBankPanel({
             <button
               type="button"
               onClick={handleStartNextSpacedSession}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs font-extrabold transition-colors"
+              className="liquid-btn-cobalt inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Launch Next Separate Review Session →</span>
@@ -562,31 +563,31 @@ export default function MistakeBankPanel({
               return (
                 <div
                   key={item.questionId}
-                  className={`p-5 rounded-2xl border-2 space-y-4 ${
+                  className={`p-5 rounded-2xl border space-y-4 ${
                     attempt?.graduated
-                      ? 'bg-brand-green/10 border-brand-green'
+                      ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/60'
                       : attempt?.isCorrect
-                      ? 'bg-emerald-50/60 border-brand-green/40'
+                      ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-300 dark:border-emerald-500/35'
                       : attempt && !attempt.isCorrect
-                      ? 'bg-rose-50/50 border-rose-300'
-                      : 'bg-brand-bg/50 border-slate-200/80'
+                      ? 'bg-red-50 dark:bg-red-500/10 border-red-300 dark:border-red-500/45'
+                      : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-md bg-brand-navy text-white text-[10px] font-extrabold">
+                      <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
                         {item.classLevel} • {item.subject}
                       </span>
-                      <span className="text-xs font-extrabold text-brand-navy">
+                      <span className="text-xs font-extrabold text-zinc-800 dark:text-zinc-200">
                         Review #{idx + 1} • {item.topic.split(':')[0]}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-extrabold">
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <span className="px-2.5 py-0.5 rounded-full bg-red-50 dark:bg-red-500/15 border border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400 text-[11px] font-extrabold">
                         Missed {item.timesMissed}x
                       </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-brand-navy/10 text-brand-navy text-[11px] font-extrabold">
+                      <span className="px-2.5 py-0.5 rounded-full bg-zinc-50 dark:bg-white/[0.07] border border-zinc-200 dark:border-white/15 text-zinc-800 dark:text-zinc-200 text-[11px] font-extrabold">
                         Spaced Streak:{' '}
                         {attempt
                           ? attempt.consecutiveCount
@@ -596,7 +597,7 @@ export default function MistakeBankPanel({
                     </div>
                   </div>
 
-                  <p className="text-sm sm:text-base font-bold text-slate-900 whitespace-pre-line">
+                  <p className="text-sm sm:text-base font-bold text-zinc-950 dark:text-white whitespace-pre-line">
                     <MathText text={q.questionText} />
                   </p>
 
@@ -616,10 +617,10 @@ export default function MistakeBankPanel({
                           }
                           className={`p-3.5 rounded-xl border text-left text-xs font-bold transition-all flex items-center justify-between gap-2.5 ${
                             showResult && isRight
-                              ? 'bg-brand-green/15 border-brand-green text-brand-navy'
+                              ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/70 text-emerald-700 dark:text-emerald-300'
                               : showResult && isPicked && !isRight
-                              ? 'bg-rose-100 border-rose-400 text-rose-900'
-                              : 'bg-white border-slate-200 hover:border-brand-navy'
+                              ? 'bg-red-50 dark:bg-red-500/20 border-red-300 dark:border-red-500/70 text-red-700 dark:text-red-400'
+                              : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] hover:border-emerald-400 dark:hover:border-emerald-500/40'
                           }`}
                         >
                           <div className="flex items-center gap-2">
@@ -636,31 +637,31 @@ export default function MistakeBankPanel({
                   </div>
 
                   {attempt && (
-                    <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2 text-xs">
+                    <div className="p-4 rounded-2xl bg-black/70 border border-zinc-200 dark:border-white/10 space-y-2 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         {attempt.graduated ? (
-                          <span className="inline-flex items-center gap-1.5 font-extrabold text-brand-green">
+                          <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-700 dark:text-emerald-300">
                             <CheckCircle2 className="w-4 h-4" />
                             Review Session #2 Complete (2/2 Correct) — Removed
                             from Mistake Bank!
                           </span>
                         ) : attempt.isCorrect ? (
-                          <span className="inline-flex items-center gap-1.5 font-extrabold text-brand-green">
+                          <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-700 dark:text-emerald-300">
                             <CheckCircle2 className="w-4 h-4" />
                             Review Session #1 Complete (1/2 Correct) — Answer
                             correctly once more in the next review session to
                             clear!
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 font-extrabold text-rose-600">
+                          <span className="inline-flex items-center gap-1.5 font-extrabold text-red-700 dark:text-red-400">
                             <XCircle className="w-4 h-4" />
                             Incorrect ({attempt.selected}) • Spaced-repetition
                             counter reset to 0/2.
                           </span>
                         )}
                       </div>
-                      <p className="text-slate-700 leading-relaxed whitespace-pre-line">
-                        <strong className="text-brand-navy">
+                      <p className="text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
+                        <strong className="text-emerald-700 dark:text-emerald-300">
                           Explanation:{' '}
                         </strong>
                         <MathText text={q.explanation} />
@@ -676,12 +677,12 @@ export default function MistakeBankPanel({
 
       {/* 6. MISTAKE BANK LIST (Subject, Topic, Question, Times Missed, Last Attempted Date) */}
       {!isReviewSessionActive && filteredMistakes.length > 0 && (
-        <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-            <h3 className="text-base font-extrabold text-brand-navy">
+        <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 dark:border-white/10">
+            <h3 className="text-base font-extrabold text-zinc-950 dark:text-white">
               Outstanding Mistake Bank Queue ({filteredMistakes.length})
             </h3>
-            <span className="text-xs font-bold text-slate-500">
+            <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
               Requires 2 consecutive correct review sessions to clear
             </span>
           </div>
@@ -690,47 +691,47 @@ export default function MistakeBankPanel({
             {filteredMistakes.map((item: MistakeBankItem) => (
               <div
                 key={item.questionId}
-                className="p-5 rounded-2xl bg-brand-bg/50 border border-slate-200/80 space-y-3"
+                className="p-5 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 transition-colors space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-md bg-brand-navy text-white text-[10px] font-extrabold">
+                    <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
                       {item.classLevel} • {item.subject}
                     </span>
-                    <span className="text-xs font-extrabold text-brand-navy">
+                    <span className="text-xs font-extrabold text-zinc-800 dark:text-zinc-200">
                       {item.topic}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-extrabold">
+                  <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                    <span className="px-2.5 py-0.5 rounded-full bg-red-50 dark:bg-red-500/15 border border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400 text-[11px] font-extrabold">
                       Missed {item.timesMissed}{' '}
                       {item.timesMissed === 1 ? 'Time' : 'Times'}
                     </span>
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
                         item.consecutiveCorrectReviews === 1
-                          ? 'bg-brand-green/15 text-brand-green'
-                          : 'bg-slate-200 text-slate-700'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-zinc-50 dark:bg-white/[0.06] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300'
                       }`}
                     >
                       Review Progress: {item.consecutiveCorrectReviews}/2
                       Correct
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-500">
+                    <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                       Last Attempted: {item.lastAttemptedDateLabel}
                     </span>
                   </div>
                 </div>
 
-                <p className="text-sm font-bold text-slate-900 leading-relaxed whitespace-pre-line">
+                <p className="text-sm font-bold text-zinc-950 dark:text-white leading-relaxed whitespace-pre-line">
                   <MathText text={item.question.questionText} />
                 </p>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70 text-xs">
-                  <span className="font-semibold text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-zinc-200 dark:border-white/10 text-xs">
+                  <span className="font-semibold text-zinc-500 dark:text-zinc-400">
                     Status:{' '}
-                    <strong className="text-rose-600 capitalize">
+                    <strong className="text-red-700 dark:text-red-400 capitalize">
                       {item.failureReason === 'unanswered'
                         ? 'Left Unanswered'
                         : `Selected Option ${item.lastSelectedOption}`}
@@ -742,7 +743,7 @@ export default function MistakeBankPanel({
                       type="button"
                       onClick={() => handleRemoveSingleMistake(item.questionId)}
                       title="Mark this question mastered and remove it from your Mistake Bank"
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:border-brand-green hover:text-brand-green font-extrabold transition-colors"
+                      className="liquid-btn-ghost inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold hover:border-emerald-400 dark:hover:border-emerald-500/40 hover:text-emerald-700 dark:hover:text-emerald-300"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Mark Mastered</span>
@@ -756,9 +757,9 @@ export default function MistakeBankPanel({
                           item.topic
                         )
                       }
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-brand-navy hover:border-brand-navy font-extrabold transition-colors"
+                      className="liquid-btn-ghost inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+                      <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       <span>Explain Topic</span>
                     </button>
                     <button
@@ -766,7 +767,7 @@ export default function MistakeBankPanel({
                       onClick={() =>
                         handleStartTargetedReview(item.subject, item.topic)
                       }
-                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-brand-navy hover:bg-brand-green text-white font-extrabold transition-colors"
+                      className="liquid-btn-cobalt inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-extrabold"
                     >
                       <AlertTriangle className="w-3.5 h-3.5" />
                       <span>Review This Topic</span>

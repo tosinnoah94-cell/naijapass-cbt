@@ -491,17 +491,17 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
     <div
       role="dialog"
       aria-label="JAMB CBT Scientific Calculator"
-      className="fixed bottom-4 right-4 z-50 w-[336px] sm:w-[364px] max-w-[calc(100vw-24px)] bg-white rounded-3xl border-2 border-brand-navy/20 shadow-2xl overflow-hidden"
+      className="fixed bottom-4 right-4 z-50 w-[336px] sm:w-[364px] max-w-[calc(100vw-24px)] liquid-glass-elevated rounded-3xl overflow-hidden animate-modal-in"
     >
       {/* Calculator Header */}
-      <div className="bg-brand-navy text-white px-4 py-3 flex items-center justify-between gap-2">
+      <div className="bg-zinc-100 dark:bg-[#09090B] border-b border-zinc-200 dark:border-white/10 text-zinc-950 dark:text-white px-4 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-brand-green/20 text-brand-green flex items-center justify-center">
+          <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/[0.14] border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
             <Calculator className="w-4 h-4" />
           </div>
           <div>
             <p className="text-xs font-extrabold leading-none">CBT Calculator</p>
-            <p className="text-[10px] text-slate-300 mt-0.5">
+            <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
               Maths • Physics • Chemistry
             </p>
           </div>
@@ -513,7 +513,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
             onClick={() =>
               setAngleMode((prev) => (prev === 'DEG' ? 'RAD' : 'DEG'))
             }
-            className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10px] font-extrabold text-brand-green transition-colors"
+            className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/[0.14] hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-500/40 text-[10px] font-mono font-extrabold text-emerald-700 dark:text-emerald-300 transition-colors"
             title="Toggle Degrees / Radians"
           >
             {angleMode}
@@ -523,7 +523,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
             type="button"
             onClick={onClose}
             aria-label="Close calculator"
-            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -531,13 +531,13 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
       </div>
 
       {/* LCD Display */}
-      <div className="p-3.5 bg-slate-900 text-right space-y-1">
-        <div className="min-h-[20px] text-xs font-mono text-slate-400 truncate">
+      <div className="p-4 bg-zinc-950 dark:bg-[#050507] border-b border-zinc-200 dark:border-white/10 text-right space-y-1">
+        <div className="min-h-[20px] text-xs font-mono text-zinc-400 truncate">
           {expression || '0'}
         </div>
         <div
-          className={`text-2xl font-mono font-extrabold tracking-tight truncate ${
-            errorMsg ? 'text-rose-400 text-base' : 'text-white'
+          className={`text-2xl font-mono font-extrabold tracking-tight tabular-nums truncate ${
+            errorMsg ? 'text-red-400 text-base' : 'text-emerald-400'
           }`}
         >
           {errorMsg || resultDisplay}
@@ -545,7 +545,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
       </div>
 
       {/* Scientific Function Keys */}
-      <div className="p-3 bg-brand-bg/70 space-y-2">
+      <div className="p-3 bg-zinc-50 dark:bg-[#121216] space-y-2">
         <div className="grid grid-cols-5 gap-1.5 text-[11px] font-extrabold">
           {[
             { label: 'sin', onClick: () => handleAppend('sin(') },
@@ -563,7 +563,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
               key={btn.label}
               type="button"
               onClick={btn.onClick}
-              className="py-2 rounded-xl bg-white hover:bg-brand-navy hover:text-white text-brand-navy border border-slate-200 transition-colors"
+              className="py-2 rounded-xl bg-white dark:bg-white/[0.06] hover:bg-emerald-50 dark:hover:bg-emerald-500/[0.14] text-zinc-800 dark:text-zinc-200 hover:text-emerald-700 dark:hover:text-emerald-300 border border-zinc-200 dark:border-white/10 hover:border-emerald-500/40 transition-colors"
             >
               {btn.label}
             </button>
@@ -575,7 +575,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
           <button
             type="button"
             onClick={handleClear}
-            className="py-2.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 flex items-center justify-center gap-1 text-xs"
+            className="py-2.5 rounded-xl bg-red-500/12 dark:bg-red-500/18 hover:bg-red-500/25 border border-red-500/35 text-red-600 dark:text-red-300 flex items-center justify-center gap-1 text-xs transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>AC</span>
@@ -583,14 +583,14 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
           <button
             type="button"
             onClick={() => handleAppend('(')}
-            className="py-2.5 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-brand-navy"
+            className="py-2.5 rounded-xl bg-white dark:bg-white/[0.07] hover:bg-zinc-100 dark:hover:bg-white/[0.14] border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 transition-colors"
           >
             (
           </button>
           <button
             type="button"
             onClick={() => handleAppend(')')}
-            className="py-2.5 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-brand-navy"
+            className="py-2.5 rounded-xl bg-white dark:bg-white/[0.07] hover:bg-zinc-100 dark:hover:bg-white/[0.14] border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 transition-colors"
           >
             )
           </button>
@@ -598,7 +598,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
             type="button"
             onClick={handleBackspace}
             aria-label="Backspace"
-            className="py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 flex items-center justify-center"
+            className="py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 flex items-center justify-center transition-colors"
           >
             <Delete className="w-4 h-4" />
           </button>
@@ -608,7 +608,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
               key={digit}
               type="button"
               onClick={() => handleAppend(digit)}
-              className="py-2.5 rounded-xl bg-white hover:bg-slate-100 text-brand-navy border border-slate-200"
+              className="py-2.5 rounded-xl bg-white dark:bg-white/[0.08] hover:bg-zinc-100 dark:hover:bg-white/[0.16] text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/12 font-mono transition-colors"
             >
               {digit}
             </button>
@@ -616,7 +616,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
           <button
             type="button"
             onClick={() => handleAppend('÷', true)}
-            className="py-2.5 rounded-xl bg-brand-navy/10 hover:bg-brand-navy hover:text-white text-brand-navy"
+            className="py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.14] hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 transition-colors"
           >
             ÷
           </button>
@@ -626,7 +626,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
               key={digit}
               type="button"
               onClick={() => handleAppend(digit)}
-              className="py-2.5 rounded-xl bg-white hover:bg-slate-100 text-brand-navy border border-slate-200"
+              className="py-2.5 rounded-xl bg-white dark:bg-white/[0.08] hover:bg-zinc-100 dark:hover:bg-white/[0.16] text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/12 font-mono transition-colors"
             >
               {digit}
             </button>
@@ -634,7 +634,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
           <button
             type="button"
             onClick={() => handleAppend('×', true)}
-            className="py-2.5 rounded-xl bg-brand-navy/10 hover:bg-brand-navy hover:text-white text-brand-navy"
+            className="py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.14] hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 transition-colors"
           >
             ×
           </button>
@@ -644,7 +644,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
               key={digit}
               type="button"
               onClick={() => handleAppend(digit)}
-              className="py-2.5 rounded-xl bg-white hover:bg-slate-100 text-brand-navy border border-slate-200"
+              className="py-2.5 rounded-xl bg-white dark:bg-white/[0.08] hover:bg-zinc-100 dark:hover:bg-white/[0.16] text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/12 font-mono transition-colors"
             >
               {digit}
             </button>
@@ -652,7 +652,7 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
           <button
             type="button"
             onClick={() => handleAppend('-', true)}
-            className="py-2.5 rounded-xl bg-brand-navy/10 hover:bg-brand-navy hover:text-white text-brand-navy"
+            className="py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.14] hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 transition-colors"
           >
             −
           </button>
@@ -660,28 +660,28 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
           <button
             type="button"
             onClick={handleToggleSign}
-            className="py-2.5 rounded-xl bg-white hover:bg-slate-100 text-brand-navy border border-slate-200 text-xs"
+            className="py-2.5 rounded-xl bg-white dark:bg-white/[0.08] hover:bg-zinc-100 dark:hover:bg-white/[0.16] text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/12 text-xs transition-colors"
           >
             +/−
           </button>
           <button
             type="button"
             onClick={() => handleAppend('0')}
-            className="py-2.5 rounded-xl bg-white hover:bg-slate-100 text-brand-navy border border-slate-200"
+            className="py-2.5 rounded-xl bg-white dark:bg-white/[0.08] hover:bg-zinc-100 dark:hover:bg-white/[0.16] text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/12 font-mono transition-colors"
           >
             0
           </button>
           <button
             type="button"
             onClick={() => handleAppend('.')}
-            className="py-2.5 rounded-xl bg-white hover:bg-slate-100 text-brand-navy border border-slate-200"
+            className="py-2.5 rounded-xl bg-white dark:bg-white/[0.08] hover:bg-zinc-100 dark:hover:bg-white/[0.16] text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/12 font-mono transition-colors"
           >
             .
           </button>
           <button
             type="button"
             onClick={() => handleAppend('+', true)}
-            className="py-2.5 rounded-xl bg-brand-navy/10 hover:bg-brand-navy hover:text-white text-brand-navy"
+            className="py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.14] hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 transition-colors"
           >
             +
           </button>
@@ -689,28 +689,28 @@ export default function CBTCalculator({ isOpen, onClose }: CBTCalculatorProps) {
           <button
             type="button"
             onClick={() => handleAppend('ANS')}
-            className="py-2.5 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-brand-navy text-xs"
+            className="py-2.5 rounded-xl bg-white dark:bg-white/[0.07] hover:bg-zinc-100 dark:hover:bg-white/[0.14] border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 text-xs transition-colors"
           >
             ANS
           </button>
           <button
             type="button"
             onClick={() => handleAppend('%', true)}
-            className="py-2.5 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-brand-navy text-xs"
+            className="py-2.5 rounded-xl bg-white dark:bg-white/[0.07] hover:bg-zinc-100 dark:hover:bg-white/[0.14] border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 text-xs transition-colors"
           >
             %
           </button>
           <button
             type="button"
             onClick={handleEvaluate}
-            className="col-span-2 py-2.5 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white shadow-xs transition-colors"
+            className="liquid-btn-primary col-span-2 py-2.5 rounded-xl font-mono"
           >
             =
           </button>
         </div>
 
-        <p className="text-[10px] text-slate-500 text-center font-semibold">
-          Press <strong className="text-brand-navy">Esc</strong> to close • Exam shortcuts pause while open
+        <p className="text-[10px] text-zinc-500 dark:text-zinc-400 text-center font-semibold">
+          Press <strong className="text-zinc-900 dark:text-zinc-200 font-mono">Esc</strong> to close • Exam shortcuts pause while open
         </p>
       </div>
     </div>

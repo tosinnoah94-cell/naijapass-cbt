@@ -53,6 +53,7 @@ import { documentKnowledgeService } from '../services/documentKnowledgeService';
 import { storageService } from '../services/storageService';
 import { studyGeminiClient } from '../services/studyGeminiClient';
 import MathText from './MathText';
+import BackButton from './BackButton';
 
 interface StudyAssistantPanelProps {
   initialContext?: StudyAssistantContext | null;
@@ -110,7 +111,43 @@ export default function StudyAssistantPanel({
   const [completedTopicIds, setCompletedTopicIds] = useState<string[]>([]);
 
   // Active workspace tab & loading/error feedback
-  const [activeTab, setActiveTab] = useState<ActiveTabId>('hierarchy');
+  const [activeTab, setActiveTabState] = useState<ActiveTabId>('hierarchy');
+  const [previousTab, setPreviousTab] = useState<ActiveTabId>('hierarchy');
+
+  const setActiveTab = (nextTab: ActiveTabId) => {
+    setActiveTabState((current) => {
+      if (current !== nextTab) {
+        setPreviousTab(current);
+      }
+      return nextTab;
+    });
+  };
+
+  const handleStepBack = () => {
+    if (activeTab === 'lecture' && previousTab === 'study-library') {
+      setActiveTabState('study-library');
+      return;
+    }
+    if (activeFile && diagnostics?.passed) {
+      setActiveTabState('hierarchy');
+      return;
+    }
+    if (previousTab && previousTab !== activeTab) {
+      setActiveTabState(previousTab);
+      return;
+    }
+    setActiveTabState('hierarchy');
+  };
+
+  const getStepBackLabel = (): string => {
+    if (activeTab === 'lecture' && previousTab === 'study-library') {
+      return 'Back to Study Library';
+    }
+    if (activeFile && diagnostics?.passed) {
+      return 'Back to Topics';
+    }
+    return 'Back';
+  };
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [loadingMessage, setLoadingMessage] = useState<string>('');
   const [activeActionKey, setActiveActionKey] = useState<string>('');
@@ -794,35 +831,35 @@ export default function StudyAssistantPanel({
   ) => (
     <div
       key={keyValue}
-      className="rounded-2xl bg-white border border-emerald-200/90 p-4 space-y-3 shadow-2xs"
+      className="rounded-2xl bg-black/70 border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="px-2.5 py-0.5 rounded-md bg-brand-green/15 text-brand-green text-[10px] font-extrabold uppercase tracking-wider">
+        <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
           {badgeLabel}
         </span>
-        <h5 className="text-xs sm:text-sm font-extrabold text-brand-navy flex-1">
+        <h5 className="text-xs sm:text-sm font-extrabold text-zinc-950 dark:text-white flex-1">
           <MathText text={example.title} />
         </h5>
       </div>
 
       {/* Problem */}
-      <div className="rounded-xl bg-brand-bg/70 border border-slate-200/80 p-3 space-y-1">
-        <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+      <div className="rounded-xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 p-3 space-y-1">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
           Problem
         </p>
-        <p className="text-xs sm:text-sm font-bold text-slate-900 leading-relaxed whitespace-pre-line">
+        <p className="text-xs sm:text-sm font-bold text-zinc-950 dark:text-white leading-relaxed whitespace-pre-line">
           <MathText text={example.problem} />
         </p>
       </div>
 
       {/* What to Notice First */}
       {example.teacherThinking && (
-        <div className="rounded-xl bg-sky-50/70 border border-sky-200/80 p-3 space-y-1">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-sky-900 flex items-center gap-1">
-            <Brain className="w-3.5 h-3.5 text-sky-600" />
+        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 p-3 space-y-1">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+            <Brain className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
             <span>What to Notice First (Teacher's Thought Process)</span>
           </p>
-          <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+          <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
             <MathText text={example.teacherThinking} />
           </p>
         </div>
@@ -831,16 +868,16 @@ export default function StudyAssistantPanel({
       {/* Step-by-step reasoning */}
       {Array.isArray(example.solutionSteps) && example.solutionSteps.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Step-by-Step Reasoning & Math
           </p>
           <ol className="space-y-2">
             {example.solutionSteps.map((step, sIdx) => (
               <li
                 key={sIdx}
-                className="flex items-start gap-2.5 text-xs text-slate-700 leading-relaxed bg-slate-50/80 rounded-xl px-3 py-2 border border-slate-200/60"
+                className="flex items-start gap-2.5 text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed bg-zinc-50 dark:bg-white/[0.04] rounded-xl px-3 py-2 border border-zinc-200 dark:border-white/10"
               >
-                <span className="w-5 h-5 rounded-full bg-brand-navy text-white text-[10px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                <span className="w-5 h-5 rounded-full bg-emerald-50 dark:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                   {sIdx + 1}
                 </span>
                 <span className="flex-1 whitespace-pre-line">
@@ -854,21 +891,21 @@ export default function StudyAssistantPanel({
 
       {/* Final Answer + Sanity Check */}
       <div className="grid sm:grid-cols-2 gap-2.5 pt-1">
-        <div className="rounded-xl bg-brand-green/10 border border-brand-green/40 p-3 space-y-1">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-brand-green">
+        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 p-3 space-y-1">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
             Final Answer
           </p>
-          <p className="text-xs sm:text-sm font-extrabold text-brand-navy">
+          <p className="text-xs sm:text-sm font-extrabold text-zinc-950 dark:text-white">
             <MathText text={example.finalAnswer} />
           </p>
         </div>
 
         {example.sanityCheck && (
-          <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 p-3 space-y-1">
-            <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900">
+          <div className="rounded-xl bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/30 p-3 space-y-1">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
               Teacher's Sanity Check
             </p>
-            <p className="text-xs text-slate-700 leading-relaxed">
+            <p className="text-xs text-amber-100/90 leading-relaxed">
               <MathText text={example.sanityCheck} />
             </p>
           </div>
@@ -890,17 +927,17 @@ export default function StudyAssistantPanel({
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* 1. HEADER */}
-      <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-4">
+      <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-brand-navy text-white flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-brand-green" />
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shadow-sm shadow-emerald-500/15">
+              <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 NaijaPass AI Study Assistant • Gemini 3.5 Flash Lite
               </span>
-              <h1 className="text-lg font-extrabold text-brand-navy">
+              <h1 className="text-lg font-extrabold text-zinc-950 dark:text-white">
                 Document Hierarchy & Live Gemini Teacher
               </h1>
             </div>
@@ -912,11 +949,11 @@ export default function StudyAssistantPanel({
               onClick={() => setActiveTab('study-library')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold transition-colors ${
                 activeTab === 'study-library'
-                  ? 'bg-brand-navy text-white border-brand-navy'
-                  : 'bg-brand-bg border-slate-200 text-brand-navy hover:border-brand-navy'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/20 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/50'
+                  : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] hover:border-zinc-300 dark:hover:border-white/20'
               }`}
             >
-              <Library className="w-3.5 h-3.5 text-brand-green" />
+              <Library className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Study Library ({savedSummaries.length})</span>
             </button>
           </div>
@@ -924,12 +961,12 @@ export default function StudyAssistantPanel({
 
         {/* Optional Handoff Banner from Mistake Bank / Dashboard */}
         {initialContext && (
-          <div className="rounded-2xl bg-brand-bg/70 border border-brand-green/30 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.08] border border-emerald-300 dark:border-emerald-500/30 p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-brand-green">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 Focused Topic from Your Study Dashboard
               </span>
-              <p className="text-xs sm:text-sm font-extrabold text-brand-navy">
+              <p className="text-xs sm:text-sm font-extrabold text-zinc-950 dark:text-white">
                 {initialContext.classLevel} • {initialContext.subject}:{' '}
                 {initialContext.topic}
               </p>
@@ -941,12 +978,12 @@ export default function StudyAssistantPanel({
                 onClick={() =>
                   handleGenerateLecture({ useCurriculumContext: true })
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs font-extrabold disabled:opacity-50 transition-colors"
+                className="liquid-btn-cobalt inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50"
               >
                 {activeActionKey === 'context-lecture' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <GraduationCap className="w-3.5 h-3.5 text-brand-green" />
+                  <GraduationCap className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                 )}
                 <span>Teach This Topic</span>
               </button>
@@ -954,18 +991,18 @@ export default function StudyAssistantPanel({
                 type="button"
                 disabled={isLoading}
                 onClick={() => handleGenerateFlashcards(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-brand-navy text-brand-navy text-xs font-extrabold disabled:opacity-50 transition-colors"
+                className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50"
               >
-                <Layers className="w-3.5 h-3.5 text-brand-green" />
+                <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>Flashcards</span>
               </button>
               <button
                 type="button"
                 disabled={isLoading}
                 onClick={() => handleGenerateQuiz(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-brand-navy text-brand-navy text-xs font-extrabold disabled:opacity-50 transition-colors"
+                className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50"
               >
-                <Zap className="w-3.5 h-3.5 text-brand-green" />
+                <Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>Practice Quiz</span>
               </button>
               <button
@@ -977,7 +1014,7 @@ export default function StudyAssistantPanel({
                     initialContext.topic
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-extrabold transition-colors"
+                className="liquid-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold"
               >
                 <span>Full CBT →</span>
               </button>
@@ -987,20 +1024,27 @@ export default function StudyAssistantPanel({
       </section>
 
       {/* 2. STEP 1: UPLOAD DOCUMENT & EXTRACT TEXT */}
-      <section className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-2xs space-y-5">
+      <section className="liquid-glass rounded-3xl p-6 space-y-5">
         <div className="space-y-1">
-          <h2 className="text-base font-extrabold text-brand-navy">
+          <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
             Step 1: Upload Study Document (PDF, TXT, or Markdown)
           </h2>
-          <p className="text-xs text-slate-500">
-            <code>pdfjs-dist</code> extracts your document locally, then{' '}
-            <strong>Gemini 3.5 Flash Lite</strong> structures it into a clean{' '}
-            <strong>Subject → Topic → Subtopic</strong> learning tree.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/10 text-emerald-700 dark:text-emerald-300 font-mono text-[11px]">
+              pdfjs-dist
+            </code>{' '}
+            extracts your document locally, then{' '}
+            <strong className="text-zinc-800 dark:text-zinc-200">Gemini 3.5 Flash Lite</strong>{' '}
+            structures it into a clean{' '}
+            <strong className="text-zinc-800 dark:text-zinc-200">
+              Subject → Topic → Subtopic
+            </strong>{' '}
+            learning tree.
           </p>
         </div>
 
-        <label className="block border-2 border-dashed border-brand-green/50 hover:border-brand-green rounded-3xl p-6 text-center cursor-pointer bg-brand-green/5 transition-colors space-y-2">
-          <div className="w-11 h-11 rounded-2xl bg-brand-green text-white flex items-center justify-center mx-auto">
+        <label className="block border-2 border-dashed border-emerald-300 dark:border-emerald-500/40 hover:border-emerald-400 dark:hover:border-emerald-500/75 rounded-3xl p-6 text-center cursor-pointer bg-emerald-50 dark:bg-emerald-500/[0.06] hover:bg-emerald-100 dark:hover:bg-emerald-500/[0.1] transition-colors space-y-2.5">
+          <div className="w-11 h-11 rounded-2xl bg-emerald-600 dark:bg-emerald-500 text-white flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/25">
             {isLoading &&
             (activeActionKey === 'upload' || activeActionKey === 'hierarchy') ? (
               <Loader2 className="w-5 h-5 animate-spin" />
@@ -1008,13 +1052,13 @@ export default function StudyAssistantPanel({
               <FileUp className="w-5 h-5" />
             )}
           </div>
-          <p className="text-sm font-extrabold text-brand-navy">
+          <p className="text-sm font-extrabold text-zinc-950 dark:text-white">
             {isLoading &&
             (activeActionKey === 'upload' || activeActionKey === 'hierarchy')
               ? loadingMessage || 'Extracting & structuring document...'
               : 'Click to upload a PDF, TXT, or Markdown study note'}
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             Works with multi-page Physics, Chemistry, Biology, Mathematics, and
             Arts/Commercial notes
           </p>
@@ -1030,7 +1074,7 @@ export default function StudyAssistantPanel({
         <div className="space-y-2">
           <label
             htmlFor="study-notes-paste"
-            className="block text-xs font-extrabold text-brand-navy"
+            className="block text-xs font-extrabold text-zinc-800 dark:text-zinc-200"
           >
             Or paste study notes directly
           </label>
@@ -1040,16 +1084,16 @@ export default function StudyAssistantPanel({
             onChange={(e) => setRawTextInput(e.target.value)}
             rows={3}
             placeholder="Paste lecture notes, textbook chapters, or revision summaries here..."
-            className="w-full rounded-2xl border border-slate-200 bg-brand-bg/40 p-3.5 text-xs text-slate-700 focus:outline-none focus:border-brand-navy"
+            className="liquid-input w-full rounded-2xl p-3.5 text-xs"
           />
           <div className="flex justify-end">
             <button
               type="button"
               onClick={handleVerifyPastedText}
               disabled={!rawTextInput.trim() || isLoading}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-navy text-white text-xs font-extrabold disabled:opacity-50 hover:bg-brand-navy/90 transition-colors"
+              className="liquid-btn-cobalt inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50"
             >
-              <FileCheck className="w-3.5 h-3.5 text-brand-green" />
+              <FileCheck className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
               <span>Extract & Build AI Hierarchy</span>
             </button>
           </div>
@@ -1057,14 +1101,14 @@ export default function StudyAssistantPanel({
 
         {/* Active File Diagnostics Strip */}
         {activeFile && diagnostics && (
-          <div className="rounded-2xl border border-slate-200 bg-brand-bg/50 p-4 space-y-3">
+          <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                     diagnostics.passed
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'bg-rose-50 text-rose-700'
+                      ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-red-50 dark:bg-red-500/15 border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400'
                   }`}
                 >
                   {diagnostics.passed ? (
@@ -1074,10 +1118,10 @@ export default function StudyAssistantPanel({
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-brand-navy truncate">
+                  <p className="text-xs font-extrabold text-zinc-950 dark:text-white truncate">
                     {activeFile.fileName}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
                     {diagnostics.pageCount}{' '}
                     {diagnostics.pageCount === 1 ? 'page' : 'pages'} •{' '}
                     {diagnostics.wordCount.toLocaleString()} words •{' '}
@@ -1090,7 +1134,7 @@ export default function StudyAssistantPanel({
                 <button
                   type="button"
                   onClick={() => setShowRawPreview((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-extrabold text-brand-navy hover:border-brand-navy transition-colors"
+                  className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold"
                 >
                   {showRawPreview ? (
                     <EyeOff className="w-3.5 h-3.5" />
@@ -1108,10 +1152,10 @@ export default function StudyAssistantPanel({
                     onClick={() =>
                       runHierarchyExtraction(activeFile, diagnostics.pageCount)
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-extrabold text-brand-navy hover:border-brand-green disabled:opacity-50 transition-colors"
+                    className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold disabled:opacity-50"
                   >
                     <RefreshCw
-                      className={`w-3.5 h-3.5 text-brand-green ${
+                      className={`w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 ${
                         activeActionKey === 'hierarchy' ? 'animate-spin' : ''
                       }`}
                     />
@@ -1122,8 +1166,8 @@ export default function StudyAssistantPanel({
             </div>
 
             {showRawPreview && (
-              <div className="rounded-xl border border-slate-200 bg-white p-3.5 max-h-56 overflow-y-auto">
-                <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-700">
+              <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-black/70 p-3.5 max-h-56 overflow-y-auto">
+                <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
                   {extractedPreviewText || 'No readable text extracted.'}
                 </pre>
               </div>
@@ -1136,9 +1180,9 @@ export default function StudyAssistantPanel({
       {isLoading && loadingMessage && (
         <div
           ref={loadingBannerRef}
-          className="rounded-2xl border border-brand-green/40 bg-brand-green/10 p-4 flex items-center gap-3 text-brand-navy"
+          className="liquid-glass rounded-2xl border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/12 p-4 flex items-center gap-3 text-emerald-700 dark:text-emerald-300"
         >
-          <Loader2 className="w-5 h-5 animate-spin text-brand-green shrink-0" />
+          <Loader2 className="w-5 h-5 animate-spin text-emerald-600 dark:text-emerald-400 shrink-0" />
           <p className="text-xs sm:text-sm font-extrabold">{loadingMessage}</p>
         </div>
       )}
@@ -1147,13 +1191,13 @@ export default function StudyAssistantPanel({
         <div
           ref={errorAlertRef}
           role="alert"
-          className="rounded-2xl border border-rose-200 bg-rose-50 p-4 flex flex-wrap items-start justify-between gap-3 text-rose-900"
+          className="rounded-2xl border border-red-300 dark:border-red-500/35 bg-red-50 dark:bg-red-500/12 p-4 flex flex-wrap items-start justify-between gap-3 text-red-700 dark:text-red-400"
         >
           <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-rose-600" />
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-700 dark:text-red-400" />
             <div className="space-y-1 text-xs">
-              <p className="font-extrabold">Action Required</p>
-              <p className="leading-relaxed">{errorMessage}</p>
+              <p className="font-extrabold text-red-700 dark:text-red-400">Action Required</p>
+              <p className="leading-relaxed text-red-700 dark:text-red-300">{errorMessage}</p>
             </div>
           </div>
           {activeFile && diagnostics?.passed && !hierarchy && (
@@ -1162,7 +1206,7 @@ export default function StudyAssistantPanel({
               onClick={() =>
                 runHierarchyExtraction(activeFile, diagnostics.pageCount)
               }
-              className="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-extrabold shrink-0"
+              className="px-3.5 py-2 rounded-xl bg-red-600 dark:bg-red-500 hover:bg-red-700 dark:hover:bg-red-400 text-white text-xs font-extrabold shrink-0 transition-colors"
             >
               Retry AI Structure
             </button>
@@ -1172,26 +1216,26 @@ export default function StudyAssistantPanel({
 
       {/* 3. STEP 2: SCOPE SELECTOR & GEMINI TEACHER LAUNCHPAD */}
       {activeFile && diagnostics?.passed && (
-        <section className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-2xs space-y-5">
+        <section className="liquid-glass rounded-3xl p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 Step 2: Choose Scope & Launch Gemini Teacher
               </span>
-              <h2 className="text-base font-extrabold text-brand-navy">
+              <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
                 Active Scope: {activeScopeLabel}
               </h2>
             </div>
 
             {hierarchyTopics.length > 0 && (
-              <div className="flex items-center gap-2.5">
-                <span className="text-xs font-extrabold text-brand-navy">
+              <div className="flex items-center gap-2.5 tabular-nums">
+                <span className="text-xs font-extrabold text-zinc-800 dark:text-zinc-200">
                   Progress: {completedTopicCount}/{hierarchyTopics.length} Topics
                   ({completionPercent}%)
                 </span>
-                <div className="w-24 h-2 rounded-full bg-slate-200 overflow-hidden">
+                <div className="w-24 h-2 rounded-full bg-black/70 border border-zinc-200 dark:border-white/10 overflow-hidden">
                   <div
-                    className="h-full bg-brand-green transition-all duration-300"
+                    className="h-full bg-emerald-600 dark:bg-emerald-500 transition-all duration-300"
                     style={{ width: `${completionPercent}%` }}
                   />
                 </div>
@@ -1206,16 +1250,16 @@ export default function StudyAssistantPanel({
               onClick={() => setSelectionScope('entire-document')}
               className={`p-3.5 rounded-2xl border text-left transition-all ${
                 selectionScope === 'entire-document'
-                  ? 'bg-brand-navy text-white border-brand-navy shadow-xs'
-                  : 'bg-brand-bg/50 border-slate-200 text-brand-navy hover:border-brand-navy'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/20 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-sm shadow-emerald-500/15'
+                  : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] hover:border-zinc-300 dark:hover:border-white/25'
               }`}
             >
               <p className="text-xs font-extrabold">1. Entire Document</p>
               <p
                 className={`text-[11px] mt-0.5 ${
                   selectionScope === 'entire-document'
-                    ? 'text-slate-200'
-                    : 'text-slate-500'
+                    ? 'text-emerald-100/90'
+                    : 'text-zinc-500 dark:text-zinc-400'
                 }`}
               >
                 Overview & major lessons across all topics
@@ -1232,18 +1276,18 @@ export default function StudyAssistantPanel({
                   setSelectedTopicTitle(hierarchyTopics[0].title);
                 }
               }}
-              className={`p-3.5 rounded-2xl border text-left transition-all disabled:opacity-50 ${
+              className={`p-3.5 rounded-2xl border text-left transition-all disabled:opacity-45 ${
                 selectionScope === 'specific-topic'
-                  ? 'bg-brand-navy text-white border-brand-navy shadow-xs'
-                  : 'bg-brand-bg/50 border-slate-200 text-brand-navy hover:border-brand-navy'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/20 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-sm shadow-emerald-500/15'
+                  : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] hover:border-zinc-300 dark:hover:border-white/25'
               }`}
             >
               <p className="text-xs font-extrabold">2. Specific Topic</p>
               <p
                 className={`text-[11px] mt-0.5 ${
                   selectionScope === 'specific-topic'
-                    ? 'text-slate-200'
-                    : 'text-slate-500'
+                    ? 'text-emerald-100/90'
+                    : 'text-zinc-500 dark:text-zinc-400'
                 }`}
               >
                 Deep dive into one topic from the document
@@ -1275,18 +1319,18 @@ export default function StudyAssistantPanel({
                   setSelectionScope('specific-subtopic');
                 }
               }}
-              className={`p-3.5 rounded-2xl border text-left transition-all disabled:opacity-50 ${
+              className={`p-3.5 rounded-2xl border text-left transition-all disabled:opacity-45 ${
                 selectionScope === 'specific-subtopic'
-                  ? 'bg-brand-navy text-white border-brand-navy shadow-xs'
-                  : 'bg-brand-bg/50 border-slate-200 text-brand-navy hover:border-brand-navy'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/20 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-sm shadow-emerald-500/15'
+                  : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] hover:border-zinc-300 dark:hover:border-white/25'
               }`}
             >
               <p className="text-xs font-extrabold">3. Specific Subtopic</p>
               <p
                 className={`text-[11px] mt-0.5 ${
                   selectionScope === 'specific-subtopic'
-                    ? 'text-slate-200'
-                    : 'text-slate-500'
+                    ? 'text-emerald-100/90'
+                    : 'text-zinc-500 dark:text-zinc-400'
                 }`}
               >
                 Laser-focused mastery on one subtopic
@@ -1300,7 +1344,7 @@ export default function StudyAssistantPanel({
               <div>
                 <label
                   htmlFor="scope-topic-select"
-                  className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5"
+                  className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5"
                 >
                   Select Topic
                 </label>
@@ -1317,7 +1361,7 @@ export default function StudyAssistantPanel({
                       nextTopic?.subtopics?.[0]?.title || ''
                     );
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-brand-bg border border-slate-200 text-xs font-extrabold text-brand-navy"
+                  className="liquid-input w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold"
                 >
                   {hierarchyTopics.map((topic) => (
                     <option key={topic.id} value={topic.id}>
@@ -1331,7 +1375,7 @@ export default function StudyAssistantPanel({
                 <div>
                   <label
                     htmlFor="scope-subtopic-select"
-                    className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5"
+                    className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5"
                   >
                     Select Subtopic
                   </label>
@@ -1340,7 +1384,7 @@ export default function StudyAssistantPanel({
                     value={selectedSubtopicTitle}
                     onChange={(e) => setSelectedSubtopicTitle(e.target.value)}
                     disabled={availableSubtopics.length === 0}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-brand-bg border border-slate-200 text-xs font-extrabold text-brand-navy disabled:opacity-50"
+                    className="liquid-input w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold disabled:opacity-50"
                   >
                     {availableSubtopics.length === 0 ? (
                       <option value="">No subtopics under this topic</option>
@@ -1363,7 +1407,7 @@ export default function StudyAssistantPanel({
               type="button"
               disabled={isLoading}
               onClick={() => handleGenerateLecture()}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-brand-green hover:bg-brand-greenDark disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors"
+              className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-3 rounded-2xl disabled:opacity-50 text-xs sm:text-sm font-extrabold"
             >
               {activeActionKey === 'lecture' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -1377,12 +1421,12 @@ export default function StudyAssistantPanel({
               type="button"
               disabled={isLoading}
               onClick={() => handleGenerateFlashcards(false)}
-              className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-brand-navy hover:bg-brand-navy/90 disabled:opacity-50 text-white text-xs font-extrabold transition-colors"
+              className="liquid-btn-cobalt inline-flex items-center gap-2 px-4 py-3 rounded-2xl disabled:opacity-50 text-xs font-extrabold"
             >
               {activeActionKey === 'flashcards' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Layers className="w-4 h-4 text-brand-green" />
+                <Layers className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
               )}
               <span>Active-Recall Flashcards</span>
             </button>
@@ -1391,12 +1435,12 @@ export default function StudyAssistantPanel({
               type="button"
               disabled={isLoading}
               onClick={() => handleGenerateQuiz(false)}
-              className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-brand-bg border border-slate-200 hover:border-brand-navy disabled:opacity-50 text-brand-navy text-xs font-extrabold transition-colors"
+              className="liquid-btn-ghost inline-flex items-center gap-2 px-4 py-3 rounded-2xl disabled:opacity-50 text-xs font-extrabold"
             >
               {activeActionKey === 'quiz' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Zap className="w-4 h-4 text-brand-green" />
+                <Zap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               )}
               <span>CBT Practice Quiz</span>
             </button>
@@ -1412,19 +1456,19 @@ export default function StudyAssistantPanel({
         activeTab === 'study-library') && (
         <div
           ref={outputSectionRef}
-          className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3"
+          className="flex flex-wrap items-center gap-2 border-b border-zinc-200 dark:border-white/10 pb-3"
         >
           {activeFile && (
             <button
               type="button"
               onClick={() => setActiveTab('hierarchy')}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-extrabold transition-colors ${
                 activeTab === 'hierarchy'
-                  ? 'bg-brand-navy text-white'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:text-brand-navy'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/50 text-zinc-950 dark:text-white'
+                  : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
               }`}
             >
-              <GitBranch className="w-3.5 h-3.5 text-brand-green" />
+              <GitBranch className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>AI Hierarchy ({hierarchyTopics.length})</span>
             </button>
           )}
@@ -1432,52 +1476,52 @@ export default function StudyAssistantPanel({
           <button
             type="button"
             onClick={() => setActiveTab('lecture')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-extrabold transition-colors ${
               activeTab === 'lecture'
-                ? 'bg-brand-navy text-white'
-                : 'bg-white border border-slate-200 text-slate-600 hover:text-brand-navy'
+                ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/50 text-zinc-950 dark:text-white'
+                : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
             }`}
           >
-            <BookOpen className="w-3.5 h-3.5 text-brand-green" />
+            <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>Teacher Lecture</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('flashcards')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-extrabold transition-colors ${
               activeTab === 'flashcards'
-                ? 'bg-brand-navy text-white'
-                : 'bg-white border border-slate-200 text-slate-600 hover:text-brand-navy'
+                ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/50 text-zinc-950 dark:text-white'
+                : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
             }`}
           >
-            <Layers className="w-3.5 h-3.5 text-brand-green" />
+            <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>Flashcards ({flashcards.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('quiz')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-extrabold transition-colors ${
               activeTab === 'quiz'
-                ? 'bg-brand-navy text-white'
-                : 'bg-white border border-slate-200 text-slate-600 hover:text-brand-navy'
+                ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/50 text-zinc-950 dark:text-white'
+                : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
             }`}
           >
-            <Zap className="w-3.5 h-3.5 text-brand-green" />
+            <Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>CBT Quiz ({quizQuestions.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('study-library')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-extrabold transition-colors ${
               activeTab === 'study-library'
-                ? 'bg-brand-navy text-white'
-                : 'bg-white border border-slate-200 text-slate-600 hover:text-brand-navy'
+                ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/50 text-zinc-950 dark:text-white'
+                : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
             }`}
           >
-            <Library className="w-3.5 h-3.5 text-brand-green" />
+            <Library className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>Study Library ({savedSummaries.length})</span>
           </button>
         </div>
@@ -1485,18 +1529,18 @@ export default function StudyAssistantPanel({
 
       {/* TAB 1: AI LEARNING HIERARCHY TREE */}
       {activeTab === 'hierarchy' && activeFile && diagnostics?.passed && (
-        <section className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-2xs space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <section className="liquid-glass rounded-3xl p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-white/10">
             <div>
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 AI Learning Hierarchy • {hierarchy?.subject || 'Analyzing...'}
               </span>
-              <h3 className="text-base font-extrabold text-brand-navy">
+              <h3 className="text-base font-extrabold text-zinc-950 dark:text-white">
                 {activeFile.title}
               </h3>
             </div>
             {hierarchy && (
-              <span className="text-xs font-bold text-slate-500">
+              <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 tabular-nums">
                 {hierarchy.topics.length} Topics •{' '}
                 {hierarchy.topics.reduce(
                   (sum, t) => sum + t.subtopics.length,
@@ -1508,8 +1552,8 @@ export default function StudyAssistantPanel({
           </div>
 
           {!hierarchy && !isLoading && (
-            <div className="rounded-2xl bg-brand-bg/50 border border-slate-200 p-6 text-center space-y-3">
-              <p className="text-xs font-bold text-slate-600">
+            <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 p-6 text-center space-y-3">
+              <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
                 No AI topic hierarchy built for this document yet.
               </p>
               <button
@@ -1517,9 +1561,9 @@ export default function StudyAssistantPanel({
                 onClick={() =>
                   runHierarchyExtraction(activeFile, diagnostics.pageCount)
                 }
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-navy text-white text-xs font-extrabold"
+                className="liquid-btn-cobalt inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold"
               >
-                <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+                <Sparkles className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                 <span>Build Hierarchy with Gemini</span>
               </button>
             </div>
@@ -1540,8 +1584,8 @@ export default function StudyAssistantPanel({
                     key={topic.id}
                     className={`rounded-2xl border transition-all ${
                       isSelected
-                        ? 'border-brand-green bg-brand-green/[0.03]'
-                        : 'border-slate-200 bg-brand-bg/30'
+                        ? 'border-emerald-300 dark:border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/[0.08]'
+                        : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03]'
                     }`}
                   >
                     <div className="p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1554,12 +1598,12 @@ export default function StudyAssistantPanel({
                               ? `Mark ${topic.title} incomplete`
                               : `Mark ${topic.title} completed`
                           }
-                          className="shrink-0 text-brand-green hover:scale-105 transition-transform"
+                          className="shrink-0 text-emerald-600 dark:text-emerald-400 hover:scale-105 transition-transform"
                         >
                           {isCompleted ? (
-                            <CheckCircle2 className="w-5 h-5 text-brand-green" />
+                            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                           ) : (
-                            <Circle className="w-5 h-5 text-slate-300 hover:text-brand-green" />
+                            <Circle className="w-5 h-5 text-zinc-500 dark:text-zinc-500 hover:text-emerald-700 dark:hover:text-emerald-300" />
                           )}
                         </button>
 
@@ -1571,21 +1615,21 @@ export default function StudyAssistantPanel({
                           className="flex items-center gap-2 text-left min-w-0 flex-1"
                         >
                           {isExpanded ? (
-                            <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                            <ChevronDown className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" />
                           ) : (
-                            <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                            <ChevronRight className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" />
                           )}
                           <div className="min-w-0">
                             <p
                               className={`text-sm font-extrabold truncate ${
                                 isCompleted
-                                  ? 'text-slate-500 line-through'
-                                  : 'text-brand-navy'
+                                  ? 'text-zinc-500 dark:text-zinc-500 line-through'
+                                  : 'text-zinc-950 dark:text-white'
                               }`}
                             >
                               {idx + 1}. {topic.title}
                             </p>
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                               {topic.academicCategory} •{' '}
                               {topic.estimatedLocationLabel} •{' '}
                               {topic.subtopics.length} subtopics •{' '}
@@ -1607,12 +1651,12 @@ export default function StudyAssistantPanel({
                               subtopicTitle: '',
                             })
                           }
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs font-extrabold disabled:opacity-50 transition-colors"
+                          className="liquid-btn-cobalt inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold disabled:opacity-50"
                         >
                           {activeActionKey === topicActionKey ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           ) : (
-                            <GraduationCap className="w-3.5 h-3.5 text-brand-green" />
+                            <GraduationCap className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                           )}
                           <span>Teach Topic</span>
                         </button>
@@ -1620,11 +1664,11 @@ export default function StudyAssistantPanel({
                     </div>
 
                     {isExpanded && (
-                      <div className="px-4 pb-4 pt-2 border-t border-slate-200/70 space-y-4 bg-white rounded-b-2xl">
+                      <div className="px-4 pb-4 pt-3 border-t border-zinc-200 dark:border-white/10 space-y-4 bg-black/70 rounded-b-2xl">
                         {/* Subtopics */}
                         {topic.subtopics.length > 0 && (
                           <div className="space-y-2">
-                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                               Subtopics ({topic.subtopics.length})
                             </p>
                             <div className="grid sm:grid-cols-2 gap-2.5">
@@ -1633,14 +1677,14 @@ export default function StudyAssistantPanel({
                                 return (
                                   <div
                                     key={sub.id}
-                                    className="p-3 rounded-xl bg-brand-bg/50 border border-slate-200 flex items-center justify-between gap-2"
+                                    className="p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2"
                                   >
                                     <div className="min-w-0">
-                                      <p className="text-xs font-extrabold text-brand-navy truncate">
+                                      <p className="text-xs font-extrabold text-zinc-950 dark:text-white truncate">
                                         {sub.title}
                                       </p>
                                       {sub.concepts[0]?.explanation && (
-                                        <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">
                                           {sub.concepts[0].explanation}
                                         </p>
                                       )}
@@ -1656,7 +1700,7 @@ export default function StudyAssistantPanel({
                                           subtopicTitle: sub.title,
                                         })
                                       }
-                                      className="px-2.5 py-1.5 rounded-lg bg-white border border-brand-navy/20 hover:bg-brand-navy hover:text-white text-brand-navy text-[11px] font-extrabold shrink-0 disabled:opacity-50 transition-colors"
+                                      className="liquid-btn-ghost px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold shrink-0 disabled:opacity-50"
                                     >
                                       {activeActionKey === subKey
                                         ? 'Loading...'
@@ -1672,21 +1716,21 @@ export default function StudyAssistantPanel({
                         {/* Concepts */}
                         {topic.concepts.length > 0 && (
                           <div className="space-y-1.5">
-                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                               Core Concepts
                             </p>
                             <div className="space-y-2">
                               {topic.concepts.map((concept) => (
                                 <div
                                   key={concept.id}
-                                  className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs"
+                                  className="p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 text-xs"
                                 >
-                                  <span className="font-extrabold text-brand-navy">
+                                  <span className="font-extrabold text-emerald-700 dark:text-emerald-300">
                                     <MathText text={concept.title} />:{' '}
                                   </span>
                                   <MathText
                                     text={concept.explanation}
-                                    className="text-slate-700"
+                                    className="text-zinc-800 dark:text-zinc-200"
                                   />
                                 </div>
                               ))}
@@ -1697,23 +1741,23 @@ export default function StudyAssistantPanel({
                         {/* Formulas */}
                         {topic.formulas.length > 0 && (
                           <div className="space-y-1.5">
-                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                              <Calculator className="w-3.5 h-3.5 text-brand-green" />
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
+                              <Calculator className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                               <span>Key Formulas</span>
                             </p>
                             <div className="grid sm:grid-cols-2 gap-2.5">
                               {topic.formulas.map((formula) => (
                                 <div
                                   key={formula.id}
-                                  className="p-3 rounded-xl bg-brand-navy/[0.03] border border-brand-navy/15 space-y-1.5"
+                                  className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.08] border border-emerald-300 dark:border-emerald-500/25 space-y-1.5"
                                 >
-                                  <p className="text-sm font-semibold text-brand-navy overflow-x-auto">
+                                  <p className="text-sm font-semibold text-zinc-950 dark:text-white overflow-x-auto">
                                     <MathText
                                       text={formula.expression}
                                       asFormula
                                     />
                                   </p>
-                                  <p className="text-[11px] text-slate-600">
+                                  <p className="text-[11px] text-zinc-700 dark:text-zinc-300">
                                     <MathText text={formula.description} />
                                   </p>
                                   {formula.variables.length > 0 && (
@@ -1721,9 +1765,9 @@ export default function StudyAssistantPanel({
                                       {formula.variables.map((v, vIdx) => (
                                         <span
                                           key={vIdx}
-                                          className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-700"
+                                          className="px-2 py-0.5 rounded-md bg-black/70 border border-zinc-200 dark:border-white/10 text-[10px] font-bold text-zinc-800 dark:text-zinc-200"
                                         >
-                                          <strong className="text-brand-navy">
+                                          <strong className="text-emerald-700 dark:text-emerald-300">
                                             <MathText
                                               text={v.symbol}
                                               asFormula
@@ -1744,19 +1788,19 @@ export default function StudyAssistantPanel({
                         {/* Worked Examples */}
                         {topic.workedExamples.length > 0 && (
                           <div className="space-y-1.5">
-                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                               Worked Examples from Document
                             </p>
                             <div className="space-y-2">
                               {topic.workedExamples.map((ex) => (
                                 <div
                                   key={ex.id}
-                                  className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200/70 space-y-1.5 text-xs"
+                                  className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.08] border border-emerald-300 dark:border-emerald-500/25 space-y-1.5 text-xs"
                                 >
-                                  <p className="font-extrabold text-brand-navy">
+                                  <p className="font-extrabold text-zinc-950 dark:text-white">
                                     <MathText text={ex.problemStatement} />
                                   </p>
-                                  <ol className="list-decimal list-inside space-y-1 text-slate-700">
+                                  <ol className="list-decimal list-inside space-y-1 text-zinc-800 dark:text-zinc-200">
                                     {ex.solutionSteps.map((step, sIdx) => (
                                       <li key={sIdx}>
                                         <MathText text={step} />
@@ -1780,31 +1824,38 @@ export default function StudyAssistantPanel({
 
       {/* TAB 2: LIVE GEMINI TEACHER LECTURE */}
       {activeTab === 'lecture' && (
-        <section className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-2xs space-y-6">
+        <section className="liquid-glass rounded-3xl p-6 space-y-6">
+          <div className="flex items-center justify-between gap-3">
+            <BackButton
+              variant="compact"
+              label={getStepBackLabel()}
+              onClick={handleStepBack}
+            />
+          </div>
           {!activeSummary ? (
             <div className="text-center py-8 space-y-2">
-              <GraduationCap className="w-8 h-8 text-brand-green mx-auto" />
-              <p className="text-sm font-extrabold text-brand-navy">
+              <GraduationCap className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto" />
+              <p className="text-sm font-extrabold text-zinc-950 dark:text-white">
                 No Gemini Lecture Open Yet
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Select a document, topic, or subtopic above and click "Teach
                 Selected Scope with Gemini".
               </p>
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-100">
+              <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-white/10">
                 <div className="space-y-1">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                     {activeSummary.teacherLecture?.scopeLabel ||
                       activeSummary.subject ||
                       'Gemini Teacher Lecture'}
                   </span>
-                  <h2 className="text-xl font-extrabold text-brand-navy">
+                  <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white">
                     {activeSummary.title}
                   </h2>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
                     <MathText
                       text={
                         activeSummary.teacherLecture?.lecturerIntro ||
@@ -1819,7 +1870,7 @@ export default function StudyAssistantPanel({
                     <button
                       type="button"
                       onClick={() => setViewAllLessons((v) => !v)}
-                      className="px-3 py-1.5 rounded-xl bg-brand-bg border border-slate-200 text-xs font-extrabold text-brand-navy"
+                      className="liquid-btn-ghost px-3 py-1.5 rounded-xl text-xs font-extrabold"
                     >
                       {viewAllLessons ? 'Single Lesson View' : 'View All Lessons'}
                     </button>
@@ -1829,17 +1880,17 @@ export default function StudyAssistantPanel({
 
               {/* Lesson Navigator if Single View */}
               {lessons.length > 1 && !viewAllLessons && (
-                <div className="flex items-center justify-between gap-3 bg-brand-bg/60 rounded-2xl p-3 border border-slate-200">
+                <div className="flex items-center justify-between gap-3 bg-zinc-50 dark:bg-white/[0.04] rounded-2xl p-3 border border-zinc-200 dark:border-white/10">
                   <button
                     type="button"
                     disabled={lessonIndex === 0}
                     onClick={() => setLessonIndex((i) => Math.max(0, i - 1))}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-brand-navy disabled:opacity-40"
+                    className="liquid-btn-ghost inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold disabled:opacity-40"
                   >
                     <ChevronLeft className="w-4 h-4" />
                     <span>Previous</span>
                   </button>
-                  <span className="text-xs font-extrabold text-brand-navy">
+                  <span className="text-xs font-extrabold text-zinc-950 dark:text-white tabular-nums">
                     Lesson {lessonIndex + 1} of {lessons.length}
                   </span>
                   <button
@@ -1848,7 +1899,7 @@ export default function StudyAssistantPanel({
                     onClick={() =>
                       setLessonIndex((i) => Math.min(lessons.length - 1, i + 1))
                     }
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-brand-navy disabled:opacity-40"
+                    className="liquid-btn-ghost inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold disabled:opacity-40"
                   >
                     <span>Next</span>
                     <ChevronRight className="w-4 h-4" />
@@ -1880,22 +1931,22 @@ export default function StudyAssistantPanel({
                     return (
                       <article
                         key={`${lesson.topicTitle}-${actualIdx}`}
-                        className="rounded-2xl border border-slate-200 bg-brand-bg/30 p-5 space-y-4"
+                        className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] p-5 space-y-4"
                       >
-                        <h3 className="text-base sm:text-lg font-extrabold text-brand-navy">
+                        <h3 className="text-base sm:text-lg font-extrabold text-zinc-950 dark:text-white">
                           {lesson.topicTitle}
                         </h3>
 
                         {/* 1. Everyday Analogy & Mental Model (Before Formal Theory) */}
                         {lesson.humanAnalogyAndIntuition && (
-                          <div className="rounded-2xl bg-sky-50/80 border border-sky-200/90 p-4 space-y-1.5">
-                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-sky-900 flex items-center gap-1.5">
-                              <Brain className="w-4 h-4 text-sky-600" />
+                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                              <Brain className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                               <span>
                                 Everyday Analogy & Mental Model (Start Here)
                               </span>
                             </h4>
-                            <p className="text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-line">
+                            <p className="text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                               <MathText text={lesson.humanAnalogyAndIntuition} />
                             </p>
                           </div>
@@ -1903,43 +1954,43 @@ export default function StudyAssistantPanel({
 
                         {/* 2. Deep First-Principles Reasoning Walkthrough */}
                         {lesson.deepReasoningWalkthrough && (
-                          <div className="rounded-2xl bg-white border border-brand-navy/15 p-4 space-y-1.5">
-                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-brand-navy flex items-center gap-1.5">
-                              <GraduationCap className="w-4 h-4 text-brand-green" />
+                          <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-zinc-950 dark:text-white flex items-center gap-1.5">
+                              <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                               <span>
                                 Why It Works — First-Principles Teacher
                                 Walkthrough
                               </span>
                             </h4>
-                            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                            <p className="text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                               <MathText text={lesson.deepReasoningWalkthrough} />
                             </p>
                           </div>
                         )}
 
                         {/* 3. Formal Concept Explanation */}
-                        <div className="rounded-2xl bg-white border border-slate-200/80 p-4 space-y-1.5">
-                          <h4 className="text-xs font-extrabold uppercase tracking-wider text-brand-green flex items-center gap-1.5">
+                        <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 p-4 space-y-1.5">
+                          <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                             <BookOpen className="w-4 h-4" />
                             <span>Clear Concept Explanation</span>
                           </h4>
-                          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                          <p className="text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                             <MathText text={lesson.conceptExplanation} />
                           </p>
                         </div>
 
                         {/* 4. Key Formulas & Rules */}
                         {lesson.keyFormulas && lesson.keyFormulas.length > 0 && (
-                          <div className="rounded-2xl bg-brand-navy/[0.04] border border-brand-navy/15 p-4 space-y-2">
-                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-brand-navy flex items-center gap-1.5">
-                              <Calculator className="w-4 h-4 text-brand-green" />
+                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.08] border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-2">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                              <Calculator className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                               <span>Key Formulas & Rules</span>
                             </h4>
                             <ul className="space-y-1.5">
                               {lesson.keyFormulas.map((formula, fIdx) => (
                                 <li
                                   key={fIdx}
-                                  className="text-xs sm:text-sm font-semibold text-brand-navy bg-white px-3.5 py-2.5 rounded-xl border border-slate-200 overflow-x-auto"
+                                  className="text-xs sm:text-sm font-semibold text-zinc-950 dark:text-white bg-black/70 px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 overflow-x-auto"
                                 >
                                   <MathText text={formula} asFormula />
                                 </li>
@@ -1950,9 +2001,9 @@ export default function StudyAssistantPanel({
 
                         {/* 5. Brand-New Original Worked Examples */}
                         {originalExamples.length > 0 && (
-                          <div className="rounded-2xl bg-emerald-50/40 border border-emerald-200/80 p-4 space-y-3">
-                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
-                              <Sparkles className="w-4 h-4 text-brand-green" />
+                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.07] border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-3">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                               <span>
                                 Original Worked Examples Created by Your Teacher
                                 ({originalExamples.length})
@@ -1972,53 +2023,53 @@ export default function StudyAssistantPanel({
 
                         {/* 6. Confusion, Misconceptions, Examiner Tricks, Real-Life, Study Tips */}
                         <div className="grid md:grid-cols-2 gap-3.5">
-                          <div className="rounded-2xl bg-amber-50/70 border border-amber-200/80 p-4 space-y-1.5">
-                            <h4 className="text-xs font-extrabold text-amber-900 flex items-center gap-1.5">
-                              <HelpCircle className="w-4 h-4 text-amber-600" />
+                          <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/25 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                              <HelpCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                               <span>Why Students Get Confused</span>
                             </h4>
-                            <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                            <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                               <MathText text={lesson.whyStudentsGetConfused} />
                             </p>
                           </div>
 
-                          <div className="rounded-2xl bg-rose-50/70 border border-rose-200/80 p-4 space-y-1.5">
-                            <h4 className="text-xs font-extrabold text-rose-900 flex items-center gap-1.5">
-                              <AlertTriangle className="w-4 h-4 text-rose-600" />
+                          <div className="rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-300 dark:border-red-500/25 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold text-red-700 dark:text-red-400 flex items-center gap-1.5">
+                              <AlertTriangle className="w-4 h-4 text-red-700 dark:text-red-400" />
                               <span>Common Misconceptions</span>
                             </h4>
-                            <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                            <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                               <MathText text={lesson.commonMisconceptions} />
                             </p>
                           </div>
 
-                          <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-4 space-y-1.5">
-                            <h4 className="text-xs font-extrabold text-indigo-900 flex items-center gap-1.5">
-                              <Zap className="w-4 h-4 text-indigo-600" />
+                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                              <Zap className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                               <span>WAEC / JAMB Examiner Tricks</span>
                             </h4>
-                            <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                            <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                               <MathText text={lesson.examinerTricks} />
                             </p>
                           </div>
 
-                          <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-4 space-y-1.5">
-                            <h4 className="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
-                              <Compass className="w-4 h-4 text-emerald-600" />
+                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-1.5">
+                            <h4 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                              <Compass className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                               <span>Real-Life Applications</span>
                             </h4>
-                            <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                            <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                               <MathText text={lesson.realLifeApplications} />
                             </p>
                           </div>
                         </div>
 
-                        <div className="rounded-2xl bg-white border border-brand-green/30 p-4 space-y-1.5">
-                          <h4 className="text-xs font-extrabold text-brand-navy flex items-center gap-1.5">
-                            <Lightbulb className="w-4 h-4 text-brand-green" />
+                        <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-emerald-300 dark:border-emerald-500/30 p-4 space-y-1.5">
+                          <h4 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                            <Lightbulb className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                             <span>Teacher's Study Tips</span>
                           </h4>
-                          <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                          <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                             <MathText text={lesson.studyTips} />
                           </p>
                         </div>
@@ -2029,24 +2080,24 @@ export default function StudyAssistantPanel({
                             {followUps.map((deepNote, dIdx) => (
                               <div
                                 key={deepNote.id}
-                                className="rounded-2xl bg-brand-navy/[0.03] border-2 border-brand-green/40 p-4 space-y-3"
+                                className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.07] border border-emerald-300 dark:border-emerald-500/40 p-4 space-y-3"
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-green flex items-center gap-1.5">
+                                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                                     <MessageSquare className="w-3.5 h-3.5" />
                                     <span>
                                       Teacher's Deep Dive #{dIdx + 1}
                                     </span>
                                   </span>
                                   {deepNote.studentQuestion && (
-                                    <span className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-brand-navy">
+                                    <span className="px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-white/10 border border-zinc-200 dark:border-white/15 text-[11px] font-bold text-zinc-950 dark:text-white">
                                       Your Question: "{deepNote.studentQuestion}"
                                     </span>
                                   )}
                                 </div>
 
-                                <div className="rounded-xl bg-white border border-slate-200/80 p-3.5">
-                                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                                <div className="rounded-xl bg-black/70 border border-zinc-200 dark:border-white/10 p-3.5">
+                                  <p className="text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                                     <MathText
                                       text={deepNote.deeperExplanation}
                                     />
@@ -2065,15 +2116,15 @@ export default function StudyAssistantPanel({
                         )}
 
                         {/* 8. On-Demand "Ask Teacher to Explain Deeper + Create Another Example" */}
-                        <div className="rounded-2xl bg-white border border-dashed border-brand-navy/25 p-4 space-y-3">
+                        <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-dashed border-zinc-200 dark:border-white/20 p-4 space-y-3">
                           <div className="space-y-0.5">
-                            <p className="text-xs font-extrabold text-brand-navy flex items-center gap-1.5">
-                              <PlusCircle className="w-4 h-4 text-brand-green" />
+                            <p className="text-xs font-extrabold text-zinc-950 dark:text-white flex items-center gap-1.5">
+                              <PlusCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                               <span>
                                 Still want more clarity on "{lesson.topicTitle}"?
                               </span>
                             </p>
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                               Ask a specific follow-up question below (optional)
                               or leave blank for a deeper first-principles
                               breakdown and a brand-new worked example.
@@ -2092,7 +2143,7 @@ export default function StudyAssistantPanel({
                               }
                               disabled={isDeepDiving || isLoading}
                               placeholder="Optional: Ask your teacher a question about this lesson..."
-                              className="flex-1 rounded-xl border border-slate-200 bg-brand-bg/50 px-3.5 py-2.5 text-xs text-slate-700 focus:outline-none focus:border-brand-navy"
+                              className="liquid-input flex-1 rounded-xl px-3.5 py-2.5 text-xs"
                             />
                             <button
                               type="button"
@@ -2100,16 +2151,16 @@ export default function StudyAssistantPanel({
                               onClick={() =>
                                 handleExplainLessonDeeper(actualIdx)
                               }
-                              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-navy hover:bg-brand-green disabled:opacity-50 text-white text-xs font-extrabold shrink-0 transition-colors"
+                              className="liquid-btn-cobalt inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl disabled:opacity-50 text-xs font-extrabold shrink-0"
                             >
                               {isDeepDiving ? (
                                 <>
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-green" />
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700 dark:text-emerald-300" />
                                   <span>Teacher is writing...</span>
                                 </>
                               ) : (
                                 <>
-                                  <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+                                  <Sparkles className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                                   <span>
                                     Ask Teacher to Explain Deeper + Create
                                     Another Example
@@ -2129,12 +2180,12 @@ export default function StudyAssistantPanel({
                   {activeSummary.detailedSections.map((sec, idx) => (
                     <div
                       key={idx}
-                      className="rounded-2xl border border-slate-200 p-4 space-y-1.5"
+                      className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] p-4 space-y-1.5"
                     >
-                      <h4 className="text-sm font-extrabold text-brand-navy">
+                      <h4 className="text-sm font-extrabold text-zinc-950 dark:text-white">
                         <MathText text={sec.heading} />
                       </h4>
-                      <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                      <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                         <MathText text={sec.body} />
                       </p>
                     </div>
@@ -2147,17 +2198,17 @@ export default function StudyAssistantPanel({
                 activeSummary.revisionChecklist.length > 0) && (
                 <div className="grid md:grid-cols-2 gap-4 pt-2">
                   {activeSummary.keyTakeaways.length > 0 && (
-                    <div className="rounded-2xl bg-brand-bg/60 border border-slate-200 p-4 space-y-2">
-                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-brand-navy">
+                    <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 p-4 space-y-2">
+                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                         Key Takeaways
                       </h4>
                       <ul className="space-y-1.5">
                         {activeSummary.keyTakeaways.map((item, idx) => (
                           <li
                             key={idx}
-                            className="flex items-start gap-2 text-xs text-slate-700"
+                            className="flex items-start gap-2 text-xs text-zinc-800 dark:text-zinc-200"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5 text-brand-green shrink-0 mt-0.5" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                             <MathText text={item} />
                           </li>
                         ))}
@@ -2166,17 +2217,17 @@ export default function StudyAssistantPanel({
                   )}
 
                   {activeSummary.revisionChecklist.length > 0 && (
-                    <div className="rounded-2xl bg-brand-bg/60 border border-slate-200 p-4 space-y-2">
-                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-brand-navy">
+                    <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 p-4 space-y-2">
+                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                         Exam Revision Checklist
                       </h4>
                       <ul className="space-y-1.5">
                         {activeSummary.revisionChecklist.map((item, idx) => (
                           <li
                             key={idx}
-                            className="flex items-start gap-2 text-xs text-slate-700"
+                            className="flex items-start gap-2 text-xs text-zinc-800 dark:text-zinc-200"
                           >
-                            <Check className="w-3.5 h-3.5 text-brand-green shrink-0 mt-0.5" />
+                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                             <MathText text={item} />
                           </li>
                         ))}
@@ -2192,13 +2243,20 @@ export default function StudyAssistantPanel({
 
       {/* TAB 3: ACTIVE-RECALL FLASHCARDS */}
       {activeTab === 'flashcards' && (
-        <section className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-2xs space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <section className="liquid-glass rounded-3xl p-6 space-y-5">
+          <div className="flex items-center justify-between gap-3">
+            <BackButton
+              variant="compact"
+              label={getStepBackLabel()}
+              onClick={handleStepBack}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-white/10">
             <div>
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 Active-Recall Flashcards
               </span>
-              <h3 className="text-base font-extrabold text-brand-navy">
+              <h3 className="text-base font-extrabold text-zinc-950 dark:text-white">
                 Tap any card to flip between question & answer ({flashcards.length}
                 )
               </h3>
@@ -2214,7 +2272,7 @@ export default function StudyAssistantPanel({
                         : flashcards.map((c) => c.id)
                     )
                   }
-                  className="px-3 py-1.5 rounded-xl bg-brand-bg border border-slate-200 text-xs font-extrabold text-brand-navy"
+                  className="liquid-btn-ghost px-3 py-1.5 rounded-xl text-xs font-extrabold"
                 >
                   {flippedCardIds.length === flashcards.length
                     ? 'Hide All Answers'
@@ -2226,11 +2284,11 @@ export default function StudyAssistantPanel({
 
           {flashcards.length === 0 ? (
             <div className="text-center py-8 space-y-2">
-              <Layers className="w-8 h-8 text-brand-green mx-auto" />
-              <p className="text-sm font-extrabold text-brand-navy">
+              <Layers className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto" />
+              <p className="text-sm font-extrabold text-zinc-950 dark:text-white">
                 No Flashcards Generated Yet
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Click "Active-Recall Flashcards" above to generate tap-to-flip
                 revision cards for your selected scope.
               </p>
@@ -2242,10 +2300,10 @@ export default function StudyAssistantPanel({
                 return (
                   <div
                     key={card.id}
-                    className={`rounded-2xl border-2 p-5 transition-all flex flex-col justify-between gap-4 ${
+                    className={`rounded-2xl border p-5 transition-all duration-300 flex flex-col justify-between gap-4 ${
                       isFlipped
-                        ? 'bg-emerald-50/60 border-brand-green'
-                        : 'bg-brand-bg/50 border-slate-200 hover:border-brand-navy'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/12 border-emerald-300 dark:border-emerald-500/55 shadow-lg shadow-emerald-500/10'
+                        : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/12 hover:border-emerald-400 dark:hover:border-emerald-500/40 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
                     }`}
                   >
                     <button
@@ -2254,10 +2312,16 @@ export default function StudyAssistantPanel({
                       className="text-left space-y-2.5 w-full"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-brand-green">
+                        <span
+                          className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md border ${
+                            isFlipped
+                              ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+                          }`}
+                        >
                           Card {idx + 1} • {isFlipped ? 'Answer' : 'Prompt'}
                         </span>
-                        <span className="text-[10px] font-bold text-slate-500">
+                        <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 truncate max-w-[160px]">
                           {card.topic}
                         </span>
                       </div>
@@ -2265,8 +2329,8 @@ export default function StudyAssistantPanel({
                       <p
                         className={`text-sm leading-relaxed ${
                           isFlipped
-                            ? 'text-slate-800 font-semibold'
-                            : 'text-brand-navy font-extrabold'
+                            ? 'text-emerald-50 font-semibold'
+                            : 'text-zinc-950 dark:text-white font-extrabold'
                         }`}
                       >
                         <MathText
@@ -2274,15 +2338,15 @@ export default function StudyAssistantPanel({
                         />
                       </p>
 
-                      <p className="text-[11px] font-bold text-slate-400">
+                      <p className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
                         {isFlipped
                           ? 'Tap to flip back to prompt'
                           : 'Tap to reveal answer →'}
                       </p>
                     </button>
 
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
-                      <span className="text-[10px] font-extrabold uppercase text-slate-500">
+                    <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-zinc-200 dark:border-white/10">
+                      <span className="text-[10px] font-extrabold uppercase text-zinc-500 dark:text-zinc-400">
                         Confidence:
                       </span>
                       <div className="flex items-center gap-1.5">
@@ -2297,14 +2361,14 @@ export default function StudyAssistantPanel({
                             key={level}
                             type="button"
                             onClick={() => handleRateFlashcard(card.id, level)}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-colors ${
+                            className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-colors border ${
                               card.confidenceLevel === level
                                 ? level === 'mastered'
-                                  ? 'bg-brand-green text-white'
+                                  ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-400 text-white dark:text-[#02130C]'
                                   : level === 'reviewing'
-                                  ? 'bg-amber-500 text-white'
-                                  : 'bg-brand-navy text-white'
-                                : 'bg-white border border-slate-200 text-slate-600 hover:border-brand-navy'
+                                  ? 'bg-amber-500 border-amber-500 dark:border-amber-400 text-white dark:text-[#181002]'
+                                  : 'bg-zinc-900 dark:bg-white border-zinc-900 dark:border-white text-white dark:text-zinc-950'
+                                : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-white/25 hover:text-zinc-950 dark:hover:text-white'
                             }`}
                           >
                             {label}
@@ -2322,13 +2386,20 @@ export default function StudyAssistantPanel({
 
       {/* TAB 4: CBT PRACTICE QUIZ (WITH MISTAKE BANK SYNC) */}
       {activeTab === 'quiz' && (
-        <section className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-2xs space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <section className="liquid-glass rounded-3xl p-6 space-y-5">
+          <div className="flex items-center justify-between gap-3">
+            <BackButton
+              variant="compact"
+              label={getStepBackLabel()}
+              onClick={handleStepBack}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-white/10">
             <div>
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 CBT Practice Quiz • Auto-Synced with Mistake Bank
               </span>
-              <h3 className="text-base font-extrabold text-brand-navy">
+              <h3 className="text-base font-extrabold text-zinc-950 dark:text-white tabular-nums">
                 {quizQuestions.length > 0
                   ? `Answered ${quizStats.answered}/${quizStats.total} • Score: ${quizStats.correct}/${quizStats.total}`
                   : 'Test Your Understanding'}
@@ -2339,7 +2410,7 @@ export default function StudyAssistantPanel({
               <button
                 type="button"
                 onClick={handleRetakeQuiz}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-bg border border-slate-200 hover:border-brand-navy text-xs font-extrabold text-brand-navy transition-colors"
+                className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Retake Quiz</span>
@@ -2349,11 +2420,11 @@ export default function StudyAssistantPanel({
 
           {quizQuestions.length === 0 ? (
             <div className="text-center py-8 space-y-2">
-              <Zap className="w-8 h-8 text-brand-green mx-auto" />
-              <p className="text-sm font-extrabold text-brand-navy">
+              <Zap className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto" />
+              <p className="text-sm font-extrabold text-zinc-950 dark:text-white">
                 No CBT Quiz Generated Yet
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Click "CBT Practice Quiz" above to generate WAEC/JAMB-style
                 multiple-choice questions. Missed questions automatically sync
                 to your Mistake Bank.
@@ -2370,29 +2441,29 @@ export default function StudyAssistantPanel({
                 return (
                   <div
                     key={q.id}
-                    className={`p-5 rounded-2xl border-2 space-y-4 ${
+                    className={`p-5 rounded-2xl border space-y-4 ${
                       isAnswered && isCorrect
-                        ? 'bg-emerald-50/50 border-brand-green/60'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-300 dark:border-emerald-500/45'
                         : isAnswered && !isCorrect
-                        ? 'bg-rose-50/40 border-rose-300'
-                        : 'bg-brand-bg/40 border-slate-200'
+                        ? 'bg-red-50 dark:bg-red-500/10 border-red-300 dark:border-red-500/45'
+                        : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2.5 py-0.5 rounded-md bg-brand-navy text-white text-[10px] font-extrabold">
+                        <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
                           Q{idx + 1} • {q.subject}
                         </span>
-                        <span className="text-xs font-extrabold text-brand-navy">
+                        <span className="text-xs font-extrabold text-zinc-800 dark:text-zinc-200">
                           {q.topic}
                         </span>
                       </div>
-                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-extrabold uppercase text-slate-600">
+                      <span className="px-2.5 py-0.5 rounded-full bg-zinc-50 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 text-[10px] font-extrabold uppercase text-zinc-700 dark:text-zinc-300">
                         {q.difficulty}
                       </span>
                     </div>
 
-                    <p className="text-sm font-bold text-slate-900 leading-relaxed">
+                    <p className="text-sm font-bold text-zinc-950 dark:text-white leading-relaxed">
                       <MathText text={q.questionText} />
                     </p>
 
@@ -2409,10 +2480,10 @@ export default function StudyAssistantPanel({
                             onClick={() => handleSelectQuizOption(q, key)}
                             className={`p-3.5 rounded-xl border text-left text-xs font-bold transition-all flex items-start gap-2 ${
                               isAnswered && isRight
-                                ? 'bg-brand-green/15 border-brand-green text-brand-navy'
+                                ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/70 text-emerald-700 dark:text-emerald-300'
                                 : isAnswered && isPicked && !isRight
-                                ? 'bg-rose-100 border-rose-400 text-rose-900'
-                                : 'bg-white border-slate-200 hover:border-brand-navy'
+                                ? 'bg-red-50 dark:bg-red-500/20 border-red-300 dark:border-red-500/70 text-red-700 dark:text-red-400'
+                                : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] hover:border-emerald-400 dark:hover:border-emerald-500/40'
                             }`}
                           >
                             <span className="font-mono font-extrabold">
@@ -2425,15 +2496,15 @@ export default function StudyAssistantPanel({
                     </div>
 
                     {isAnswered && (
-                      <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2 text-xs">
+                      <div className="p-4 rounded-xl bg-black/70 border border-zinc-200 dark:border-white/10 space-y-2 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           {isCorrect ? (
-                            <span className="inline-flex items-center gap-1.5 font-extrabold text-brand-green">
+                            <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-700 dark:text-emerald-300">
                               <CheckCircle2 className="w-4 h-4" />
                               Correct! Option {q.correctOption}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 font-extrabold text-rose-600">
+                            <span className="inline-flex items-center gap-1.5 font-extrabold text-red-700 dark:text-red-400">
                               <XCircle className="w-4 h-4" />
                               Incorrect (You picked {picked}, correct answer is{' '}
                               {q.correctOption})
@@ -2441,13 +2512,13 @@ export default function StudyAssistantPanel({
                           )}
 
                           {syncedToBank && (
-                            <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">
+                            <span className="px-2.5 py-0.5 rounded-full bg-red-50 dark:bg-red-500/15 border border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400 text-[10px] font-extrabold">
                               Saved to Dashboard Mistake Bank
                             </span>
                           )}
                         </div>
-                        <p className="text-slate-700 leading-relaxed">
-                          <strong className="text-brand-navy">
+                        <p className="text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                          <strong className="text-emerald-700 dark:text-emerald-300">
                             Gemini Explanation:{' '}
                           </strong>
                           <MathText text={q.explanation} />
@@ -2464,12 +2535,19 @@ export default function StudyAssistantPanel({
 
       {/* TAB 5: STUDY LIBRARY */}
       {activeTab === 'study-library' && (
-        <section className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-2xs space-y-4">
-          <h3 className="text-base font-extrabold text-brand-navy">
+        <section className="liquid-glass rounded-3xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <BackButton
+              variant="compact"
+              label={getStepBackLabel()}
+              onClick={handleStepBack}
+            />
+          </div>
+          <h3 className="text-base font-extrabold text-zinc-950 dark:text-white">
             Saved Gemini Lectures in Study Library ({savedSummaries.length})
           </h3>
           {savedSummaries.length === 0 ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               No saved lectures yet. Generate a Gemini Teacher Lecture above and
               it will be saved here automatically.
             </p>
@@ -2478,13 +2556,13 @@ export default function StudyAssistantPanel({
               {savedSummaries.map((item) => (
                 <div
                   key={item.id}
-                  className="p-4 rounded-2xl bg-brand-bg/50 border border-slate-200 flex items-center justify-between gap-3"
+                  className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-brand-navy truncate">
+                    <p className="text-xs font-extrabold text-zinc-950 dark:text-white truncate">
                       {item.title}
                     </p>
-                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
                       {item.subject ? `${item.subject} • ` : ''}
                       {item.overview || item.shortSummary}
                     </p>
@@ -2498,7 +2576,7 @@ export default function StudyAssistantPanel({
                         setViewAllLessons(true);
                         setActiveTab('lecture');
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs font-extrabold transition-colors"
+                      className="liquid-btn-cobalt px-3 py-1.5 rounded-xl text-xs font-extrabold"
                     >
                       Open Lecture
                     </button>
@@ -2514,7 +2592,7 @@ export default function StudyAssistantPanel({
                       }}
                       aria-label="Delete saved lecture"
                       title="Delete saved lecture"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                      className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-100 dark:hover:bg-red-500/15 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -2528,8 +2606,8 @@ export default function StudyAssistantPanel({
 
       {/* 5. RECENT DOCUMENTS IN PLATFORM STORAGE */}
       {uploadedFiles.length > 0 && (
-        <section className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+        <section className="liquid-glass rounded-3xl p-5 space-y-3">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Recent Documents in Platform Storage ({uploadedFiles.length})
           </h3>
           <div className="grid sm:grid-cols-2 gap-3">
@@ -2540,15 +2618,15 @@ export default function StudyAssistantPanel({
               return (
                 <div
                   key={file.id}
-                  className="p-3.5 rounded-2xl bg-brand-bg/50 border border-slate-200 flex items-center justify-between gap-2"
+                  className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <FileText className="w-4 h-4 text-brand-navy shrink-0" />
+                    <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-brand-navy truncate">
+                      <p className="text-xs font-extrabold text-zinc-950 dark:text-white truncate">
                         {file.title}
                       </p>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
                         {file.fileSizeLabel}
                         {totalTopics > 0
                           ? ` • ${doneTopics}/${totalTopics} topics completed`
@@ -2560,7 +2638,7 @@ export default function StudyAssistantPanel({
                     <button
                       type="button"
                       onClick={() => handleOpenStoredFile(file)}
-                      className="px-2.5 py-1 rounded-lg bg-brand-navy hover:bg-brand-green text-white text-[11px] font-extrabold transition-colors"
+                      className="liquid-btn-cobalt px-2.5 py-1 rounded-lg text-[11px] font-extrabold"
                     >
                       Open
                     </button>
@@ -2576,7 +2654,7 @@ export default function StudyAssistantPanel({
                           storageService.deleteUploadedStudyFile(file.id)
                         );
                       }}
-                      className="p-1 text-slate-400 hover:text-rose-600"
+                      className="p-1 text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-300 transition-colors"
                       aria-label="Delete document"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

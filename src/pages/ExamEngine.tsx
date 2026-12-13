@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Info,
@@ -59,12 +59,14 @@ import SubmitModal from '../components/cbt/SubmitModal';
 import ExamResults from '../components/cbt/ExamResults';
 import SkeletonLoader from '../components/SkeletonLoader';
 import MathText from '../components/MathText';
+import BackButton from '../components/BackButton';
 
 export default function ExamEngine() {
   useEffect(() => {
     runCurriculumArchitectureAudit();
   }, []);
 
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { profile: authProfile } = useAuth();
   const initialClassParam = searchParams.get('class');
@@ -264,6 +266,7 @@ export default function ExamEngine() {
   const [answers, setAnswers] = useState<Record<string, CBTOptionKey>>({});
   const [flaggedIds, setFlaggedIds] = useState<string[]>([]);
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState<boolean>(false);
+  const [isExitModalOpen, setIsExitModalOpen] = useState<boolean>(false);
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
   const [elapsedPracticeSeconds, setElapsedPracticeSeconds] =
     useState<number>(0);
@@ -313,6 +316,7 @@ export default function ExamEngine() {
     setIsCalculatorOpen(false);
     setIsSubmitted(true);
     setIsSubmitModalOpen(false);
+    setIsExitModalOpen(false);
     setStage('results');
   }, []);
 
@@ -770,9 +774,28 @@ export default function ExamEngine() {
   }, [sessionQuestions.length]);
 
   useEffect(() => {
+    if (!isExitModalOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsExitModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isExitModalOpen]);
+
+  const handleConfirmExitExam = useCallback(() => {
+    persistCurrentActiveSnapshot();
+    setIsExitModalOpen(false);
+    setIsCalculatorOpen(false);
+    navigate('/dashboard');
+  }, [persistCurrentActiveSnapshot, navigate]);
+
+  useEffect(() => {
     if (
       stage !== 'active' ||
       isSubmitModalOpen ||
+      isExitModalOpen ||
       isSubmitted ||
       isCalculatorOpen
     ) {
@@ -807,6 +830,7 @@ export default function ExamEngine() {
   }, [
     stage,
     isSubmitModalOpen,
+    isExitModalOpen,
     isSubmitted,
     isCalculatorOpen,
     handleSelectOption,
@@ -830,7 +854,7 @@ export default function ExamEngine() {
   ).padStart(2, '0')}:${String(elapsedPracticeSeconds % 60).padStart(2, '0')}`;
 
   return (
-    <div className="min-h-screen bg-brand-bg text-slate-900 flex flex-col">
+    <div className="min-h-screen liquid-canvas text-zinc-950 dark:text-white flex flex-col">
       {stage === 'active' && !isPreparingPaper && (
         <ExamHeader
           currentSubject={
@@ -854,6 +878,7 @@ export default function ExamEngine() {
           onToggleCalculator={() => setIsCalculatorOpen((prev) => !prev)}
           onJumpToSubject={(idx) => setCurrentIndex(idx)}
           onRequestSubmit={() => setIsSubmitModalOpen(true)}
+          onRequestExit={() => setIsExitModalOpen(true)}
         />
       )}
 
@@ -869,25 +894,26 @@ export default function ExamEngine() {
           <div
             role="region"
             aria-label="Resume Unfinished Exam"
-            className="max-w-4xl mx-auto mb-6 bg-brand-navy text-white rounded-3xl p-6 sm:p-7 shadow-lg border-2 border-brand-green/60 flex flex-col md:flex-row md:items-center justify-between gap-6"
+            className="max-w-4xl mx-auto mb-6 liquid-glass-elevated rounded-3xl p-6 sm:p-7 border border-emerald-500/35 shadow-glow-emerald flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden"
           >
-            <div className="space-y-2">
+            <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
+            <div className="space-y-2 relative z-10">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-green/20 text-brand-green text-xs font-extrabold">
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 text-xs font-extrabold">
                   <Clock className="w-3.5 h-3.5" />
                   <span>Unfinished Exam Saved</span>
                 </span>
                 {pendingRecoveryDraft.config.isUtmeMock && (
-                  <span className="px-2.5 py-1 rounded-full bg-amber-400/20 text-amber-200 text-xs font-extrabold">
+                  <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/35 text-amber-700 dark:text-amber-400 text-xs font-extrabold">
                     4-Subject UTME Mock (/400)
                   </span>
                 )}
               </div>
-              <h2 className="text-xl sm:text-2xl font-extrabold">
+              <h2 className="text-xl sm:text-2xl font-extrabold text-zinc-950 dark:text-white">
                 Resume Unfinished Exam
               </h2>
-              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-                <strong>
+              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed tabular-nums">
+                <strong className="text-zinc-950 dark:text-white">
                   {pendingRecoveryDraft.config.isUtmeMock
                     ? pendingRecoveryDraft.config.selectedSubjects.join(' • ')
                     : `${pendingRecoveryDraft.config.classLevel} • ${pendingRecoveryDraft.config.selectedSubjects.join(', ')}`}
@@ -899,7 +925,7 @@ export default function ExamEngine() {
                   ? 'Timed Mock CBT'
                   : 'Practice Mode'}
                 ) —{' '}
-                <span className="text-brand-green font-bold">
+                <span className="text-emerald-700 dark:text-emerald-400 font-bold">
                   {Object.keys(pendingRecoveryDraft.answers || {}).length} of{' '}
                   {pendingRecoveryDraft.questions.length} Saved Answers
                 </span>{' '}
@@ -918,11 +944,11 @@ export default function ExamEngine() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-3 shrink-0 relative z-10">
               <button
                 type="button"
                 onClick={handleResumePreviousSession}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors"
+                className="liquid-btn-primary inline-flex items-center gap-2 px-6 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>Resume Exam</span>
@@ -931,7 +957,7 @@ export default function ExamEngine() {
               <button
                 type="button"
                 onClick={handleDiscardPreviousSession}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-rose-600/90 text-white border border-white/15 text-xs sm:text-sm font-extrabold transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-zinc-100 dark:bg-white/[0.06] hover:bg-red-50 dark:hover:bg-red-500/20 text-zinc-700 dark:text-zinc-200 hover:text-red-700 dark:hover:text-red-300 border border-zinc-200 dark:border-white/15 hover:border-red-300 dark:hover:border-red-500/40 text-xs sm:text-sm font-extrabold transition-all"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>Discard</span>
@@ -956,26 +982,29 @@ export default function ExamEngine() {
         {!isPreparingPaper &&
           stage === 'active' &&
           sessionQuestions.length === 0 && (
-            <div className="max-w-xl mx-auto bg-white rounded-3xl border border-rose-200 p-8 text-center space-y-4 shadow-xs">
-              <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+            <div className="max-w-xl mx-auto liquid-glass-elevated rounded-3xl border border-red-300 dark:border-red-500/35 p-8 text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/35 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
                 <AlertTriangle className="w-6 h-6" />
               </div>
-              <h2 className="text-xl font-extrabold text-brand-navy">
+              <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white">
                 Unable to Generate Question Paper
               </h2>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
                 No syllabus questions matched the current subject or topic
                 filter. Reset your configuration to load the verified{' '}
                 {config.classLevel} curriculum pool.
               </p>
-              <button
-                type="button"
-                onClick={handleResetToDefaultConfiguration}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-brand-navy text-white text-xs font-extrabold hover:bg-brand-green transition-colors"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Restore Default Exam Configuration</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <BackButton label="Back to Dashboard" to="/dashboard" />
+                <button
+                  type="button"
+                  onClick={handleResetToDefaultConfiguration}
+                  className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs font-extrabold"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Restore Default Exam Configuration</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -985,10 +1014,10 @@ export default function ExamEngine() {
               {offlineFallbackNotice && (
                 <div
                   role="status"
-                  className="flex items-start justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200/90 text-xs text-amber-900"
+                  className="flex items-start justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/35 text-xs text-amber-900 dark:text-amber-200 backdrop-blur-md"
                 >
                   <div className="flex items-start gap-2.5">
-                    <WifiOff className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     <p className="font-semibold leading-relaxed">
                       {offlineFallbackNotice}
                     </p>
@@ -997,7 +1026,7 @@ export default function ExamEngine() {
                     type="button"
                     onClick={() => setOfflineFallbackNotice(null)}
                     aria-label="Dismiss offline mode notice"
-                    className="p-1 rounded-lg text-amber-700 hover:bg-amber-100 transition-colors shrink-0"
+                    className="p-1 rounded-lg text-amber-700 dark:text-amber-200 hover:bg-amber-200/60 dark:hover:bg-amber-500/20 transition-colors shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1005,26 +1034,26 @@ export default function ExamEngine() {
               )}
 
               {config.mode === 'practice' && (
-                <div className="flex items-center justify-between gap-2 bg-white px-4 py-2.5 rounded-2xl border border-slate-200/80 text-xs">
-                  <span className="font-bold text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-2 liquid-glass px-4 py-2.5 rounded-2xl text-xs">
+                  <span className="font-semibold text-zinc-500 dark:text-zinc-400">
                     Keyboard Shortcuts:{' '}
-                    <strong className="text-brand-navy">A–D</strong> Select •{' '}
-                    <strong className="text-brand-navy">N / P</strong> Navigate
-                    • <strong className="text-brand-navy">R</strong> Flag
+                    <strong className="text-zinc-950 dark:text-white font-mono">A–D</strong> Select •{' '}
+                    <strong className="text-zinc-950 dark:text-white font-mono">N / P</strong> Navigate
+                    • <strong className="text-zinc-950 dark:text-white font-mono">R</strong> Flag
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowTopicInExam((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-brand-bg border border-slate-200 text-xs font-bold text-slate-700 hover:text-brand-navy transition-colors shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200 dark:hover:bg-white/[0.12] border border-zinc-200 dark:border-white/12 text-xs font-bold text-zinc-700 dark:text-zinc-200 transition-colors shrink-0"
                   >
                     {showTopicInExam ? (
                       <>
-                        <EyeOff className="w-3.5 h-3.5 text-brand-navy" />
+                        <EyeOff className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-300" />
                         <span>Hide Topic</span>
                       </>
                     ) : (
                       <>
-                        <Eye className="w-3.5 h-3.5 text-brand-green" />
+                        <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         <span>Show Topic</span>
                       </>
                     )}
@@ -1052,32 +1081,32 @@ export default function ExamEngine() {
 
               {config.mode === 'practice' && currentAnswer && (
                 <div
-                  className={`p-5 rounded-3xl border-2 space-y-2 ${
+                  className={`p-5 rounded-3xl border backdrop-blur-md space-y-2.5 ${
                     currentAnswer === currentQuestion.correctOption
-                      ? 'bg-brand-green/10 border-brand-green/40 text-brand-navy'
-                      : 'bg-amber-50 border-amber-300 text-slate-800'
+                      ? 'bg-emerald-50 dark:bg-emerald-500/12 border-emerald-300 dark:border-emerald-500/35 text-zinc-900 dark:text-zinc-100'
+                      : 'bg-amber-50 dark:bg-amber-500/12 border-amber-300 dark:border-amber-500/35 text-zinc-900 dark:text-zinc-100'
                   }`}
                 >
                   <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider">
                     {currentAnswer === currentQuestion.correctOption ? (
                       <>
-                        <CheckCircle2 className="w-4 h-4 text-brand-green" />
-                        <span className="text-brand-green">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <span className="text-emerald-800 dark:text-emerald-300">
                           Correct Answer ({currentQuestion.correctOption})
                         </span>
                       </>
                     ) : (
                       <>
-                        <Info className="w-4 h-4 text-amber-600" />
-                        <span className="text-amber-800">
+                        <Info className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        <span className="text-amber-800 dark:text-amber-300">
                           Correct Option is {currentQuestion.correctOption} (You
                           selected {currentAnswer})
                         </span>
                       </>
                     )}
                   </div>
-                  <p className="text-xs sm:text-sm leading-relaxed">
-                    <strong>Explanation: </strong>
+                  <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed">
+                    <strong className="text-zinc-950 dark:text-white">Explanation: </strong>
                     <MathText text={currentQuestion.explanation} />
                   </p>
 
@@ -1093,23 +1122,23 @@ export default function ExamEngine() {
                               currentAnswer
                             )
                           }
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-navy hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-extrabold transition-colors"
+                          className="liquid-btn-cobalt inline-flex items-center gap-2 px-4 py-2 rounded-xl disabled:opacity-60 text-xs font-extrabold"
                         >
                           {explainingQuestionId === currentQuestion.id ? (
                             <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-green" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
                               <span>Asking Gemini Teacher...</span>
                             </>
                           ) : (
                             <>
-                              <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+                              <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
                               <span>Explain with Gemini Teacher</span>
                             </>
                           )}
                         </button>
                       ) : (
-                        <div className="p-4 rounded-2xl bg-white border border-brand-green/30 space-y-2 text-xs sm:text-sm text-slate-800">
-                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+                        <div className="p-4 rounded-2xl bg-white dark:bg-[#09090B]/90 border border-emerald-300 dark:border-emerald-500/35 space-y-2.5 text-xs sm:text-sm text-zinc-700 dark:text-zinc-200">
+                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                             <Sparkles className="w-3.5 h-3.5" />
                             <span>Gemini Teacher Breakdown</span>
                           </div>
@@ -1123,8 +1152,8 @@ export default function ExamEngine() {
                           </p>
                           {practiceAiExplanations[currentQuestion.id]
                             .commonTrap && (
-                            <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-relaxed">
-                              <strong>Exam Trap: </strong>
+                            <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/35 rounded-xl p-2.5 leading-relaxed">
+                              <strong className="text-amber-800 dark:text-amber-400">Exam Trap: </strong>
                               <MathText
                                 text={
                                   practiceAiExplanations[currentQuestion.id]
@@ -1137,7 +1166,7 @@ export default function ExamEngine() {
                       )}
 
                       {explainError && (
-                        <p className="text-xs font-semibold text-rose-700">
+                        <p className="text-xs font-semibold text-red-600 dark:text-red-400">
                           {explainError}
                         </p>
                       )}
@@ -1196,6 +1225,75 @@ export default function ExamEngine() {
         onCancel={() => setIsSubmitModalOpen(false)}
         onConfirmSubmit={submitExam}
       />
+
+      {isExitModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exit-exam-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsExitModalOpen(false);
+            }
+          }}
+        >
+          <div className="liquid-glass-elevated animate-modal-in w-full max-w-md rounded-3xl overflow-hidden">
+            <div className="px-6 py-5 bg-zinc-50 dark:bg-[#121216] border-b border-zinc-200 dark:border-white/10 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/[0.16] border border-amber-300 dark:border-amber-500/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2
+                    id="exit-exam-modal-title"
+                    className="text-base sm:text-lg font-extrabold text-zinc-950 dark:text-white leading-tight"
+                  >
+                    Leave exam?
+                  </h2>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+                    {answeredCount} of {sessionQuestions.length} answered
+                    {config.mode === 'timed_mock'
+                      ? ` • ${formattedTime} remaining`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsExitModalOpen(false)}
+                aria-label="Close leave exam confirmation"
+                className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed">
+                Your progress is saved and you can resume later.
+              </p>
+
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsExitModalOpen(false)}
+                  className="liquid-btn-ghost px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold"
+                >
+                  Continue Exam
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmExitExam}
+                  className="liquid-btn-primary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold"
+                >
+                  Save &amp; Return to Dashboard
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

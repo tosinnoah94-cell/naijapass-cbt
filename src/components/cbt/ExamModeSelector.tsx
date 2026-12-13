@@ -48,15 +48,15 @@ export default function ExamModeSelector({
   ];
 
   return (
-    <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
-      <div className="pb-4 border-b border-slate-100">
-        <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+    <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-5">
+      <div className="pb-4 border-b border-zinc-200 dark:border-white/10">
+        <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
           Step 5 • Examination Mode
         </span>
-        <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+        <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5">
           Choose Your Study Mode
         </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
           Switch between self-paced topic mastery or a strict timed CBT simulation.
         </p>
       </div>
@@ -72,28 +72,28 @@ export default function ExamModeSelector({
               type="button"
               onClick={() => onSelectMode(m.id)}
               aria-pressed={isSelected}
-              className={`p-5 rounded-2xl border-2 text-left transition-all flex flex-col justify-between space-y-4 ${
+              className={`p-5 rounded-2xl border text-left transition-all flex flex-col justify-between space-y-4 ${
                 isSelected
-                  ? 'border-brand-green bg-brand-green/5 shadow-sm'
-                  : 'border-slate-200 bg-brand-bg/30 hover:border-brand-navy/40'
+                  ? 'border-emerald-600 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-500/[0.14] shadow-glow-emerald'
+                  : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-100/70 dark:hover:bg-white/[0.07]'
               }`}
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div
-                    className={`w-11 h-11 rounded-xl flex items-center justify-center ${
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center border ${
                       isSelected
-                        ? 'bg-brand-green text-white'
-                        : 'bg-brand-navy text-white'
+                        ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-[#02130C] border-emerald-500 shadow-glow-emerald'
+                        : 'bg-zinc-200/80 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 border-zinc-300 dark:border-white/15'
                     }`}
                   >
                     <Icon className="w-5 h-5" />
                   </div>
                   <span
-                    className={`px-3 py-1 rounded-full text-[11px] font-extrabold ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-extrabold border ${
                       isSelected
-                        ? 'bg-brand-green text-white'
-                        : 'bg-brand-navy/10 text-brand-navy'
+                        ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40'
+                        : 'bg-white dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-white/12'
                     }`}
                   >
                     {m.badge}
@@ -101,20 +101,20 @@ export default function ExamModeSelector({
                 </div>
 
                 <div>
-                  <h3 className="text-lg font-extrabold text-brand-navy">{m.title}</h3>
-                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  <h3 className="text-lg font-extrabold text-zinc-950 dark:text-white">{m.title}</h3>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1 leading-relaxed">
                     {m.description}
                   </p>
                 </div>
               </div>
 
-              <ul className="pt-3 border-t border-slate-200/70 space-y-1.5">
+              <ul className="pt-3 border-t border-zinc-200 dark:border-white/10 space-y-1.5">
                 {m.highlights.map((item) => (
                   <li
                     key={item}
-                    className="flex items-center gap-2 text-xs font-semibold text-slate-700"
+                    className="flex items-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5 text-brand-green shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <span>{item}</span>
                   </li>
                 ))}

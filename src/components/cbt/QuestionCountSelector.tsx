@@ -32,21 +32,21 @@ export default function QuestionCountSelector({
   };
 
   return (
-    <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
+    <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-zinc-200 dark:border-white/10">
         <div>
-          <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             Step 4 • Question Volume
           </span>
-          <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+          <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5">
             Select Number of Questions
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             Choose a quick preset or enter any custom value up to the available question pool.
           </p>
         </div>
 
-        <span className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-brand-navy/10 text-brand-navy text-xs font-extrabold">
+        <span className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/12 text-zinc-800 dark:text-zinc-200 text-xs font-extrabold tabular-nums">
           Available Question Pool: {maxAvailableQuestions} Questions
         </span>
       </div>
@@ -65,15 +65,15 @@ export default function QuestionCountSelector({
               key={preset}
               type="button"
               onClick={() => onChangeQuestionCount(preset)}
-              className={`py-3 px-3 rounded-2xl border-2 text-center transition-all ${
+              className={`py-3 px-3 rounded-2xl border text-center transition-all tabular-nums ${
                 isSelected
-                  ? 'border-brand-green bg-brand-green text-white font-extrabold shadow-2xs'
+                  ? 'border-emerald-600 dark:border-emerald-400 bg-emerald-600 dark:bg-emerald-500 text-white dark:text-[#02130C] font-extrabold shadow-glow-emerald'
                   : exceedsPool
-                  ? 'border-slate-200 bg-slate-50 text-slate-400 hover:border-amber-400'
-                  : 'border-slate-200 bg-brand-bg/50 text-brand-navy font-bold hover:border-brand-navy/40'
+                  ? 'border-zinc-200/70 dark:border-white/8 bg-zinc-100/50 dark:bg-white/[0.02] text-zinc-400 dark:text-zinc-500 hover:border-amber-500/50'
+                  : 'border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-white/[0.04] text-zinc-800 dark:text-zinc-100 font-bold hover:border-zinc-400 dark:hover:border-white/30 hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
               }`}
             >
-              <span className="text-base block leading-none">{preset}</span>
+              <span className="text-base font-mono block leading-none">{preset}</span>
               <span className="text-[10px] opacity-85 block mt-1">
                 {exceedsPool ? 'Add Subject' : 'Questions'}
               </span>
@@ -83,19 +83,19 @@ export default function QuestionCountSelector({
       </div>
 
       {/* Custom Question Count Input */}
-      <div className="p-4 rounded-2xl bg-brand-bg border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-brand-navy text-white flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.14] border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
             <Hash className="w-5 h-5" />
           </div>
           <div>
             <label
               htmlFor="custom-question-count"
-              className="text-xs font-extrabold text-brand-navy block"
+              className="text-xs font-extrabold text-zinc-950 dark:text-zinc-100 block"
             >
               Custom Question Count
             </label>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
               Enter any number between 1 and {Math.max(1, maxAvailableQuestions)}
             </p>
           </div>
@@ -109,9 +109,9 @@ export default function QuestionCountSelector({
             max={Math.max(1, maxAvailableQuestions)}
             value={customInput}
             onChange={handleCustomInputChange}
-            className="w-28 px-3.5 py-2.5 rounded-xl bg-white border-2 border-slate-300 focus:border-brand-navy focus:outline-none text-sm font-extrabold text-brand-navy text-center"
+            className="liquid-input w-28 px-3.5 py-2.5 rounded-xl text-sm font-mono font-extrabold text-center tabular-nums"
           />
-          <span className="text-xs font-bold text-slate-500">
+          <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400 tabular-nums">
             / {maxAvailableQuestions}
           </span>
         </div>
@@ -119,16 +119,16 @@ export default function QuestionCountSelector({
 
       {/* Validation Status Feedback */}
       {validationError ? (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2.5">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-300 dark:border-red-500/35 text-red-700 dark:text-red-300 text-xs font-bold flex items-center gap-2.5">
+          <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
           <span>{validationError}</span>
         </div>
       ) : (
-        <div className="p-3 rounded-xl bg-brand-green/10 border border-brand-green/20 text-brand-navy text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-brand-green shrink-0" />
+        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/12 border border-emerald-200 dark:border-emerald-500/30 text-zinc-700 dark:text-zinc-200 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>
-            Valid selection: <strong>{questionCount}</strong> question(s) allocated from{' '}
-            <strong>Available Question Pool: {maxAvailableQuestions} Questions</strong>.
+            Valid selection: <strong className="text-zinc-950 dark:text-white font-mono">{questionCount}</strong> question(s) allocated from{' '}
+            <strong className="text-emerald-700 dark:text-emerald-400">Available Question Pool: {maxAvailableQuestions} Questions</strong>.
           </span>
         </div>
       )}

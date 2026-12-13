@@ -213,16 +213,16 @@ export default function OnboardingWizard({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-wizard-title"
     >
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden my-auto">
-        {/* Top Navy Header & Dynamic Progress Indicator */}
-        <div className="bg-brand-navy text-white p-6 sm:p-7 space-y-4">
+      <div className="liquid-glass-elevated animate-modal-in rounded-3xl max-w-2xl w-full overflow-hidden my-auto">
+        {/* Top Header & Dynamic Progress Indicator */}
+        <div className="bg-zinc-50 dark:bg-[#121216] border-b border-zinc-200 dark:border-white/10 p-6 sm:p-7 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-brand-green text-xs font-extrabold">
+            <div className="liquid-pill inline-flex items-center gap-2 px-3 py-1 rounded-full text-emerald-700 dark:text-emerald-400 text-xs font-extrabold">
               <Sparkles className="w-3.5 h-3.5" />
               <span>
                 Welcome Setup Wizard • Step {currentStepNumber} of {totalSteps}
@@ -234,7 +234,7 @@ export default function OnboardingWizard({
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-brand-green text-white text-xs font-extrabold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-200/80 dark:bg-white/10 hover:bg-emerald-600 dark:hover:bg-emerald-500 border border-zinc-300 dark:border-white/15 hover:border-emerald-600 dark:hover:border-emerald-400 text-zinc-900 dark:text-white hover:text-white dark:hover:text-[#02130C] text-xs font-extrabold transition-all"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span>Already have an account? Log In</span>
@@ -245,7 +245,7 @@ export default function OnboardingWizard({
                 <button
                   type="button"
                   onClick={onCancel}
-                  className="text-xs font-bold text-slate-300 hover:text-white"
+                  className="text-xs font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
                   Close ✕
                 </button>
@@ -256,11 +256,11 @@ export default function OnboardingWizard({
           <div>
             <h2
               id="onboarding-wizard-title"
-              className="text-xl sm:text-2xl font-extrabold tracking-tight"
+              className="text-xl sm:text-2xl font-extrabold tracking-tight text-zinc-950 dark:text-white"
             >
               Personalise Your NaijaPass Academic Pathway
             </h2>
-            <p className="text-xs sm:text-sm text-slate-300 mt-1">
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
               Configure your class level, department, target subjects, and
               examination goal for a tailored CBT experience.
             </p>
@@ -272,7 +272,9 @@ export default function OnboardingWizard({
               <div
                 key={stepId}
                 className={`h-2 rounded-full transition-all ${
-                  idx <= safeStepIndex ? 'bg-brand-green' : 'bg-white/15'
+                  idx <= safeStepIndex
+                    ? 'bg-emerald-600 dark:bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]'
+                    : 'bg-zinc-200 dark:bg-white/10'
                 }`}
               />
             ))}
@@ -285,14 +287,14 @@ export default function OnboardingWizard({
           {currentStepId === 'name' && (
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.15] border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <User className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                     Step {currentStepNumber} of {totalSteps}
                   </span>
-                  <h3 className="text-lg font-extrabold text-brand-navy">
+                  <h3 className="text-lg font-extrabold text-zinc-950 dark:text-white">
                     What is your name?
                   </h3>
                 </div>
@@ -301,7 +303,7 @@ export default function OnboardingWizard({
               <div className="space-y-2">
                 <label
                   htmlFor="onboarding-student-name"
-                  className="block text-xs font-extrabold uppercase tracking-wider text-slate-500"
+                  className="block text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
                 >
                   Student Full Name or First Name
                 </label>
@@ -318,9 +320,9 @@ export default function OnboardingWizard({
                     }
                   }}
                   placeholder="e.g., Chinedu Okafor, Amina Yusuf, Oluwaseun Adeyemi"
-                  className="w-full px-4 py-3.5 rounded-2xl bg-brand-bg border-2 border-slate-200 focus:border-brand-green focus:bg-white text-sm sm:text-base font-bold text-brand-navy"
+                  className="liquid-input w-full px-4 py-3.5 rounded-2xl text-sm sm:text-base font-bold"
                 />
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   Your name will appear on your personalised dashboard, progress
                   reports, and CBT result summaries.
                 </p>
@@ -332,14 +334,14 @@ export default function OnboardingWizard({
           {currentStepId === 'class' && (
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.15] border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <GraduationCap className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                     Step {currentStepNumber} of {totalSteps}
                   </span>
-                  <h3 className="text-lg font-extrabold text-brand-navy">
+                  <h3 className="text-lg font-extrabold text-zinc-950 dark:text-white">
                     Select Your Class Level (JSS 1 – SS 3)
                   </h3>
                 </div>
@@ -359,22 +361,22 @@ export default function OnboardingWizard({
                       onClick={() => handleSelectClassLevel(cls.id)}
                       className={`p-4 rounded-2xl border-2 text-left transition-all space-y-1.5 ${
                         isSelected
-                          ? 'border-brand-green bg-brand-green/10 text-brand-navy shadow-2xs'
-                          : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                          ? 'border-emerald-600 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-500/[0.14] shadow-sm'
+                          : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-100/70 dark:hover:bg-white/[0.07]'
                       }`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-base font-extrabold text-brand-navy">
+                        <span className="text-base font-extrabold text-zinc-950 dark:text-white">
                           {cls.label}
                         </span>
                         {isSelected && (
-                          <CheckCircle2 className="w-4 h-4 text-brand-green" />
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                         )}
                       </div>
-                      <p className="text-[11px] font-bold text-slate-500">
+                      <p className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
                         {cls.tier}
                       </p>
-                      <span className="inline-block text-[10px] font-extrabold text-brand-green">
+                      <span className="inline-block text-[10px] font-extrabold text-emerald-700 dark:text-emerald-400">
                         {subjectCount} Syllabus Subjects
                       </span>
                     </button>
@@ -388,14 +390,14 @@ export default function OnboardingWizard({
           {currentStepId === 'department' && (
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.15] border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <Layers className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                     Step {currentStepNumber} of {totalSteps}
                   </span>
-                  <h3 className="text-lg font-extrabold text-brand-navy">
+                  <h3 className="text-lg font-extrabold text-zinc-950 dark:text-white">
                     Choose Your Academic Department
                   </h3>
                 </div>
@@ -411,25 +413,25 @@ export default function OnboardingWizard({
                       onClick={() => handleSelectDepartment(dept.id)}
                       className={`p-4 rounded-2xl border-2 text-left transition-all flex flex-col justify-between space-y-3 ${
                         isSelected
-                          ? 'border-brand-green bg-brand-green/10 text-brand-navy shadow-2xs'
-                          : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                          ? 'border-emerald-600 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-500/[0.14] shadow-sm'
+                          : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-100/70 dark:hover:bg-white/[0.07]'
                       }`}
                     >
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-extrabold text-brand-navy">
+                          <span className="text-sm font-extrabold text-zinc-950 dark:text-white">
                             {dept.title}
                           </span>
-                          <span className="px-2 py-0.5 rounded bg-brand-navy text-white text-[10px] font-extrabold">
+                          <span className="px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-white/10 border border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-200 text-[10px] font-extrabold">
                             {dept.recommendedFor}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-600 leading-relaxed">
+                        <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
                           {dept.description}
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] font-extrabold text-brand-green pt-1">
+                      <div className="flex items-center justify-between text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400 pt-1">
                         <span>
                           {isSelected
                             ? 'Selected Department'
@@ -449,15 +451,15 @@ export default function OnboardingWizard({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.15] border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <BookOpen className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                       Step {currentStepNumber} of {totalSteps} • {classLevel} (
                       {department})
                     </span>
-                    <h3 className="text-lg font-extrabold text-brand-navy">
+                    <h3 className="text-lg font-extrabold text-zinc-950 dark:text-white">
                       Select Your Target Subjects ({targetSubjects.length}{' '}
                       Selected)
                     </h3>
@@ -471,13 +473,13 @@ export default function OnboardingWizard({
                       getDefaultSubjectsForDepartment(classLevel, department)
                     )
                   }
-                  className="text-xs font-extrabold text-brand-green hover:underline"
+                  className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-300 hover:underline transition-colors"
                 >
                   Reset to Recommended 4
                 </button>
               </div>
 
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Choose the core subjects you want pinned to your dashboard and
                 pre-selected when you open the Practice CBT simulator.
               </p>
@@ -492,27 +494,29 @@ export default function OnboardingWizard({
                       onClick={() => handleToggleSubject(sub.name)}
                       className={`p-3.5 rounded-2xl border-2 text-left transition-all flex items-center justify-between gap-3 ${
                         isPicked
-                          ? 'border-brand-green bg-brand-green/10 text-brand-navy'
-                          : 'border-slate-200/80 bg-brand-bg/30 hover:border-brand-navy/40'
+                          ? 'border-emerald-600 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-500/[0.14]'
+                          : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-100/70 dark:hover:bg-white/[0.07]'
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded bg-brand-navy text-white text-[10px] font-extrabold">
+                          <span className="px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-white/10 border border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-200 text-[10px] font-extrabold">
                             {sub.code}
                           </span>
-                          <span className="text-xs font-extrabold text-brand-navy truncate">
+                          <span className="text-xs font-extrabold text-zinc-950 dark:text-white truncate">
                             {sub.name}
                           </span>
                         </div>
-                        <p className="text-[10px] text-slate-500 mt-1">
+                        <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-1">
                           {sub.category} • {sub.topicCount} Topics
                         </p>
                       </div>
 
                       <CheckCircle2
                         className={`w-4 h-4 shrink-0 ${
-                          isPicked ? 'text-brand-green' : 'text-slate-300'
+                          isPicked
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-zinc-300 dark:text-zinc-600'
                         }`}
                       />
                     </button>
@@ -526,14 +530,14 @@ export default function OnboardingWizard({
           {currentStepId === 'goal' && (
             <div className="space-y-4">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.15] border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <Target className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                     Step {currentStepNumber} of {totalSteps}
                   </span>
-                  <h3 className="text-lg font-extrabold text-brand-navy">
+                  <h3 className="text-lg font-extrabold text-zinc-950 dark:text-white">
                     What is your primary academic goal?
                   </h3>
                 </div>
@@ -549,27 +553,29 @@ export default function OnboardingWizard({
                       onClick={() => setAcademicGoal(goal.id)}
                       className={`w-full p-4 rounded-2xl border-2 text-left transition-all flex items-center justify-between gap-4 ${
                         isSelected
-                          ? 'border-brand-green bg-brand-green/10 text-brand-navy'
-                          : 'border-slate-200/80 bg-brand-bg/40 hover:border-brand-navy/40'
+                          ? 'border-emerald-600 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-500/[0.14]'
+                          : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-100/70 dark:hover:bg-white/[0.07]'
                       }`}
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-extrabold text-brand-navy">
+                          <span className="text-sm font-extrabold text-zinc-950 dark:text-white">
                             {goal.id}
                           </span>
-                          <span className="px-2 py-0.5 rounded-md bg-brand-navy/10 text-brand-navy text-[10px] font-extrabold">
+                          <span className="px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-white/10 border border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-200 text-[10px] font-extrabold">
                             {goal.badge}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-600">
+                        <p className="text-xs text-zinc-600 dark:text-zinc-300">
                           {goal.description}
                         </p>
                       </div>
 
                       <CheckCircle2
                         className={`w-5 h-5 shrink-0 ${
-                          isSelected ? 'text-brand-green' : 'text-slate-300'
+                          isSelected
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-zinc-300 dark:text-zinc-600'
                         }`}
                       />
                     </button>
@@ -580,13 +586,13 @@ export default function OnboardingWizard({
           )}
 
           {/* Footer Navigation Controls */}
-          <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div className="pt-4 border-t border-zinc-200 dark:border-white/10 space-y-3">
             <div className="flex items-center justify-between gap-3">
               {safeStepIndex > 0 ? (
                 <button
                   type="button"
                   onClick={handleGoPrev}
-                  className="inline-flex items-center gap-1.5 px-5 py-3 rounded-xl bg-brand-bg hover:bg-slate-200/70 text-brand-navy text-xs sm:text-sm font-extrabold transition-colors"
+                  className="liquid-btn-ghost inline-flex items-center gap-1.5 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Previous</span>
@@ -599,7 +605,7 @@ export default function OnboardingWizard({
                 <button
                   type="button"
                   onClick={handleGoNext}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs sm:text-sm font-extrabold transition-colors shadow-xs"
+                  className="liquid-btn-cobalt inline-flex items-center gap-2 px-6 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
                 >
                   <span>Continue</span>
                   <ArrowRight className="w-4 h-4" />
@@ -608,7 +614,7 @@ export default function OnboardingWizard({
                 <button
                   type="button"
                   onClick={handleFinishWizard}
-                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs sm:text-sm font-extrabold transition-colors shadow-sm"
+                  className="liquid-btn-primary inline-flex items-center gap-2 px-7 py-3.5 rounded-xl text-xs sm:text-sm font-extrabold"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Launch My Personalised Dashboard</span>
@@ -617,16 +623,16 @@ export default function OnboardingWizard({
             </div>
 
             {onOpenLogin && (
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-center">
+              <div className="pt-3 border-t border-zinc-200 dark:border-white/10 flex items-center justify-center">
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="inline-flex items-center gap-1.5 text-xs font-extrabold text-brand-navy hover:text-brand-green transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-extrabold text-zinc-600 dark:text-zinc-300 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
+                  <LogIn className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>
                     Returning student? Already have an account?{' '}
-                    <span className="underline">Log In</span>
+                    <span className="underline text-emerald-700 dark:text-emerald-400">Log In</span>
                   </span>
                 </button>
               </div>

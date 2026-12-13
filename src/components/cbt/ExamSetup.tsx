@@ -1,7 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
-  ArrowLeft,
   Play,
   BookOpen,
   Hash,
@@ -50,6 +48,7 @@ import TopicBrowser from './TopicBrowser';
 import QuestionCountSelector from './QuestionCountSelector';
 import ExamModeSelector from './ExamModeSelector';
 import DurationSelector from './DurationSelector';
+import BackButton from '../BackButton';
 
 interface ExamSetupProps {
   subjects: CBTSubjectConfig[];
@@ -533,14 +532,10 @@ export default function ExamSetup({
     <div className="space-y-6">
       {/* Top Breadcrumb Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <Link
-          to="/dashboard"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-brand-navy bg-white border border-slate-200 hover:bg-slate-50 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" /> Back to Student Dashboard
-        </Link>
+        <BackButton label="Back to Dashboard" to="/dashboard" />
 
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-navy text-white text-xs font-extrabold">
+        <div className="liquid-pill inline-flex items-center gap-2 text-xs font-extrabold text-zinc-800 dark:text-zinc-200 tabular-nums">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-glow-emerald" />
           <span>
             {isUtmeMockMode
               ? `JAMB UTME Mock • 4 Subjects • ${activeUtmePreset.totalQuestions} Questions • /400`
@@ -557,46 +552,42 @@ export default function ExamSetup({
       <div
         role="tablist"
         aria-label="CBT Examination Mode"
-        className="bg-white rounded-3xl border border-slate-200/90 p-2.5 shadow-xs grid md:grid-cols-3 gap-2.5"
+        className="liquid-glass rounded-3xl p-2.5 grid md:grid-cols-3 gap-2.5"
       >
         <button
           type="button"
           role="tab"
           aria-selected={isUtmeMockMode}
           onClick={handleEnterUtmeMockMode}
-          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border-2 ${
+          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border ${
             isUtmeMockMode
-              ? 'bg-brand-navy text-white border-brand-navy shadow-sm'
-              : 'bg-brand-bg/50 text-brand-navy border-transparent hover:border-slate-200'
+              ? 'bg-emerald-50 dark:bg-emerald-500/16 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-glow-emerald'
+              : 'bg-zinc-50 dark:bg-white/[0.03] text-zinc-700 dark:text-zinc-300 border-transparent hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
           }`}
         >
           <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
               isUtmeMockMode
-                ? 'bg-brand-green text-white'
-                : 'bg-white text-brand-navy border border-slate-200'
+                ? 'bg-amber-500 text-white dark:text-[#181002] border-amber-500 dark:border-amber-400 shadow-glow-gold'
+                : 'bg-amber-50 dark:bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-500/30'
             }`}
           >
             <Trophy className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-sm font-extrabold leading-tight">
+              <span className="text-sm font-extrabold leading-tight text-zinc-950 dark:text-white">
                 Full UTME Mock
               </span>
               <span
-                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
-                  isUtmeMockMode
-                    ? 'bg-brand-green/25 text-emerald-200'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
+                className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-500/35"
               >
                 4 Subjects • /400
               </span>
             </div>
             <p
               className={`text-[11px] mt-1 leading-relaxed ${
-                isUtmeMockMode ? 'text-slate-300' : 'text-slate-500'
+                isUtmeMockMode ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-500 dark:text-zinc-400'
               }`}
             >
               Timed JAMB hall simulation with Use of English + 3 electives, CBT calculator &amp; /400 score.
@@ -609,31 +600,31 @@ export default function ExamSetup({
           role="tab"
           aria-selected={isPastQuestionsMode}
           onClick={() => handleSwitchPracticeSource('past_questions')}
-          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border-2 ${
+          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border ${
             isPastQuestionsMode
-              ? 'bg-brand-navy text-white border-brand-navy shadow-sm'
-              : 'bg-brand-bg/50 text-brand-navy border-transparent hover:border-slate-200'
+              ? 'bg-emerald-50 dark:bg-emerald-500/16 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-glow-emerald'
+              : 'bg-zinc-50 dark:bg-white/[0.03] text-zinc-700 dark:text-zinc-300 border-transparent hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
           }`}
         >
           <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
               isPastQuestionsMode
-                ? 'bg-brand-green text-white'
-                : 'bg-white text-brand-navy border border-slate-200'
+                ? 'bg-emerald-500 text-white border-emerald-300 dark:border-emerald-500/60 shadow-glow-emerald'
+                : 'bg-zinc-50 dark:bg-white/[0.06] text-emerald-700 dark:text-emerald-400 border-zinc-200 dark:border-white/12'
             }`}
           >
             <FileCheck2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-sm font-extrabold leading-tight">
+              <span className="text-sm font-extrabold leading-tight text-zinc-950 dark:text-white">
                 Real Past Questions
               </span>
               <span
                 className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
                   isPastQuestionsMode
-                    ? 'bg-brand-green/25 text-emerald-200'
-                    : 'bg-brand-green/15 text-brand-green'
+                    ? 'bg-emerald-50 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/35'
+                    : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/25'
                 }`}
               >
                 Verified Archive
@@ -641,7 +632,7 @@ export default function ExamSetup({
             </div>
             <p
               className={`text-[11px] mt-1 leading-relaxed ${
-                isPastQuestionsMode ? 'text-slate-300' : 'text-slate-500'
+                isPastQuestionsMode ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-500 dark:text-zinc-400'
               }`}
             >
               Single-subject JAMB, WAEC, NECO &amp; Post-UTME past papers (1998–2025) with Gemini Teacher explanations.
@@ -654,31 +645,31 @@ export default function ExamSetup({
           role="tab"
           aria-selected={isAiInfiniteMode}
           onClick={() => handleSwitchPracticeSource('ai_infinite')}
-          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border-2 ${
+          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border ${
             isAiInfiniteMode
-              ? 'bg-brand-navy text-white border-brand-navy shadow-sm'
-              : 'bg-brand-bg/50 text-brand-navy border-transparent hover:border-slate-200'
+              ? 'bg-emerald-50 dark:bg-emerald-500/16 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-glow-emerald'
+              : 'bg-zinc-50 dark:bg-white/[0.03] text-zinc-700 dark:text-zinc-300 border-transparent hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
           }`}
         >
           <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
               isAiInfiniteMode
-                ? 'bg-brand-green text-white'
-                : 'bg-white text-brand-navy border border-slate-200'
+                ? 'bg-emerald-500 text-white border-emerald-300 dark:border-emerald-500/60 shadow-glow-emerald'
+                : 'bg-zinc-50 dark:bg-white/[0.06] text-emerald-700 dark:text-emerald-300 border-zinc-200 dark:border-white/12'
             }`}
           >
             <Sparkles className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-sm font-extrabold leading-tight">
+              <span className="text-sm font-extrabold leading-tight text-zinc-950 dark:text-white">
                 AI Infinite Practice
               </span>
               <span
                 className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
                   isAiInfiniteMode
-                    ? 'bg-brand-green/25 text-emerald-200'
-                    : 'bg-brand-navy/10 text-brand-navy'
+                    ? 'bg-emerald-50 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/35'
+                    : 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/30'
                 }`}
               >
                 JSS1–SS3
@@ -686,7 +677,7 @@ export default function ExamSetup({
             </div>
             <p
               className={`text-[11px] mt-1 leading-relaxed ${
-                isAiInfiniteMode ? 'text-slate-300' : 'text-slate-500'
+                isAiInfiniteMode ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-500 dark:text-zinc-400'
               }`}
             >
               Fresh exam-grade questions generated dynamically by Gemini across every NAPPS/NERDC class and topic.
@@ -699,15 +690,15 @@ export default function ExamSetup({
       {setupError && (
         <div
           role="alert"
-          className="bg-rose-50 border-2 border-rose-200 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          className="bg-red-50 dark:bg-red-500/15 border border-red-300 dark:border-red-500/35 backdrop-blur-md rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
         >
           <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <AlertCircle className="w-5 h-5 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <h3 className="text-sm font-extrabold text-rose-900">
+              <h3 className="text-sm font-extrabold text-red-700 dark:text-red-400">
                 Could Not Load Past Questions Paper
               </h3>
-              <p className="text-xs text-rose-800 leading-relaxed">
+              <p className="text-xs text-red-700 dark:text-red-300 leading-relaxed">
                 {setupError}
               </p>
             </div>
@@ -722,9 +713,9 @@ export default function ExamSetup({
                     ? handleUtmeSourceChange('ai_infinite')
                     : handleSwitchPracticeSource('ai_infinite')
                 }
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-navy hover:bg-slate-800 text-white text-xs font-extrabold transition-colors"
+                className="liquid-btn-cobalt inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold"
               >
-                <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+                <Sparkles className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                 <span>
                   {isUtmeMockMode
                     ? 'Use AI Infinite for Mock'
@@ -736,7 +727,7 @@ export default function ExamSetup({
               <button
                 type="button"
                 onClick={onDismissSetupError}
-                className="px-3 py-2 rounded-xl bg-white border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors"
+                className="px-3 py-2 rounded-xl bg-zinc-100 dark:bg-white/10 border border-red-300 dark:border-red-500/30 text-xs font-bold text-red-700 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/25 transition-colors"
               >
                 Dismiss
               </button>
@@ -751,16 +742,16 @@ export default function ExamSetup({
           {isUtmeMockMode ? (
             <>
               {/* UTME MOCK STEP 1: 4-Subject Combination */}
-              <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-white/10">
                   <div>
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                       Step 1 • Official 4-Subject JAMB Combination
                     </span>
-                    <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+                    <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5">
                       Confirm Your 4 UTME Subjects
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                       Use of English is compulsory. Your 3 electives are pre-filled from your profile — swap any elective before starting.
                     </p>
                   </div>
@@ -772,7 +763,7 @@ export default function ExamSetup({
                         key={track}
                         type="button"
                         onClick={() => handleUtmeQuickTrack(track)}
-                        className="px-3 py-1.5 rounded-xl bg-brand-bg hover:bg-brand-navy hover:text-white text-brand-navy border border-slate-200 text-[11px] font-extrabold transition-colors"
+                        className="px-3 py-1.5 rounded-xl bg-zinc-50 dark:bg-white/[0.06] hover:bg-emerald-50 dark:hover:bg-emerald-500/20 text-zinc-800 dark:text-zinc-200 hover:text-emerald-700 dark:hover:text-emerald-300 border border-zinc-200 dark:border-white/12 hover:border-emerald-400 dark:hover:border-emerald-500/40 text-[11px] font-extrabold transition-all"
                       >
                         {track}
                       </button>
@@ -782,20 +773,20 @@ export default function ExamSetup({
 
                 <div className="grid sm:grid-cols-2 gap-3.5">
                   {/* Locked Compulsory Use of English */}
-                  <div className="p-4 rounded-2xl border-2 border-brand-green bg-brand-green/10 space-y-2">
+                  <div className="p-4 rounded-2xl border border-emerald-300 dark:border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/12 shadow-glow-emerald space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                         <Lock className="w-3.5 h-3.5" />
                         Subject 1 • Compulsory
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-brand-green text-white text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-mono font-extrabold tabular-nums">
                         {activeUtmePreset.englishCount} Qs • /100
                       </span>
                     </div>
-                    <p className="text-base font-extrabold text-brand-navy">
+                    <p className="text-base font-extrabold text-zinc-950 dark:text-white">
                       {UTME_COMPULSORY_SUBJECT}
                     </p>
-                    <p className="text-[11px] text-slate-600 font-medium">
+                    <p className="text-[11px] text-zinc-700 dark:text-zinc-300 font-medium">
                       Required for all JAMB UTME candidates
                     </p>
                   </div>
@@ -806,16 +797,16 @@ export default function ExamSetup({
                     return (
                       <div
                         key={`utme-elective-${slotIdx}`}
-                        className="p-4 rounded-2xl border-2 border-slate-200 bg-brand-bg/50 space-y-2"
+                        className="p-4 rounded-2xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-white/[0.04] space-y-2"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <label
                             htmlFor={`utme-elective-select-${slotIdx}`}
-                            className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500"
+                            className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
                           >
                             Subject {slotIdx + 2} • Elective {slotIdx + 1}
                           </label>
-                          <span className="px-2 py-0.5 rounded-md bg-brand-navy text-white text-[10px] font-extrabold">
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 text-[10px] font-mono font-extrabold tabular-nums">
                             {activeUtmePreset.electiveCount} Qs • /100
                           </span>
                         </div>
@@ -826,7 +817,7 @@ export default function ExamSetup({
                           onChange={(e) =>
                             handleUtmeElectiveSwap(slotIdx, e.target.value)
                           }
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border-2 border-slate-200 text-xs sm:text-sm font-extrabold text-brand-navy focus:outline-none focus:border-brand-green"
+                          className="liquid-input w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold"
                         >
                           {utmeElectiveOptions.map((opt) => (
                             <option key={opt.id} value={opt.id}>
@@ -841,12 +832,12 @@ export default function ExamSetup({
               </section>
 
               {/* UTME MOCK STEP 2: Question Source (ALOC vs Gemini) */}
-              <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-4">
-                <div className="pb-3 border-b border-slate-100">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+              <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-4">
+                <div className="pb-3 border-b border-zinc-200 dark:border-white/10">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                     Step 2 • Mock Question Source
                   </span>
-                  <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+                  <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5">
                     Choose Question Bank Engine
                   </h2>
                 </div>
@@ -856,22 +847,22 @@ export default function ExamSetup({
                     type="button"
                     aria-pressed={practiceSource === 'past_questions'}
                     onClick={() => handleUtmeSourceChange('past_questions')}
-                    className={`p-4 rounded-2xl border-2 text-left transition-all space-y-1.5 ${
+                    className={`p-4 rounded-2xl border text-left transition-all space-y-1.5 ${
                       practiceSource === 'past_questions'
-                        ? 'border-brand-green bg-brand-green/10 shadow-2xs'
-                        : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                        ? 'border-emerald-300 dark:border-emerald-500/70 bg-emerald-50 dark:bg-emerald-500/15 shadow-glow-emerald'
+                        : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] hover:border-zinc-300 dark:hover:border-white/25 hover:bg-zinc-100 dark:hover:bg-white/[0.07]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 text-sm font-extrabold text-brand-navy">
-                        <FileCheck2 className="w-4 h-4 text-brand-green" />
+                      <span className="inline-flex items-center gap-2 text-sm font-extrabold text-zinc-950 dark:text-white">
+                        <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                         Real Past Questions (ALOC)
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-brand-navy text-white text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
                         UTME Archive
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
                       Authentic verified JAMB UTME past questions batched cleanly across all 4 subjects.
                     </p>
                   </button>
@@ -880,41 +871,41 @@ export default function ExamSetup({
                     type="button"
                     aria-pressed={practiceSource === 'ai_infinite'}
                     onClick={() => handleUtmeSourceChange('ai_infinite')}
-                    className={`p-4 rounded-2xl border-2 text-left transition-all space-y-1.5 ${
+                    className={`p-4 rounded-2xl border text-left transition-all space-y-1.5 ${
                       practiceSource === 'ai_infinite'
-                        ? 'border-brand-green bg-brand-green/10 shadow-2xs'
-                        : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                        ? 'border-emerald-300 dark:border-emerald-500/70 bg-emerald-50 dark:bg-emerald-500/15 shadow-glow-emerald'
+                        : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] hover:border-zinc-300 dark:hover:border-white/25 hover:bg-zinc-100 dark:hover:bg-white/[0.07]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 text-sm font-extrabold text-brand-navy">
-                        <Sparkles className="w-4 h-4 text-brand-green" />
+                      <span className="inline-flex items-center gap-2 text-sm font-extrabold text-zinc-950 dark:text-white">
+                        <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                         AI Infinite Practice (Gemini)
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-brand-green text-white text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-extrabold">
                         100% Fresh
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
                       Brand-new UTME-standard questions generated per subject in safe batches with zero repeats.
                     </p>
                   </button>
                 </div>
 
                 {practiceSource === 'past_questions' && (
-                  <div className="p-4 rounded-2xl bg-brand-bg border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-brand-navy text-white flex items-center justify-center shrink-0">
-                        <Calendar className="w-4 h-4 text-brand-green" />
+                      <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <Calendar className="w-4 h-4" />
                       </div>
                       <div>
                         <label
                           htmlFor="utme-mock-year-select"
-                          className="text-xs font-extrabold text-brand-navy block"
+                          className="text-xs font-extrabold text-zinc-950 dark:text-white block"
                         >
                           UTME Past Paper Year
                         </label>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                           Recommended: &ldquo;Any Year (Mixed)&rdquo; for full 4-subject mock coverage.
                         </p>
                       </div>
@@ -929,7 +920,7 @@ export default function ExamSetup({
                           pastExamYear: e.target.value,
                         })
                       }
-                      className="px-4 py-2.5 rounded-xl bg-white border-2 border-slate-200 text-xs font-extrabold text-brand-navy focus:outline-none focus:border-brand-green min-w-[180px]"
+                      className="liquid-input px-4 py-2.5 rounded-xl text-xs font-extrabold min-w-[180px]"
                     >
                       {PAST_EXAM_YEARS.map((yr) => (
                         <option key={yr.value} value={yr.value}>
@@ -942,12 +933,12 @@ export default function ExamSetup({
               </section>
 
               {/* UTME MOCK STEP 3: Mock Length Preset */}
-              <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-4">
-                <div className="pb-3 border-b border-slate-100">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+              <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-4">
+                <div className="pb-3 border-b border-zinc-200 dark:border-white/10">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                     Step 3 • Mock Length &amp; Timing Preset
                   </span>
-                  <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+                  <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5">
                     Select UTME Mock Duration
                   </h2>
                 </div>
@@ -961,27 +952,27 @@ export default function ExamSetup({
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => handleUtmePresetChange(preset.id)}
-                        className={`p-4 rounded-2xl border-2 text-left transition-all flex flex-col justify-between gap-2.5 ${
+                        className={`p-4 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2.5 ${
                           isSelected
-                            ? 'border-brand-green bg-brand-green/10 shadow-2xs'
-                            : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                            ? 'border-emerald-300 dark:border-emerald-500/70 bg-emerald-50 dark:bg-emerald-500/15 shadow-glow-emerald'
+                            : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] hover:border-zinc-300 dark:hover:border-white/25 hover:bg-zinc-100 dark:hover:bg-white/[0.07]'
                         }`}
                       >
                         <div className="space-y-1">
                           <span
                             className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
                               isSelected
-                                ? 'bg-brand-green text-white'
-                                : 'bg-brand-navy text-white'
+                                ? 'bg-emerald-500 text-white'
+                                : 'bg-emerald-50 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/30'
                             }`}
                           >
                             {preset.badge}
                           </span>
-                          <h3 className="text-sm sm:text-base font-extrabold text-brand-navy">
+                          <h3 className="text-sm sm:text-base font-extrabold text-zinc-950 dark:text-white">
                             {preset.label}
                           </h3>
                         </div>
-                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                        <p className="text-[11px] text-zinc-700 dark:text-zinc-300 leading-relaxed">
                           {preset.description}
                         </p>
                       </button>
@@ -993,16 +984,16 @@ export default function ExamSetup({
           ) : isPastQuestionsMode ? (
             <>
               {/* PAST QUESTIONS STEP 1: Exam Board & Year Selector */}
-              <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-white/10">
                   <div>
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                       Step 1 • Official Examination Board &amp; Year
                     </span>
-                    <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+                    <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5">
                       Choose Exam Body &amp; Paper Year
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                       Select an official Nigerian exam board and pick a specific year or mix questions across all years.
                     </p>
                   </div>
@@ -1025,27 +1016,27 @@ export default function ExamSetup({
                           });
                         }}
                         aria-pressed={isSelected}
-                        className={`p-4 rounded-2xl border-2 text-left transition-all ${
+                        className={`p-4 rounded-2xl border text-left transition-all ${
                           isSelected
-                            ? 'border-brand-green bg-brand-green/10 shadow-2xs'
-                            : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                            ? 'border-emerald-300 dark:border-emerald-500/70 bg-emerald-50 dark:bg-emerald-500/15 shadow-glow-emerald'
+                            : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] hover:border-zinc-300 dark:hover:border-white/25 hover:bg-zinc-100 dark:hover:bg-white/[0.07]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-extrabold text-brand-navy">
+                          <span className="text-sm font-extrabold text-zinc-950 dark:text-white">
                             {board.label}
                           </span>
                           <span
                             className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
                               isSelected
-                                ? 'bg-brand-green text-white'
-                                : 'bg-brand-navy text-white'
+                                ? 'bg-emerald-500 text-white'
+                                : 'bg-emerald-50 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/30'
                             }`}
                           >
                             {board.shortLabel}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-500 mt-1">
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
                           {board.subtitle}
                         </p>
                       </button>
@@ -1054,19 +1045,19 @@ export default function ExamSetup({
                 </div>
 
                 {/* Year Selector */}
-                <div className="p-4 rounded-2xl bg-brand-bg border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-brand-navy text-white flex items-center justify-center shrink-0">
-                      <Calendar className="w-4 h-4 text-brand-green" />
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <Calendar className="w-4 h-4" />
                     </div>
                     <div>
                       <label
                         htmlFor="past-exam-year-select"
-                        className="text-xs font-extrabold text-brand-navy block"
+                        className="text-xs font-extrabold text-zinc-950 dark:text-white block"
                       >
                         Examination Year (1998 – 2025)
                       </label>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                         Choose &ldquo;Any Year (Mixed)&rdquo; for the broadest archive coverage.
                       </p>
                     </div>
@@ -1083,7 +1074,7 @@ export default function ExamSetup({
                         pastExamYear: e.target.value,
                       });
                     }}
-                    className="px-4 py-2.5 rounded-xl bg-white border-2 border-slate-200 text-xs font-extrabold text-brand-navy focus:outline-none focus:border-brand-green min-w-[180px]"
+                    className="liquid-input px-4 py-2.5 rounded-xl text-xs font-extrabold min-w-[180px]"
                   >
                     {PAST_EXAM_YEARS.map((yr) => (
                       <option key={yr.value} value={yr.value}>
@@ -1095,21 +1086,21 @@ export default function ExamSetup({
               </section>
 
               {/* PAST QUESTIONS STEP 2: ALOC-Supported Subject Selector */}
-              <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-white/10">
                   <div>
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                       Step 2 • Verified Archive Subjects ({ALOC_ARCHIVE_SUBJECTS.length} Supported)
                     </span>
-                    <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+                    <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5">
                       Select Subject for {activeBoardMeta.label}
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                       Looking for JSS1–JSS3 or specialized subjects like Further Maths or Data Processing? Switch to{' '}
                       <button
                         type="button"
                         onClick={() => handleSwitchPracticeSource('ai_infinite')}
-                        className="font-extrabold text-brand-green hover:underline"
+                        className="font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline"
                       >
                         AI Infinite Practice
                       </button>
@@ -1127,10 +1118,10 @@ export default function ExamSetup({
                           key={cat}
                           type="button"
                           onClick={() => setAlocCategory(cat)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 transition-colors ${
+                          className={`px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 transition-all border ${
                             alocCategory === cat
-                              ? 'bg-brand-navy text-white'
-                              : 'bg-brand-bg text-slate-600 hover:text-brand-navy'
+                              ? 'bg-emerald-50 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/40'
+                              : 'bg-zinc-50 dark:bg-white/[0.04] text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
                           }`}
                         >
                           {cat === 'ALL'
@@ -1142,13 +1133,13 @@ export default function ExamSetup({
                   </div>
 
                   <div className="relative w-full md:w-56 shrink-0">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Search className="w-4 h-4 text-zinc-500 dark:text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={alocSearch}
                       onChange={(e) => setAlocSearch(e.target.value)}
                       placeholder="Search archive subjects..."
-                      className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-brand-bg border border-slate-200 text-xs font-semibold text-brand-navy focus:outline-none focus:border-brand-navy"
+                      className="liquid-input w-full pl-9 pr-3.5 py-2 rounded-xl text-xs font-semibold"
                     />
                   </div>
                 </div>
@@ -1171,27 +1162,27 @@ export default function ExamSetup({
                           });
                         }}
                         aria-pressed={isSelected}
-                        className={`p-3.5 rounded-2xl border-2 text-left transition-all flex flex-col justify-between gap-2 ${
+                        className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 ${
                           isSelected
-                            ? 'border-brand-green bg-brand-green/10 shadow-2xs'
-                            : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                            ? 'border-emerald-300 dark:border-emerald-500/70 bg-emerald-50 dark:bg-emerald-500/15 shadow-glow-emerald'
+                            : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] hover:border-zinc-300 dark:hover:border-white/25 hover:bg-zinc-100 dark:hover:bg-white/[0.07]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-extrabold ${
                               isSelected
-                                ? 'bg-brand-green text-white'
-                                : 'bg-brand-navy text-white'
+                                ? 'bg-emerald-500 text-white'
+                                : 'bg-emerald-50 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/30'
                             }`}
                           >
                             {sub.code}
                           </span>
-                          <span className="text-[10px] font-bold text-slate-500">
+                          <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
                             {sub.category}
                           </span>
                         </div>
-                        <span className="text-xs sm:text-sm font-extrabold text-brand-navy leading-snug">
+                        <span className="text-xs sm:text-sm font-extrabold text-zinc-950 dark:text-white leading-snug">
                           {sub.id}
                         </span>
                       </button>
@@ -1258,19 +1249,20 @@ export default function ExamSetup({
 
         {/* Sticky Configuration Summary Sidebar */}
         <aside className="lg:col-span-4 lg:sticky lg:top-6 space-y-4">
-          <div className="bg-brand-navy text-white rounded-3xl p-6 sm:p-7 shadow-lg space-y-6">
-            <div className="pb-4 border-b border-white/15">
-              <span className="text-[11px] font-extrabold uppercase tracking-widest text-brand-green">
+          <div className="liquid-glass-elevated text-zinc-950 dark:text-white rounded-3xl p-6 sm:p-7 space-y-6 relative overflow-hidden">
+            <div className="absolute -top-24 -right-24 w-56 h-56 rounded-full bg-emerald-50 dark:bg-emerald-500/12 blur-3xl pointer-events-none" />
+            <div className="pb-4 border-b border-zinc-200 dark:border-white/10 relative z-10">
+              <span className="text-[11px] font-extrabold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
                 {isUtmeMockMode
                   ? 'JAMB UTME 4-Subject Mock'
                   : isPastQuestionsMode
                   ? 'Verified Past Paper Mode'
                   : 'AI Infinite Practice Mode'}
               </span>
-              <h2 className="text-xl font-extrabold mt-1">
+              <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-1">
                 {isUtmeMockMode ? 'UTME Mock Summary' : 'Configuration Summary'}
               </h2>
-              <p className="text-xs text-slate-300 mt-0.5">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
                 {isUtmeMockMode
                   ? `${activeUtmePreset.label} • Aggregate Score out of 400`
                   : isPastQuestionsMode
@@ -1281,17 +1273,17 @@ export default function ExamSetup({
               </p>
             </div>
 
-            <div className="space-y-3.5 text-xs">
+            <div className="space-y-3 text-xs relative z-10">
               {isUtmeMockMode ? (
                 <>
                   {/* 4 UTME Subjects Breakdown */}
-                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 space-y-2">
-                    <div className="flex items-center justify-between text-slate-300 font-bold">
+                  <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 space-y-2">
+                    <div className="flex items-center justify-between text-zinc-700 dark:text-zinc-300 font-bold">
                       <span className="flex items-center gap-1.5">
-                        <Trophy className="w-3.5 h-3.5 text-brand-green" />
+                        <Trophy className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         4 UTME Subjects
                       </span>
-                      <span className="text-brand-green font-extrabold">
+                      <span className="text-emerald-700 dark:text-emerald-300 font-extrabold">
                         100 pts each
                       </span>
                     </div>
@@ -1300,12 +1292,12 @@ export default function ExamSetup({
                         (sub, idx) => (
                           <div
                             key={`${sub}-${idx}`}
-                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/10 text-[11px]"
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/8 text-[11px]"
                           >
-                            <span className="font-extrabold text-white truncate">
+                            <span className="font-extrabold text-zinc-950 dark:text-white truncate">
                               {idx + 1}. {sub}
                             </span>
-                            <span className="font-mono font-bold text-brand-green shrink-0">
+                            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
                               {idx === 0
                                 ? `${activeUtmePreset.englishCount} Qs`
                                 : `${activeUtmePreset.electiveCount} Qs`}
@@ -1317,12 +1309,12 @@ export default function ExamSetup({
                   </div>
 
                   {/* Mock Source */}
-                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 text-slate-300 font-bold">
-                      <FileCheck2 className="w-4 h-4 text-brand-green" />
+                  <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-bold">
+                      <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       Question Source
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-brand-green text-white font-extrabold text-[11px]">
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-extrabold text-[11px]">
                       {practiceSource === 'past_questions'
                         ? 'Real Past Qs (ALOC)'
                         : 'AI Infinite (Gemini)'}
@@ -1330,12 +1322,12 @@ export default function ExamSetup({
                   </div>
 
                   {/* Scoring Scale */}
-                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-slate-300 font-bold">
-                      <GraduationCap className="w-4 h-4 text-brand-green" />
+                  <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-bold">
+                      <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       Scoring Scale
                     </span>
-                    <span className="text-sm font-extrabold text-white">
+                    <span className="text-sm font-mono font-extrabold text-zinc-950 dark:text-white">
                       Aggregate / 400
                     </span>
                   </div>
@@ -1343,33 +1335,33 @@ export default function ExamSetup({
               ) : isPastQuestionsMode ? (
                 <>
                   {/* Exam Board & Year */}
-                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-slate-300 font-bold">
-                      <FileCheck2 className="w-4 h-4 text-brand-green" />
+                  <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-bold">
+                      <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       Exam Board
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-brand-green text-white font-extrabold">
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-extrabold">
                       {activeBoardMeta.label}
                     </span>
                   </div>
 
-                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-slate-300 font-bold">
-                      <Calendar className="w-4 h-4 text-brand-green" />
+                  <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-bold">
+                      <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       Paper Year
                     </span>
-                    <span className="text-sm font-extrabold text-white">
+                    <span className="text-sm font-extrabold text-zinc-950 dark:text-white">
                       {pastExamYear === 'any' ? 'Any Year (Mixed)' : pastExamYear}
                     </span>
                   </div>
 
                   {/* Selected Subject */}
-                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-slate-300 font-bold">
-                      <BookOpen className="w-3.5 h-3.5 text-brand-green" />
+                  <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-zinc-700 dark:text-zinc-300 font-bold">
+                      <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       Subject
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-white/15 text-white font-extrabold text-[11px]">
+                    <span className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/[0.08] border border-zinc-200 dark:border-white/12 text-zinc-950 dark:text-white font-extrabold text-[11px]">
                       {selectedPastSubject}
                     </span>
                   </div>
@@ -1377,24 +1369,24 @@ export default function ExamSetup({
               ) : (
                 <>
                   {/* Class Level */}
-                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-slate-300 font-bold">
-                      <GraduationCap className="w-4 h-4 text-brand-green" />
+                  <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-bold">
+                      <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       Class Level
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-brand-green text-white font-extrabold">
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-extrabold">
                       {config.classLevel}
                     </span>
                   </div>
 
                   {/* Selected Subjects */}
-                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 space-y-2">
-                    <div className="flex items-center justify-between text-slate-300 font-bold">
+                  <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 space-y-2">
+                    <div className="flex items-center justify-between text-zinc-700 dark:text-zinc-300 font-bold">
                       <span className="flex items-center gap-1.5">
-                        <BookOpen className="w-3.5 h-3.5 text-brand-green" />
+                        <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         Selected Subject(s)
                       </span>
-                      <span className="text-white font-extrabold">
+                      <span className="text-zinc-950 dark:text-white font-mono font-extrabold tabular-nums">
                         {config.selectedSubjects.length}
                       </span>
                     </div>
@@ -1403,27 +1395,27 @@ export default function ExamSetup({
                         {config.selectedSubjects.map((sub) => (
                           <span
                             key={sub}
-                            className="px-2.5 py-1 rounded-lg bg-white/15 text-white font-extrabold text-[11px]"
+                            className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/[0.08] border border-zinc-200 dark:border-white/12 text-zinc-950 dark:text-white font-extrabold text-[11px]"
                           >
                             {sub}
                           </span>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-rose-300 font-bold">
+                      <p className="text-red-700 dark:text-red-400 font-bold">
                         No subject selected
                       </p>
                     )}
                   </div>
 
                   {/* Syllabus Topic Scope */}
-                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 space-y-2">
-                    <div className="flex items-center justify-between text-slate-300 font-bold">
+                  <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 space-y-2">
+                    <div className="flex items-center justify-between text-zinc-700 dark:text-zinc-300 font-bold">
                       <span className="flex items-center gap-1.5">
-                        <ListChecks className="w-3.5 h-3.5 text-brand-green" />
+                        <ListChecks className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         Syllabus Scope
                       </span>
-                      <span className="text-brand-green font-extrabold">
+                      <span className="text-emerald-700 dark:text-emerald-300 font-extrabold">
                         {totalFocusedTopicCount > 0
                           ? `${totalFocusedTopicCount} Focused Topic${
                               totalFocusedTopicCount === 1 ? '' : 's'
@@ -1437,7 +1429,7 @@ export default function ExamSetup({
                         {focusedTopicsSummary.map(({ subject, topics }) => (
                           <div key={subject} className="space-y-1">
                             {config.selectedSubjects.length > 1 && (
-                              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                                 {subject}
                               </p>
                             )}
@@ -1445,7 +1437,7 @@ export default function ExamSetup({
                               {topics.map((topic) => (
                                 <span
                                   key={`${subject}-${topic}`}
-                                  className="px-2 py-0.5 rounded-md bg-brand-green/25 text-emerald-100 font-semibold text-[10px] leading-snug"
+                                  className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-semibold text-[10px] leading-snug"
                                 >
                                   {topic}
                                 </span>
@@ -1455,7 +1447,7 @@ export default function ExamSetup({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-[11px] text-slate-300">
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                         Testing across all official {config.classLevel} syllabus topics
                       </p>
                     )}
@@ -1464,12 +1456,12 @@ export default function ExamSetup({
               )}
 
               {/* Number of Questions */}
-              <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between">
-                <span className="flex items-center gap-2 text-slate-300 font-bold">
-                  <Hash className="w-4 h-4 text-brand-green" />
+              <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 flex items-center justify-between">
+                <span className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-bold">
+                  <Hash className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   Number of Questions
                 </span>
-                <span className="text-sm font-extrabold text-white">
+                <span className="text-sm font-mono font-extrabold text-zinc-950 dark:text-white tabular-nums">
                   {isUtmeMockMode
                     ? `${activeUtmePreset.totalQuestions} Questions`
                     : `${config.questionCount} / ${maxAvailableQuestions}`}
@@ -1477,12 +1469,12 @@ export default function ExamSetup({
               </div>
 
               {/* Examination Mode */}
-              <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between">
-                <span className="flex items-center gap-2 text-slate-300 font-bold">
-                  <Layers className="w-4 h-4 text-brand-green" />
+              <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 flex items-center justify-between">
+                <span className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-bold">
+                  <Layers className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   Examination Mode
                 </span>
-                <span className="px-2.5 py-1 rounded-lg bg-white/15 text-brand-green font-extrabold">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 font-extrabold">
                   {isUtmeMockMode
                     ? 'Timed JAMB CBT Hall'
                     : config.mode === 'practice'
@@ -1492,12 +1484,12 @@ export default function ExamSetup({
               </div>
 
               {/* Duration */}
-              <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-between">
-                <span className="flex items-center gap-2 text-slate-300 font-bold">
-                  <Timer className="w-4 h-4 text-brand-green" />
+              <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 flex items-center justify-between">
+                <span className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-bold">
+                  <Timer className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   Allocated Duration
                 </span>
-                <span className="text-sm font-extrabold text-white">
+                <span className="text-sm font-mono font-extrabold text-zinc-950 dark:text-white tabular-nums">
                   {isUtmeMockMode
                     ? `${activeUtmePreset.durationMinutes} Minutes`
                     : config.mode === 'practice'
@@ -1508,15 +1500,15 @@ export default function ExamSetup({
             </div>
 
             {!isConfigValid ? (
-              <div className="p-3.5 rounded-2xl bg-rose-500/20 border border-rose-400/40 text-xs text-rose-100 font-semibold space-y-1">
-                <p className="font-extrabold text-white">Action Required:</p>
+              <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-500/18 border border-red-300 dark:border-red-500/35 text-xs text-red-700 dark:text-red-400 font-semibold space-y-1 relative z-10">
+                <p className="font-extrabold text-red-700 dark:text-red-400">Action Required:</p>
                 {subjectError && <p>• {subjectError}</p>}
                 {questionError && <p>• {questionError}</p>}
                 {durationError && <p>• {durationError}</p>}
               </div>
             ) : (
-              <div className="flex items-center gap-2 text-xs font-bold text-brand-green">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 relative z-10">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 <span>All configuration parameters validated.</span>
               </div>
             )}
@@ -1525,7 +1517,7 @@ export default function ExamSetup({
               type="button"
               disabled={!isConfigValid}
               onClick={onStartExam}
-              className="w-full py-4 px-6 rounded-2xl text-sm font-extrabold text-white bg-brand-green hover:bg-brand-greenDark disabled:opacity-40 disabled:pointer-events-none shadow-md transition-all flex items-center justify-center gap-2"
+              className="liquid-btn-primary w-full py-4 px-6 rounded-2xl text-sm font-extrabold disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-2 relative z-10"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>
@@ -1538,24 +1530,24 @@ export default function ExamSetup({
             </button>
           </div>
 
-          <div className="bg-white rounded-2xl p-4 border border-slate-200/90 flex items-start gap-2.5 text-[11px] text-slate-600">
-            <ShieldAlert className="w-4 h-4 text-brand-green shrink-0 mt-0.5" />
-            <p>
+          <div className="liquid-glass rounded-2xl p-4 flex items-start gap-2.5 text-[11px] text-zinc-700 dark:text-zinc-300">
+            <ShieldAlert className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
               {isUtmeMockMode ? (
                 <>
-                  <strong>Real JAMB CBT Hall Experience:</strong> Switch freely between all 4 subject tabs, use the built-in scientific calculator, and recover your exam automatically if you refresh mid-test.
+                  <strong className="text-zinc-950 dark:text-white">Real JAMB CBT Hall Experience:</strong> Switch freely between all 4 subject tabs, use the built-in scientific calculator, and recover your exam automatically if you refresh mid-test.
                 </>
               ) : isPastQuestionsMode ? (
                 <>
-                  <strong>Official Past Questions Archive:</strong> Verified{' '}
+                  <strong className="text-zinc-950 dark:text-white">Official Past Questions Archive:</strong> Verified{' '}
                   {activeBoardMeta.label} questions are cached for 24 hours with
                   shuffled A–D options and on-demand Gemini Teacher explanations.
                 </>
               ) : (
                 <>
-                  <strong>Unified NAPPS/NERDC Curriculum:</strong>{' '}
+                  <strong className="text-zinc-950 dark:text-white">Unified NAPPS/NERDC Curriculum:</strong>{' '}
                   {config.classLevel} provides{' '}
-                  <strong>{subjects.length} syllabus subjects</strong> with fresh
+                  <strong className="text-zinc-950 dark:text-white">{subjects.length} syllabus subjects</strong> with fresh
                   AI-generated questions and shuffled offline fallback.
                 </>
               )}

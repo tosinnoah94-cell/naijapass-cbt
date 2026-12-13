@@ -62,39 +62,53 @@ import CompeteLeaderboardPanel from '../components/CompeteLeaderboardPanel';
 import ExamCountdownStreakCard from '../components/ExamCountdownStreakCard';
 import OnboardingWizard from '../components/OnboardingWizard';
 import AuthModal, { AuthModalTab } from '../components/AuthModal';
+import BackButton from '../components/BackButton';
 import {
   normalizeDepartmentToApp,
   useAuth,
 } from '../context/AuthContext';
 
+const NAV_SECTION_LABELS: Record<DashboardNavId, string> = {
+  dashboard: 'Dashboard Overview',
+  'practice-cbt': 'Practice CBT',
+  compete: 'Compete Leaderboard',
+  'mistake-bank': 'Clear My Mistakes',
+  'study-assistant': 'Study Assistant',
+  subjects: 'Subjects',
+  'my-results': 'My Results',
+  bookmarks: 'Bookmarks',
+  subscription: 'Subscription',
+  settings: 'Settings',
+};
+
 const CARD_COLOR_PALETTE = [
   {
-    bg: 'bg-blue-50/70',
-    border: 'border-blue-200/80',
-    badgeBg: 'bg-brand-navy',
-    badgeText: 'text-white',
-    progressBar: 'bg-brand-navy',
+    bg: 'liquid-glass hover:border-emerald-400 dark:hover:border-emerald-500/40',
+    border: 'border-emerald-300 dark:border-emerald-500/20',
+    badgeBg: 'bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35',
+    badgeText: 'text-emerald-700 dark:text-emerald-400',
+    progressBar: 'bg-emerald-600 dark:bg-emerald-500',
   },
   {
-    bg: 'bg-emerald-50/70',
-    border: 'border-emerald-200/80',
-    badgeBg: 'bg-brand-green',
-    badgeText: 'text-white',
-    progressBar: 'bg-brand-green',
+    bg: 'liquid-glass hover:border-emerald-400 dark:hover:border-emerald-500/40',
+    border: 'border-emerald-300 dark:border-emerald-500/20',
+    badgeBg: 'bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35',
+    badgeText: 'text-emerald-700 dark:text-emerald-300',
+    progressBar: 'bg-emerald-600 dark:bg-emerald-500',
   },
   {
-    bg: 'bg-amber-50/70',
-    border: 'border-amber-200/80',
-    badgeBg: 'bg-amber-600',
-    badgeText: 'text-white',
-    progressBar: 'bg-amber-500',
+    bg: 'liquid-glass hover:border-amber-400 dark:hover:border-amber-500/40',
+    border: 'border-amber-300 dark:border-amber-500/20',
+    badgeBg: 'bg-amber-50 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/35',
+    badgeText: 'text-amber-700 dark:text-amber-300',
+    progressBar: 'bg-amber-500 dark:bg-amber-400',
   },
   {
-    bg: 'bg-purple-50/70',
-    border: 'border-purple-200/80',
-    badgeBg: 'bg-purple-700',
-    badgeText: 'text-white',
-    progressBar: 'bg-purple-600',
+    bg: 'liquid-glass hover:border-emerald-400 dark:hover:border-emerald-500/40',
+    border: 'border-zinc-300 dark:border-white/15',
+    badgeBg: 'bg-zinc-100 dark:bg-white/[0.08] border border-zinc-300 dark:border-white/15',
+    badgeText: 'text-zinc-700 dark:text-zinc-300',
+    progressBar: 'bg-zinc-900 dark:bg-zinc-200',
   },
 ];
 
@@ -103,20 +117,20 @@ const MASTERY_TIER_BADGES: Record<
   { badgeClass: string; barClass: string }
 > = {
   Mastered: {
-    badgeClass: 'bg-brand-green text-white',
-    barClass: 'bg-brand-green',
+    badgeClass: 'bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300',
+    barClass: 'bg-emerald-600 dark:bg-emerald-500',
   },
   Proficient: {
-    badgeClass: 'bg-blue-600 text-white',
-    barClass: 'bg-blue-600',
+    badgeClass: 'bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400',
+    barClass: 'bg-emerald-600 dark:bg-emerald-500',
   },
   Improving: {
-    badgeClass: 'bg-amber-500 text-white',
-    barClass: 'bg-amber-500',
+    badgeClass: 'bg-amber-50 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/35 text-amber-700 dark:text-amber-300',
+    barClass: 'bg-amber-500 dark:bg-amber-400',
   },
   Beginner: {
-    badgeClass: 'bg-rose-600 text-white',
-    barClass: 'bg-rose-500',
+    badgeClass: 'bg-red-50 dark:bg-red-500/20 border border-red-300 dark:border-red-500/35 text-red-700 dark:text-red-400',
+    barClass: 'bg-red-600 dark:bg-red-500',
   },
 };
 
@@ -125,19 +139,19 @@ const RECOVERY_STATUS_STYLES: Record<
   { badgeClass: string; barClass: string; cardBorder: string }
 > = {
   Recovering: {
-    badgeClass: 'bg-amber-500 text-white',
-    barClass: 'bg-amber-500',
-    cardBorder: 'border-amber-200 bg-amber-50/40',
+    badgeClass: 'bg-amber-50 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/35 text-amber-700 dark:text-amber-300',
+    barClass: 'bg-amber-500 dark:bg-amber-400',
+    cardBorder: 'border-amber-300 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/[0.06]',
   },
   Improved: {
-    badgeClass: 'bg-blue-600 text-white',
-    barClass: 'bg-blue-600',
-    cardBorder: 'border-blue-200 bg-blue-50/40',
+    badgeClass: 'bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400',
+    barClass: 'bg-emerald-600 dark:bg-emerald-500',
+    cardBorder: 'border-emerald-300 dark:border-emerald-500/25 bg-emerald-50 dark:bg-emerald-500/[0.06]',
   },
   Mastered: {
-    badgeClass: 'bg-brand-green text-white',
-    barClass: 'bg-brand-green',
-    cardBorder: 'border-brand-green/30 bg-brand-green/5',
+    badgeClass: 'bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300',
+    barClass: 'bg-emerald-600 dark:bg-emerald-500',
+    cardBorder: 'border-emerald-300 dark:border-emerald-500/25 bg-emerald-50 dark:bg-emerald-500/[0.06]',
   },
 };
 
@@ -680,32 +694,54 @@ export default function Dashboard() {
       />
 
       <div className="space-y-6 sm:space-y-7">
+        {activeNav !== 'dashboard' && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <BackButton
+                label="Back to Dashboard"
+                onClick={() => {
+                  setSearchParams({}, { replace: true });
+                  setActiveNav('dashboard');
+                }}
+              />
+              <span className="hidden sm:inline-flex items-center gap-2 text-xs font-bold text-zinc-500 dark:text-zinc-400 truncate">
+                <span className="text-zinc-300 dark:text-white/25" aria-hidden="true">
+                  /
+                </span>
+                <span className="text-zinc-800 dark:text-zinc-200 truncate">
+                  {NAV_SECTION_LABELS[activeNav]}
+                </span>
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Top Personalised Welcome & Quick Mock Launch Banner */}
-        <section className="bg-gradient-to-br from-[#123D83] to-[#0B2757] text-white rounded-3xl p-5 sm:p-7 lg:p-8 shadow-sm border border-white/10 relative overflow-hidden">
+        <section className="liquid-glass-elevated text-zinc-950 dark:text-white rounded-3xl p-5 sm:p-7 lg:p-8 relative overflow-hidden">
           <div
-            className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full bg-[#19A66A]/15 blur-2xl"
+            className="pointer-events-none absolute -top-24 -right-20 w-80 h-80 rounded-full bg-emerald-500/[0.06] dark:bg-emerald-500/[0.12] blur-3xl"
             aria-hidden="true"
           />
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
             <div className="space-y-2.5 max-w-2xl min-w-0">
-              <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-emerald-300 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span>
                   {studentProfile.classLevel} · {studentProfile.department}
                 </span>
-                <span className="text-white/40" aria-hidden="true">
+                <span className="text-zinc-300 dark:text-white/25" aria-hidden="true">
                   |
                 </span>
-                <span className="text-slate-200 normal-case font-bold tracking-normal">
+                <span className="text-zinc-700 dark:text-zinc-300 normal-case font-bold tracking-normal">
                   Goal: {studentProfile.academicGoal}
                 </span>
               </p>
 
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-zinc-950 dark:text-white">
                 Welcome, {studentProfile.studentName}!
               </h1>
-              <p className="text-xs sm:text-sm text-slate-200/95 leading-relaxed">
+              <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
                 Target Subjects:{' '}
-                <strong className="text-white font-bold">
+                <strong className="text-zinc-950 dark:text-white font-bold">
                   {studentProfile.targetSubjects.join(', ')}
                 </strong>
                 . Practise timed mocks, clear your Mistake Bank, or study any
@@ -725,7 +761,7 @@ export default function Dashboard() {
                     )}`
                   )
                 }
-                className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold text-white bg-[#19A66A] hover:bg-[#148857] shadow-sm transition-colors"
+                className="liquid-btn-primary inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold"
               >
                 <Play className="w-4 h-4 fill-current shrink-0" />
                 <span>Practise My {studentProfile.classLevel} Subjects</span>
@@ -734,9 +770,9 @@ export default function Dashboard() {
               <button
                 type="button"
                 onClick={() => setActiveNav('settings')}
-                className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold text-white bg-white/10 hover:bg-white/20 border border-white/15 transition-colors"
+                className="liquid-btn-ghost inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold"
               >
-                <Edit3 className="w-4 h-4 text-[#34D399] shrink-0" />
+                <Edit3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>Edit Profile</span>
               </button>
             </div>
@@ -821,7 +857,7 @@ export default function Dashboard() {
             {/* 1. STUDENT PROFILE SUMMARY (Starts at 0 Exams, 0%, 0 Mistakes for Brand-New Users) */}
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-brand-navy">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
                   {studentProfile.studentName}’s Performance Summary (
                   {studentProfile.classLevel} • {studentProfile.department})
                 </span>
@@ -829,7 +865,7 @@ export default function Dashboard() {
                   <button
                     type="button"
                     onClick={handleResetAllStudentProgress}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:text-rose-600 transition-colors"
+                    className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold hover:text-red-600 dark:hover:text-red-300 hover:border-red-400 dark:hover:border-red-500/40"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Reset My Progress</span>
@@ -838,72 +874,72 @@ export default function Dashboard() {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-brand-navy/10 text-brand-navy flex items-center justify-center shrink-0">
+                <div className="liquid-glass p-4 rounded-2xl flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <BarChart3 className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-500 truncate">
+                    <p className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 truncate">
                       Total Exams
                     </p>
-                    <p className="text-lg font-extrabold text-brand-navy tabular-nums">
+                    <p className="text-lg font-extrabold text-zinc-950 dark:text-white tabular-nums">
                       {growthReport.totalExamsTaken}
                     </p>
                   </div>
                 </div>
 
-                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-brand-green/15 text-brand-green flex items-center justify-center shrink-0">
+                <div className="liquid-glass p-4 rounded-2xl flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                     <Target className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-500 truncate">
+                    <p className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 truncate">
                       Average Score
                     </p>
-                    <p className="text-lg font-extrabold text-brand-navy tabular-nums">
+                    <p className="text-lg font-extrabold text-zinc-950 dark:text-white tabular-nums">
                       {growthReport.averageScorePercentage}%
                     </p>
                   </div>
                 </div>
 
-                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                <div className="liquid-glass p-4 rounded-2xl flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-300 flex items-center justify-center shrink-0">
                     <Award className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-500 truncate">
+                    <p className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 truncate">
                       Best Score
                     </p>
-                    <p className="text-lg font-extrabold text-brand-navy tabular-nums">
+                    <p className="text-lg font-extrabold text-zinc-950 dark:text-white tabular-nums">
                       {growthReport.bestScorePercentage}%
                     </p>
                   </div>
                 </div>
 
-                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <div className="liquid-glass p-4 rounded-2xl flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
                     <Flame className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-500 truncate">
+                    <p className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 truncate">
                       Current Streak
                     </p>
-                    <p className="text-lg font-extrabold text-brand-navy tabular-nums">
+                    <p className="text-lg font-extrabold text-zinc-950 dark:text-white tabular-nums">
                       {growthReport.currentStreakDays}{' '}
                       {growthReport.currentStreakDays === 1 ? 'Day' : 'Days'}
                     </p>
                   </div>
                 </div>
 
-                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                <div className="liquid-glass p-4 rounded-2xl flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <CheckSquare className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-500 truncate">
+                    <p className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 truncate">
                       Questions Answered
                     </p>
-                    <p className="text-lg font-extrabold text-brand-navy tabular-nums">
+                    <p className="text-lg font-extrabold text-zinc-950 dark:text-white tabular-nums">
                       {growthReport.totalQuestionsAnswered.toLocaleString()}
                     </p>
                   </div>
@@ -912,17 +948,17 @@ export default function Dashboard() {
                 <button
                   type="button"
                   onClick={() => setActiveNav('mistake-bank')}
-                  className={`p-4 rounded-2xl border shadow-2xs flex items-center gap-3 text-left transition-colors ${
+                  className={`p-4 rounded-2xl flex items-center gap-3 text-left transition-all ${
                     outstandingMistakesCount > 0
-                      ? 'bg-rose-50/80 hover:bg-rose-100/80 border-rose-200'
-                      : 'bg-white hover:bg-slate-50 border-slate-200/80'
+                      ? 'liquid-glass border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 hover:border-red-400 dark:hover:border-red-500/70'
+                      : 'liquid-glass hover:border-emerald-400 dark:hover:border-emerald-500/40'
                   }`}
                 >
                   <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                       outstandingMistakesCount > 0
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-brand-green/15 text-brand-green'
+                        ? 'bg-red-50 dark:bg-red-500/25 border-red-300 dark:border-red-500/40 text-red-700 dark:text-red-400'
+                        : 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
                     }`}
                   >
                     {outstandingMistakesCount > 0 ? (
@@ -935,13 +971,13 @@ export default function Dashboard() {
                     <p
                       className={`text-[11px] font-extrabold truncate ${
                         outstandingMistakesCount > 0
-                          ? 'text-rose-800'
-                          : 'text-slate-500'
+                          ? 'text-red-700 dark:text-red-400'
+                          : 'text-zinc-500 dark:text-zinc-400'
                       }`}
                     >
                       Outstanding Mistakes
                     </p>
-                    <p className="text-xs sm:text-sm font-extrabold text-brand-navy truncate">
+                    <p className="text-xs sm:text-sm font-extrabold text-zinc-950 dark:text-white truncate tabular-nums">
                       {outstandingMistakesCount}{' '}
                       {outstandingMistakesCount === 1
                         ? 'Question'
@@ -952,20 +988,20 @@ export default function Dashboard() {
               </div>
             </section>
 
-            {/* LEARN BETTER: TOPIC RECOVERY PROGRESS SECTION (Only shown when real recovery records exist) */}
+            {/* LEARN BETTER: TOPIC RECOVERY PROGRESS SECTION */}
             {growthReport.topicRecoveryList.length > 0 && (
-              <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-white/10">
                   <div>
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                       Learn Better
                     </span>
-                    <h2 className="text-lg font-extrabold text-brand-navy mt-0.5">
+                    <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white mt-0.5">
                       Topic Recovery Progress
                     </h2>
-                    <p className="text-xs text-slate-500">
-                      Track your topics from <strong>Recovering</strong> →{' '}
-                      <strong>Improved</strong> → <strong>Mastered</strong> with
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      Track your topics from <strong className="text-zinc-800 dark:text-zinc-200">Recovering</strong> →{' '}
+                      <strong className="text-zinc-800 dark:text-zinc-200">Improved</strong> → <strong className="text-zinc-800 dark:text-zinc-200">Mastered</strong> with
                       Quick Quizzes
                     </p>
                   </div>
@@ -973,9 +1009,9 @@ export default function Dashboard() {
                   <button
                     type="button"
                     onClick={() => setActiveNav('study-assistant')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs font-extrabold transition-colors"
+                    className="liquid-btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+                    <Sparkles className="w-3.5 h-3.5" />
                     <span>Learn Better</span>
                   </button>
                 </div>
@@ -991,7 +1027,7 @@ export default function Dashboard() {
                         >
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="px-2 py-0.5 rounded bg-brand-navy text-white text-[10px] font-extrabold">
+                              <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-white/10 border border-zinc-200 dark:border-white/15 text-zinc-800 dark:text-zinc-200 text-[10px] font-extrabold">
                                 {rec.subject}
                               </span>
                               <span
@@ -1001,25 +1037,25 @@ export default function Dashboard() {
                               </span>
                             </div>
 
-                            <h3 className="text-sm font-extrabold text-brand-navy leading-snug">
+                            <h3 className="text-sm font-extrabold text-zinc-950 dark:text-white leading-snug">
                               {rec.shortTopic}
                             </h3>
-                            <p className="text-[11px] font-semibold text-slate-600 line-clamp-1">
+                            <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 line-clamp-1">
                               {rec.topic}
                             </p>
                           </div>
 
                           <div className="space-y-2 pt-1">
                             <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
-                              <span className="text-slate-500">
+                              <span className="text-zinc-500 dark:text-zinc-400">
                                 Initial: {rec.initialWeakAccuracy}%
                               </span>
-                              <span className="text-brand-navy">
+                              <span className="text-zinc-950 dark:text-white">
                                 Current: {rec.currentAccuracy}%
                               </span>
                             </div>
 
-                            <div className="w-full h-2 bg-white rounded-full overflow-hidden border border-slate-200/70">
+                            <div className="w-full h-2 bg-zinc-100 dark:bg-white/10 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${style.barClass}`}
                                 style={{ width: `${rec.currentAccuracy}%` }}
@@ -1038,7 +1074,7 @@ export default function Dashboard() {
                                   rec.classLevel
                                 )
                               }
-                              className="w-full py-2 px-3 rounded-xl bg-white hover:bg-brand-navy hover:text-white text-brand-navy border border-slate-200 text-[11px] font-extrabold transition-colors flex items-center justify-center gap-1"
+                              className="liquid-btn-ghost w-full py-2 px-3 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1"
                             >
                               <span>
                                 {rec.status === 'Mastered'
@@ -1060,11 +1096,11 @@ export default function Dashboard() {
             <section className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                     Personalised Subject Launchpad • {studentProfile.classLevel}{' '}
                     ({studentProfile.department})
                   </span>
-                  <h2 className="text-xl font-extrabold text-brand-navy">
+                  <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white">
                     {studentProfile.studentName}’s Target Subjects (
                     {dynamicSubjectCards.length})
                   </h2>
@@ -1074,14 +1110,14 @@ export default function Dashboard() {
                   <button
                     type="button"
                     onClick={() => setActiveNav('settings')}
-                    className="text-xs font-extrabold text-brand-green hover:underline"
+                    className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
                   >
                     + Change Target Subjects
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveNav('subjects')}
-                    className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-navy hover:text-brand-green transition-colors"
+                    className="inline-flex items-center gap-1 text-xs font-extrabold text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors"
                   >
                     <span>Browse Full Syllabus</span>
                     <ChevronRight className="w-4 h-4" />
@@ -1098,7 +1134,7 @@ export default function Dashboard() {
                     return (
                       <div
                         key={card.id}
-                        className={`rounded-3xl border ${theme.border} ${theme.bg} p-5 flex flex-col justify-between space-y-5 shadow-2xs transition-all hover:shadow-md`}
+                        className={`rounded-3xl border ${theme.border} ${theme.bg} p-5 flex flex-col justify-between space-y-5 transition-all`}
                       >
                         <div className="space-y-3">
                           <div className="flex items-center justify-between gap-2">
@@ -1107,31 +1143,31 @@ export default function Dashboard() {
                             >
                               {studentProfile.classLevel} • {card.code}
                             </span>
-                            <span className="text-[11px] font-bold text-slate-600 bg-white/80 px-2.5 py-1 rounded-full border border-slate-200/60 truncate">
+                            <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-white/[0.06] px-2.5 py-1 rounded-full border border-zinc-200 dark:border-white/10 truncate">
                               {card.tag}
                             </span>
                           </div>
 
                           <div>
-                            <h3 className="text-lg font-extrabold text-brand-navy">
+                            <h3 className="text-lg font-extrabold text-zinc-950 dark:text-white">
                               {card.name}
                             </h3>
-                            <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 line-clamp-1">
                               Focus Topic: {card.lastTopicPractised}
                             </p>
                           </div>
 
                           <div className="space-y-1.5 pt-1">
                             <div className="flex items-center justify-between text-xs font-bold">
-                              <span className="text-slate-600">
+                              <span className="text-zinc-500 dark:text-zinc-400">
                                 Syllabus Mastery
                               </span>
-                              <span className="text-brand-navy tabular-nums">
+                              <span className="text-zinc-800 dark:text-zinc-200 tabular-nums">
                                 {card.completionPercentage}% ({card.totalTopics}{' '}
                                 Topics)
                               </span>
                             </div>
-                            <div className="w-full h-2 bg-white/90 rounded-full overflow-hidden border border-slate-200/60">
+                            <div className="w-full h-2 bg-zinc-100 dark:bg-white/[0.08] rounded-full overflow-hidden border border-zinc-200 dark:border-white/10">
                               <div
                                 className={`h-full rounded-full ${theme.progressBar}`}
                                 style={{
@@ -1142,14 +1178,14 @@ export default function Dashboard() {
                           </div>
                         </div>
 
-                        <div className="pt-3 border-t border-slate-200/60 space-y-3">
-                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                        <div className="pt-3 border-t border-zinc-200 dark:border-white/10 space-y-3">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
                             <span className="inline-flex items-center gap-1">
-                              <BookOpen className="w-3.5 h-3.5 text-brand-navy" />
+                              <BookOpen className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                               {card.questionsCount}+ Questions
                             </span>
                             <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5 text-brand-green" />
+                              <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                               {card.durationMinutes} Mins
                             </span>
                           </div>
@@ -1162,7 +1198,7 @@ export default function Dashboard() {
                                 studentProfile.classLevel
                               )
                             }
-                            className="w-full py-2.5 px-4 rounded-xl bg-brand-navy hover:bg-brand-green text-white text-xs font-extrabold transition-colors flex items-center justify-center gap-1.5"
+                            className="liquid-btn-cobalt w-full py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5"
                           >
                             <span>Practise {card.code} (CBT)</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -1177,24 +1213,24 @@ export default function Dashboard() {
 
             {/* PROPER EMPTY STATE FOR BRAND-NEW USERS (0 EXAMS, 0 ANALYTICS) */}
             {!hasExamHistory ? (
-              <section className="bg-white rounded-3xl border-2 border-dashed border-slate-300 p-8 sm:p-10 text-center space-y-5 max-w-3xl mx-auto">
-                <div className="w-14 h-14 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center mx-auto">
+              <section className="liquid-glass rounded-3xl border-dashed border-zinc-200 dark:border-white/20 p-8 sm:p-10 text-center space-y-5 max-w-3xl mx-auto">
+                <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto">
                   <Sparkles className="w-7 h-7" />
                 </div>
                 <div className="space-y-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                     New Student Workspace • 0 Exams Taken
                   </span>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-brand-navy">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-zinc-950 dark:text-white">
                     Ready for Your First {studentProfile.classLevel} Examination,{' '}
                     {studentProfile.studentName}?
                   </h2>
-                  <p className="text-xs sm:text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
-                    You currently have <strong>0 completed exams</strong>,{' '}
-                    <strong>0 mistakes</strong>, and{' '}
-                    <strong>0 analytics records</strong>. Complete your first
+                  <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 max-w-xl mx-auto leading-relaxed">
+                    You currently have <strong className="text-zinc-950 dark:text-white">0 completed exams</strong>,{' '}
+                    <strong className="text-zinc-950 dark:text-white">0 mistakes</strong>, and{' '}
+                    <strong className="text-zinc-950 dark:text-white">0 analytics records</strong>. Complete your first
                     CBT practice session in{' '}
-                    <strong>{studentProfile.targetSubjects.join(', ')}</strong>{' '}
+                    <strong className="text-zinc-950 dark:text-white">{studentProfile.targetSubjects.join(', ')}</strong>{' '}
                     to generate your real performance charts and topic mastery
                     report.
                   </p>
@@ -1209,7 +1245,7 @@ export default function Dashboard() {
                         studentProfile.classLevel
                       )
                     }
-                    className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-brand-green hover:bg-brand-greenDark text-white text-xs sm:text-sm font-extrabold shadow-xs transition-all"
+                    className="liquid-btn-primary inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold"
                   >
                     <Play className="w-4 h-4 fill-current" />
                     <span>Take Your First CBT Exam</span>
@@ -1217,9 +1253,9 @@ export default function Dashboard() {
                   <button
                     type="button"
                     onClick={() => setActiveNav('study-assistant')}
-                    className="inline-flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-brand-bg hover:bg-slate-200/80 text-brand-navy text-xs sm:text-sm font-extrabold border border-slate-200 transition-all"
+                    className="liquid-btn-ghost inline-flex items-center gap-2 px-5 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold"
                   >
-                    <Sparkles className="w-4 h-4 text-brand-green" />
+                    <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span>Open Study Assistant</span>
                   </button>
                 </div>
@@ -1228,28 +1264,27 @@ export default function Dashboard() {
               <>
                 {/* 2. VISUAL CHARTS: Score Trend Chart & Subject Performance Chart */}
                 <section className="grid lg:grid-cols-12 gap-6 items-stretch">
-                  <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs flex flex-col justify-between space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
+                  <div className="lg:col-span-7 liquid-glass rounded-3xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-zinc-200 dark:border-white/10">
                       <div>
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                           Visual Progress Analytics
                         </span>
-                        <h2 className="text-lg font-extrabold text-brand-navy mt-0.5">
+                        <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white mt-0.5">
                           Examination Score Trend Chart
                         </h2>
-                        <p className="text-xs text-slate-500">
-                          Progression of your recent examination accuracy scores
-                          (%)
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                          Progression of your recent examination accuracy scores (%)
                         </p>
                       </div>
 
-                      <span className="px-3 py-1 rounded-xl bg-brand-green/10 text-brand-green text-xs font-extrabold">
+                      <span className="px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold tabular-nums">
                         Best: {growthReport.bestScorePercentage}%
                       </span>
                     </div>
 
                     <div className="pt-4 pb-2 px-1 sm:px-2">
-                      <div className="h-44 flex items-end justify-between gap-2 sm:gap-3 border-b border-slate-200 pb-3">
+                      <div className="h-44 flex items-end justify-between gap-2 sm:gap-3 border-b border-zinc-200 dark:border-white/10 pb-3">
                         {growthReport.scoreTrendSeries.map(
                           (point: {
                             id: string;
@@ -1260,20 +1295,20 @@ export default function Dashboard() {
                           }) => {
                             const barColor =
                               point.scorePercentage >= 75
-                                ? 'bg-brand-green'
+                                ? 'bg-emerald-600 dark:bg-emerald-500'
                                 : point.scorePercentage >= 55
-                                ? 'bg-brand-navy'
-                                : 'bg-amber-500';
+                                ? 'bg-emerald-600 dark:bg-emerald-500'
+                                : 'bg-amber-500 dark:bg-amber-400';
 
                             return (
                               <div
                                 key={point.id}
                                 className="flex-1 flex flex-col items-center justify-end h-full"
                               >
-                                <span className="text-[10px] sm:text-[11px] font-extrabold text-brand-navy mb-1.5 tabular-nums">
+                                <span className="text-[10px] sm:text-[11px] font-extrabold text-zinc-800 dark:text-zinc-200 mb-1.5 tabular-nums">
                                   {point.scorePercentage}%
                                 </span>
-                                <div className="w-full max-w-[44px] bg-brand-bg rounded-t-xl h-32 flex items-end overflow-hidden border border-slate-200/60">
+                                <div className="w-full max-w-[44px] bg-zinc-50 dark:bg-white/[0.05] rounded-t-xl h-32 flex items-end overflow-hidden border border-zinc-200 dark:border-white/10">
                                   <div
                                     className={`w-full rounded-t-xl transition-all duration-500 ${barColor}`}
                                     style={{
@@ -1304,10 +1339,10 @@ export default function Dashboard() {
                               key={`${point.id}-label`}
                               className="flex-1 text-center min-w-0"
                             >
-                              <p className="text-[10px] sm:text-[11px] font-extrabold text-brand-navy truncate">
+                              <p className="text-[10px] sm:text-[11px] font-extrabold text-zinc-800 dark:text-zinc-200 truncate">
                                 {point.subject}
                               </p>
-                              <p className="text-[9px] sm:text-[10px] font-semibold text-slate-400 truncate">
+                              <p className="text-[9px] sm:text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 truncate">
                                 {point.dateLabel}
                               </p>
                             </div>
@@ -1318,15 +1353,15 @@ export default function Dashboard() {
                   </div>
 
                   {/* Right 5 Cols: Subject Performance Chart */}
-                  <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs flex flex-col justify-between space-y-5">
-                    <div className="pb-4 border-b border-slate-100">
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                  <div className="lg:col-span-5 liquid-glass rounded-3xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
+                    <div className="pb-4 border-b border-zinc-200 dark:border-white/10">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                         Subject Comparison
                       </span>
-                      <h2 className="text-lg font-extrabold text-brand-navy mt-0.5">
+                      <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white mt-0.5">
                         Subject Performance Chart
                       </h2>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
                         Cumulative accuracy across practised subjects
                       </p>
                     </div>
@@ -1336,26 +1371,26 @@ export default function Dashboard() {
                         (subj: SubjectPerformanceAggregate) => {
                           const barColor =
                             subj.averageScorePercentage >= 75
-                              ? 'bg-brand-green'
+                              ? 'bg-emerald-600 dark:bg-emerald-500'
                               : subj.averageScorePercentage >= 55
-                              ? 'bg-brand-navy'
-                              : 'bg-amber-500';
+                              ? 'bg-emerald-600 dark:bg-emerald-500'
+                              : 'bg-amber-500 dark:bg-amber-400';
 
                           return (
                             <div key={subj.subject} className="space-y-1.5">
                               <div className="flex items-center justify-between text-xs gap-2">
-                                <span className="font-extrabold text-brand-navy truncate">
+                                <span className="font-extrabold text-zinc-950 dark:text-white truncate">
                                   {subj.subject}
                                 </span>
-                                <span className="font-bold text-slate-600 shrink-0 tabular-nums">
+                                <span className="font-bold text-zinc-500 dark:text-zinc-400 shrink-0 tabular-nums">
                                   Avg:{' '}
-                                  <strong className="text-brand-navy">
+                                  <strong className="text-zinc-950 dark:text-white">
                                     {subj.averageScorePercentage}%
                                   </strong>{' '}
                                   • Best: {subj.bestScorePercentage}%
                                 </span>
                               </div>
-                              <div className="w-full h-3 bg-brand-bg rounded-full overflow-hidden border border-slate-200/70">
+                              <div className="w-full h-3 bg-zinc-50 dark:bg-white/[0.06] rounded-full overflow-hidden border border-zinc-200 dark:border-white/10">
                                 <div
                                   className={`h-full rounded-full transition-all duration-500 ${barColor}`}
                                   style={{
@@ -1369,7 +1404,7 @@ export default function Dashboard() {
                       )}
                     </div>
 
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-500">
+                    <div className="pt-3 border-t border-zinc-200 dark:border-white/10 flex items-center justify-between text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
                       <span>
                         {growthReport.subjectPerformance.length} Active Subjects
                       </span>
@@ -1381,7 +1416,7 @@ export default function Dashboard() {
                             studentProfile.classLevel
                           )
                         }
-                        className="text-brand-green hover:underline font-extrabold"
+                        className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 font-extrabold transition-colors"
                       >
                         + Take New Subject Exam
                       </button>
@@ -1391,18 +1426,18 @@ export default function Dashboard() {
 
                 {/* 3. LEARNING INSIGHTS (Strong Areas & Needs Attention) + SMART RECOMMENDATIONS */}
                 <section className="grid lg:grid-cols-12 gap-6 items-stretch">
-                  <div className="lg:col-span-4 bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs flex flex-col justify-between space-y-4">
+                  <div className="lg:col-span-4 liquid-glass rounded-3xl p-5 sm:p-6 flex flex-col justify-between space-y-4">
                     <div className="space-y-3">
-                      <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                        <div className="w-8 h-8 rounded-xl bg-brand-green/15 text-brand-green flex items-center justify-center">
+                      <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-200 dark:border-white/10">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
                           <TrendingUp className="w-4 h-4" />
                         </div>
                         <div>
-                          <h2 className="text-base font-extrabold text-brand-navy">
+                          <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
                             Strong Areas
                           </h2>
-                          <p className="text-[11px] text-slate-500">
-                            Proficient & Mastered topics (≥ 65%)
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            Proficient &amp; Mastered topics (≥ 65%)
                           </p>
                         </div>
                       </div>
@@ -1413,18 +1448,18 @@ export default function Dashboard() {
                             (item: TopicMasteryRecord) => (
                               <li
                                 key={item.key}
-                                className="p-3 rounded-xl bg-brand-green/5 border border-brand-green/25 flex items-start justify-between gap-2 text-xs"
+                                className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.08] border border-emerald-300 dark:border-emerald-500/25 flex items-start justify-between gap-2 text-xs"
                               >
-                                <div className="font-bold text-brand-navy leading-snug">
+                                <div className="font-bold text-zinc-950 dark:text-white leading-snug">
                                   <span className="mr-1.5" aria-hidden="true">
                                     ✅
                                   </span>
                                   <span>{item.topic.split(':')[0]}</span>
-                                  <span className="block text-[10px] font-semibold text-slate-500 ml-5">
+                                  <span className="block text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 ml-5">
                                     {item.subject} • {item.masteryTier}
                                   </span>
                                 </div>
-                                <span className="px-2 py-0.5 rounded bg-brand-green text-white text-[11px] font-extrabold shrink-0 tabular-nums">
+                                <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold shrink-0 tabular-nums">
                                   {item.accuracyPercentage}%
                                 </span>
                               </li>
@@ -1432,7 +1467,7 @@ export default function Dashboard() {
                           )}
                         </ul>
                       ) : (
-                        <div className="p-4 rounded-2xl bg-brand-bg/50 text-xs font-semibold text-slate-500">
+                        <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
                           Score 65% or higher on a syllabus topic to see your
                           strong areas here.
                         </div>
@@ -1441,17 +1476,17 @@ export default function Dashboard() {
                   </div>
 
                   {/* Needs Attention */}
-                  <div className="lg:col-span-4 bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs flex flex-col justify-between space-y-4">
+                  <div className="lg:col-span-4 liquid-glass rounded-3xl p-5 sm:p-6 flex flex-col justify-between space-y-4">
                     <div className="space-y-3">
-                      <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                        <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
+                      <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-200 dark:border-white/10">
+                        <div className="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400 flex items-center justify-center">
                           <AlertTriangle className="w-4 h-4" />
                         </div>
                         <div>
-                          <h2 className="text-base font-extrabold text-brand-navy">
+                          <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
                             Needs Attention
                           </h2>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                             Topics requiring targeted practice (&lt; 65%)
                           </p>
                         </div>
@@ -1463,14 +1498,14 @@ export default function Dashboard() {
                             (item: TopicMasteryRecord) => (
                               <li
                                 key={item.key}
-                                className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 flex items-start justify-between gap-2 text-xs"
+                                className="p-3 rounded-xl bg-red-50 dark:bg-red-500/[0.08] border border-red-300 dark:border-red-500/25 flex items-start justify-between gap-2 text-xs"
                               >
-                                <div className="font-bold text-slate-800 leading-snug">
+                                <div className="font-bold text-zinc-950 dark:text-white leading-snug">
                                   <span className="mr-1.5" aria-hidden="true">
                                     ❌
                                   </span>
                                   <span>{item.topic.split(':')[0]}</span>
-                                  <span className="block text-[10px] font-semibold text-slate-500 ml-5">
+                                  <span className="block text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 ml-5">
                                     {item.subject} • {item.masteryTier}
                                   </span>
                                 </div>
@@ -1486,7 +1521,7 @@ export default function Dashboard() {
                                         item.totalQuestions
                                       )
                                     }
-                                    className="px-2.5 py-1 rounded bg-brand-navy hover:bg-brand-green text-white text-[10px] font-extrabold transition-colors"
+                                    className="liquid-btn-primary px-2.5 py-1 rounded-lg text-[10px] font-extrabold"
                                   >
                                     Study Weak Topic
                                   </button>
@@ -1496,7 +1531,7 @@ export default function Dashboard() {
                           )}
                         </ul>
                       ) : (
-                        <div className="p-4 rounded-2xl bg-brand-green/10 text-xs font-bold text-brand-navy">
+                        <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 text-xs font-bold text-emerald-700 dark:text-emerald-300">
                           All attempted topics are currently at Proficient or
                           Mastered level!
                         </div>
@@ -1505,17 +1540,17 @@ export default function Dashboard() {
                   </div>
 
                   {/* Smart Recommendations */}
-                  <div className="lg:col-span-4 bg-brand-navy text-white rounded-3xl p-5 sm:p-6 shadow-2xs flex flex-col justify-between space-y-4">
+                  <div className="lg:col-span-4 liquid-glass-elevated border-emerald-300 dark:border-emerald-500/25 text-zinc-950 dark:text-white rounded-3xl p-5 sm:p-6 flex flex-col justify-between space-y-4">
                     <div className="space-y-3">
-                      <div className="flex items-center gap-2.5 pb-3 border-b border-white/15">
-                        <div className="w-8 h-8 rounded-xl bg-brand-green text-white flex items-center justify-center">
+                      <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-200 dark:border-white/10">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
                           <Sparkles className="w-4 h-4" />
                         </div>
                         <div>
-                          <h2 className="text-base font-extrabold text-white">
+                          <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
                             Smart Recommendations
                           </h2>
-                          <p className="text-[11px] text-slate-300">
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                             Tailored for {studentProfile.academicGoal}
                           </p>
                         </div>
@@ -1527,15 +1562,15 @@ export default function Dashboard() {
                             (rec: string, idx: number) => (
                               <li
                                 key={idx}
-                                className="p-3.5 rounded-2xl bg-white/10 border border-white/10 leading-relaxed font-semibold text-slate-100"
+                                className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 leading-relaxed font-semibold text-zinc-800 dark:text-zinc-200"
                               >
-                                "{rec}"
+                                &ldquo;{rec}&rdquo;
                               </li>
                             )
                           )}
                         </ul>
                       ) : (
-                        <p className="text-xs text-slate-300 leading-relaxed">
+                        <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
                           Great job on your exams so far! Keep practising new
                           topics in {studentProfile.targetSubjects.join(', ')}{' '}
                           to build complete syllabus mastery.
@@ -1547,7 +1582,7 @@ export default function Dashboard() {
                       <button
                         type="button"
                         onClick={() => setActiveNav('mistake-bank')}
-                        className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold transition-colors"
+                        className="liquid-btn-ghost py-2.5 px-3 rounded-xl text-xs font-extrabold"
                       >
                         Clear Mistakes ({outstandingMistakesCount})
                       </button>
@@ -1568,7 +1603,7 @@ export default function Dashboard() {
                             setActiveNav('study-assistant');
                           }
                         }}
-                        className="py-2.5 px-3 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-extrabold transition-colors"
+                        className="liquid-btn-primary py-2.5 px-3 rounded-xl text-xs font-extrabold"
                       >
                         Learn Better
                       </button>
@@ -1577,16 +1612,16 @@ export default function Dashboard() {
                 </section>
 
                 {/* 4. TOPIC MASTERY TRACKER */}
-                <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-white/10">
                     <div>
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                         Cumulative Syllabus Mastery
                       </span>
-                      <h2 className="text-lg font-extrabold text-brand-navy mt-0.5">
+                      <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white mt-0.5">
                         Topic Mastery Levels (Beginner → Mastered)
                       </h2>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
                         Upgrades automatically when you score ≥ 80% on a Quick
                         Quiz
                       </p>
@@ -1606,10 +1641,10 @@ export default function Dashboard() {
                           key={tier}
                           type="button"
                           onClick={() => setMasteryTierFilter(tier)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors ${
+                          className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all border ${
                             masteryTierFilter === tier
-                              ? 'bg-brand-navy text-white'
-                              : 'bg-brand-bg text-slate-600 hover:text-brand-navy'
+                              ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/45'
+                              : 'bg-zinc-50 dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-white/10 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-300 dark:hover:border-white/25'
                           }`}
                         >
                           {tier === 'ALL' ? 'All Tiers' : tier}
@@ -1624,11 +1659,11 @@ export default function Dashboard() {
                       return (
                         <div
                           key={item.key}
-                          className="p-4 rounded-2xl bg-brand-bg/50 border border-slate-200/80 flex flex-col justify-between space-y-3"
+                          className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 flex flex-col justify-between space-y-3"
                         >
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="px-2 py-0.5 rounded bg-brand-navy text-white text-[10px] font-extrabold">
+                              <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
                                 {item.subject}
                               </span>
                               <span
@@ -1638,26 +1673,26 @@ export default function Dashboard() {
                               </span>
                             </div>
 
-                            <h3 className="text-xs font-extrabold text-brand-navy leading-snug line-clamp-2">
+                            <h3 className="text-xs font-extrabold text-zinc-950 dark:text-white leading-snug line-clamp-2">
                               {item.topic}
                             </h3>
                           </div>
 
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
-                              <span className="text-slate-500">
+                              <span className="text-zinc-500 dark:text-zinc-400">
                                 {item.correctAnswers}/{item.totalQuestions}{' '}
                                 Correct
                               </span>
-                              <span className="text-brand-navy">
+                              <span className="text-zinc-950 dark:text-white">
                                 {item.accuracyPercentage}%
                                 {item.improvementDelta !== null &&
                                   item.improvementDelta !== 0 && (
                                     <span
                                       className={`ml-1 ${
                                         item.improvementDelta > 0
-                                          ? 'text-brand-green'
-                                          : 'text-rose-600'
+                                          ? 'text-emerald-600 dark:text-emerald-400'
+                                          : 'text-red-700 dark:text-red-400'
                                       }`}
                                     >
                                       ({item.improvementDelta > 0 ? '+' : ''}
@@ -1667,7 +1702,7 @@ export default function Dashboard() {
                               </span>
                             </div>
 
-                            <div className="w-full h-2 bg-white rounded-full overflow-hidden border border-slate-200/70">
+                            <div className="w-full h-2 bg-zinc-100 dark:bg-white/10 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${style.barClass}`}
                                 style={{ width: `${item.accuracyPercentage}%` }}
@@ -1681,16 +1716,16 @@ export default function Dashboard() {
                 </section>
 
                 {/* 5. RECENT PERFORMANCE (Last 5 Real Examinations) */}
-                <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-white/10">
                     <div>
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                         Recent Performance
                       </span>
-                      <h2 className="text-lg font-extrabold text-brand-navy mt-0.5">
+                      <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white mt-0.5">
                         Last 5 Examinations
                       </h2>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
                         Date, class, subject combination, score, percentage, and
                         time spent
                       </p>
@@ -1699,7 +1734,7 @@ export default function Dashboard() {
                     <button
                       type="button"
                       onClick={() => setActiveNav('my-results')}
-                      className="text-xs font-extrabold text-brand-navy hover:text-brand-green"
+                      className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
                     >
                       View Full History →
                     </button>
@@ -1713,23 +1748,23 @@ export default function Dashboard() {
                         return (
                           <div
                             key={exam.id}
-                            className="p-4 rounded-2xl bg-brand-bg/60 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                            className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                           >
                             <div className="space-y-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="px-2.5 py-0.5 rounded-md bg-brand-navy text-white text-[10px] font-extrabold">
+                                <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
                                   {exam.classLevel} • {exam.primarySubject}
                                 </span>
-                                <span className="text-[11px] font-bold text-brand-green">
+                                <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                                   {exam.mode === 'timed_mock'
                                     ? 'Timed Mock CBT'
                                     : 'Practice / Quick Quiz'}
                                 </span>
-                                <span className="text-[11px] text-slate-500 font-semibold">
+                                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-semibold tabular-nums">
                                   • {exam.dateLabel} • {mins}m {secs}s
                                 </span>
                               </div>
-                              <h3 className="text-sm font-extrabold text-brand-navy">
+                              <h3 className="text-sm font-extrabold text-zinc-950 dark:text-white">
                                 {exam.subjects.join(', ')} ({exam.correctAnswers}
                                 /{exam.totalQuestions} Correct)
                               </h3>
@@ -1737,10 +1772,10 @@ export default function Dashboard() {
 
                             <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                               <div className="text-right">
-                                <span className="text-base font-extrabold text-brand-navy block tabular-nums">
+                                <span className="text-base font-extrabold text-zinc-950 dark:text-white block tabular-nums">
                                   {exam.scorePercentage}%
                                 </span>
-                                <span className="text-[10px] font-semibold text-slate-500">
+                                <span className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400">
                                   Score
                                 </span>
                               </div>
@@ -1753,7 +1788,7 @@ export default function Dashboard() {
                                     exam.classLevel
                                   )
                                 }
-                                className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-brand-navy text-xs font-extrabold text-brand-navy transition-colors"
+                                className="liquid-btn-ghost px-3.5 py-2 rounded-xl text-xs font-extrabold"
                               >
                                 Retake
                               </button>
@@ -1785,17 +1820,17 @@ export default function Dashboard() {
 
             return (
               <div className="space-y-6">
-                <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-4">
+                <div className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                         Curriculum Navigation • Class → Subject → Topics
                       </span>
-                      <h2 className="text-xl font-extrabold text-brand-navy mt-0.5">
+                      <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5">
                         Select Academic Class Level (JSS 1 – SS 3)
                       </h2>
                     </div>
-                    <span className="px-3.5 py-1.5 rounded-xl bg-brand-navy text-white text-xs font-extrabold">
+                    <span className="liquid-pill px-3.5 py-1.5 rounded-xl text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">
                       {curriculumClass} • {subjectEntries.length} Subjects
                     </span>
                   </div>
@@ -1818,16 +1853,16 @@ export default function Dashboard() {
                               )[0] || '';
                             setBrowsedSubject(firstSub);
                           }}
-                          className={`p-3 rounded-2xl border-2 text-left transition-all ${
+                          className={`p-3 rounded-2xl border text-left transition-all ${
                             isSelected
-                              ? 'border-brand-green bg-brand-green/10 text-brand-navy'
-                              : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy/40'
+                              ? 'border-emerald-300 dark:border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/15 text-zinc-950 dark:text-white shadow-emerald-glow'
+                              : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] hover:border-zinc-300 dark:hover:border-white/25 text-zinc-800 dark:text-zinc-200'
                           }`}
                         >
-                          <span className="text-sm font-extrabold text-brand-navy block">
+                          <span className="text-sm font-extrabold text-zinc-950 dark:text-white block">
                             {cls.label}
                           </span>
-                          <span className="text-[11px] font-bold text-slate-500">
+                          <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
                             {count} Subjects
                           </span>
                         </button>
@@ -1837,12 +1872,12 @@ export default function Dashboard() {
                 </div>
 
                 <div className="grid lg:grid-cols-12 gap-6 items-start">
-                  <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                      <h3 className="text-sm font-extrabold text-brand-navy uppercase tracking-wider">
+                  <div className="lg:col-span-5 liquid-glass rounded-3xl p-5 space-y-3">
+                    <div className="flex items-center justify-between pb-2.5 border-b border-zinc-200 dark:border-white/10">
+                      <h3 className="text-sm font-extrabold text-zinc-950 dark:text-white uppercase tracking-wider">
                         {curriculumClass} Subjects ({subjectEntries.length})
                       </h3>
-                      <span className="text-[11px] font-bold text-slate-400">
+                      <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
                         Click to view topics
                       </span>
                     </div>
@@ -1857,20 +1892,20 @@ export default function Dashboard() {
                             onClick={() => setBrowsedSubject(subjectName)}
                             className={`w-full p-3.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 ${
                               isCurrent
-                                ? 'border-brand-green bg-brand-green/10 text-brand-navy shadow-2xs'
-                                : 'border-slate-200/80 bg-brand-bg/30 hover:border-brand-navy/30'
+                                ? 'border-emerald-300 dark:border-emerald-500/55 bg-emerald-50 dark:bg-emerald-500/15'
+                                : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] hover:border-zinc-300 dark:hover:border-white/25'
                             }`}
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="px-2 py-0.5 rounded bg-brand-navy text-white text-[10px] font-extrabold">
+                                <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
                                   {syllabus.code}
                                 </span>
-                                <span className="text-xs font-extrabold text-brand-navy truncate">
+                                <span className="text-xs font-extrabold text-zinc-950 dark:text-white truncate">
                                   {subjectName}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-slate-500 truncate mt-1">
+                              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-1">
                                 {syllabus.category}
                               </p>
                             </div>
@@ -1878,8 +1913,8 @@ export default function Dashboard() {
                             <span
                               className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold shrink-0 ${
                                 isCurrent
-                                  ? 'bg-brand-green text-white'
-                                  : 'bg-white text-brand-navy border border-slate-200'
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'bg-zinc-50 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10'
                               }`}
                             >
                               {syllabus.topics.length} Topics
@@ -1890,19 +1925,19 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-5">
+                  <div className="lg:col-span-7 liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
                     {activeSubjectData && (
                       <>
-                        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-white/10">
                           <div>
-                            <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                               {curriculumClass} → {activeSubjectKey} →{' '}
                               {activeSubjectData.topics.length} Topics
                             </span>
-                            <h3 className="text-xl font-extrabold text-brand-navy mt-0.5">
+                            <h3 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5">
                               {activeSubjectKey} ({activeSubjectData.code})
                             </h3>
-                            <p className="text-xs text-slate-500 mt-1">
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                               {activeSubjectData.description}
                             </p>
                           </div>
@@ -1911,7 +1946,7 @@ export default function Dashboard() {
                             to={`/dashboard/practice?class=${encodeURIComponent(
                               curriculumClass
                             )}&subject=${encodeURIComponent(activeSubjectKey)}`}
-                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold text-white bg-brand-green hover:bg-brand-greenDark transition-colors shrink-0"
+                            className="liquid-btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold shrink-0"
                           >
                             <span>Practise Full Subject</span>
                             <ArrowRight className="w-4 h-4" />
@@ -1923,24 +1958,24 @@ export default function Dashboard() {
                             (topic: string, idx: number) => (
                               <div
                                 key={`${activeSubjectKey}-${idx}`}
-                                className="p-3.5 rounded-2xl bg-brand-bg/60 border border-slate-200/80 flex flex-col justify-between gap-3"
+                                className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 flex flex-col justify-between gap-3"
                               >
                                 <div className="flex items-start gap-3">
-                                  <span className="w-6 h-6 rounded-lg bg-brand-navy text-white font-mono text-[11px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                                  <span className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 font-mono text-[11px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
                                     {idx + 1}
                                   </span>
                                   <div>
-                                    <p className="text-xs font-bold text-brand-navy leading-snug">
+                                    <p className="text-xs font-bold text-zinc-950 dark:text-white leading-snug">
                                       {topic}
                                     </p>
-                                    <span className="text-[10px] font-semibold text-slate-500">
+                                    <span className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400">
                                       Syllabus Topic {idx + 1} of{' '}
                                       {activeSubjectData.topics.length}
                                     </span>
                                   </div>
                                 </div>
 
-                                <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                                <div className="pt-2 border-t border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -1953,7 +1988,7 @@ export default function Dashboard() {
                                         curriculumClass
                                       )
                                     }
-                                    className="text-[10px] font-extrabold text-brand-green hover:underline"
+                                    className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300"
                                   >
                                     Learn Better
                                   </button>
@@ -1963,7 +1998,7 @@ export default function Dashboard() {
                                     )}&subject=${encodeURIComponent(
                                       activeSubjectKey
                                     )}&topic=${encodeURIComponent(topic)}`}
-                                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-brand-navy hover:text-brand-green transition-colors"
+                                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-zinc-800 dark:text-zinc-200 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
                                   >
                                     <span>Practise Topic</span>
                                     <ArrowRight className="w-3 h-3" />
@@ -1985,18 +2020,18 @@ export default function Dashboard() {
             VIEW 3: MY RESULTS (CUMULATIVE EXAM HISTORY)
         ========================================================= */}
         {!isRefreshingData && activeNav === 'my-results' && (
-          <section className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-2xs space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <section className="liquid-glass rounded-3xl p-6 sm:p-8 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-white/10">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-brand-navy/10 text-brand-navy flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
                   <BarChart3 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-extrabold text-brand-navy">
+                  <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white">
                     {studentProfile.studentName}’s CBT Performance History (
                     {growthReport.totalExamsTaken} Exams)
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
                     Average Score: {growthReport.averageScorePercentage}% • Best
                     Score: {growthReport.bestScorePercentage}% • Total Answered:{' '}
                     {growthReport.totalQuestionsAnswered}
@@ -2012,7 +2047,7 @@ export default function Dashboard() {
                     studentProfile.classLevel
                   )
                 }
-                className="px-4 py-2.5 rounded-xl bg-brand-green text-white text-xs font-extrabold hover:bg-brand-greenDark transition-colors"
+                className="liquid-btn-primary px-4 py-2.5 rounded-xl text-xs font-extrabold"
               >
                 New CBT Exam
               </button>
@@ -2026,28 +2061,28 @@ export default function Dashboard() {
                   return (
                     <div
                       key={exam.id}
-                      className="p-4 rounded-2xl bg-brand-bg/60 border border-slate-200/80 flex items-center justify-between gap-4"
+                      className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 flex items-center justify-between gap-4"
                     >
                       <div>
-                        <span className="text-xs font-extrabold text-brand-green">
+                        <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
                           {exam.classLevel} • {exam.subjects.join(', ')} •{' '}
                           {exam.mode === 'timed_mock'
                             ? 'Timed Mock CBT'
                             : 'Practice / Quick Quiz'}
                         </span>
-                        <h3 className="text-sm font-extrabold text-brand-navy">
+                        <h3 className="text-sm font-extrabold text-zinc-950 dark:text-white mt-0.5">
                           {exam.correctAnswers} / {exam.totalQuestions} Correct
                           Answers
                         </h3>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
                           {exam.dateLabel} • Time Spent: {mins}m {secs}s
                         </p>
                       </div>
                       <div className="text-right">
-                        <span className="text-lg font-extrabold text-brand-navy block tabular-nums">
+                        <span className="text-lg font-extrabold text-zinc-950 dark:text-white block tabular-nums">
                           {exam.scorePercentage}%
                         </span>
-                        <span className="text-xs text-brand-green font-bold">
+                        <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold tabular-nums">
                           {exam.answeredQuestions}/{exam.totalQuestions}{' '}
                           Answered
                         </span>
@@ -2057,11 +2092,11 @@ export default function Dashboard() {
                 })}
               </div>
             ) : (
-              <div className="p-8 rounded-2xl bg-brand-bg/50 text-center space-y-3">
-                <p className="text-sm font-extrabold text-brand-navy">
+              <div className="p-8 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 text-center space-y-3">
+                <p className="text-sm font-extrabold text-zinc-950 dark:text-white">
                   No CBT examinations recorded yet (0 Exams Taken).
                 </p>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
                   Start your first examination session to begin recording your
                   scores, accuracy trends, and topic breakdowns here.
                 </p>
@@ -2073,7 +2108,7 @@ export default function Dashboard() {
                       studentProfile.classLevel
                     )
                   }
-                  className="px-5 py-2.5 rounded-xl bg-brand-green text-white text-xs font-extrabold hover:bg-brand-greenDark transition-colors"
+                  className="liquid-btn-primary px-5 py-2.5 rounded-xl text-xs font-extrabold"
                 >
                   Take Your First CBT Exam
                 </button>
@@ -2086,16 +2121,16 @@ export default function Dashboard() {
             VIEW 4: BOOKMARKS
         ========================================================= */}
         {!isRefreshingData && activeNav === 'bookmarks' && (
-          <section className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-2xs space-y-5">
-            <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
-              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+          <section className="liquid-glass rounded-3xl p-6 sm:p-8 space-y-5">
+            <div className="flex items-center gap-3 pb-4 border-b border-zinc-200 dark:border-white/10">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 flex items-center justify-center">
                 <Bookmark className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-xl font-extrabold text-brand-navy">
-                  Saved Syllabus Topics & Bookmarks
+                <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white">
+                  Saved Syllabus Topics &amp; Bookmarks
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   Quickly revisit topics you flagged for deeper revision
                 </p>
               </div>
@@ -2106,20 +2141,20 @@ export default function Dashboard() {
                 {bookmarkedTopics.map((topic: string, idx: number) => (
                   <div
                     key={topic}
-                    className="p-4 rounded-2xl bg-brand-bg/60 border border-slate-200/80 flex items-center justify-between gap-3"
+                    className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="w-7 h-7 rounded-lg bg-brand-navy text-white text-xs font-extrabold flex items-center justify-center">
+                      <span className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 text-xs font-extrabold flex items-center justify-center">
                         {idx + 1}
                       </span>
-                      <span className="text-xs font-extrabold text-brand-navy">
+                      <span className="text-xs font-extrabold text-zinc-950 dark:text-white">
                         {topic}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleRemoveBookmark(topic)}
-                      className="text-xs font-bold text-rose-600 hover:underline"
+                      className="text-xs font-bold text-red-700 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300"
                     >
                       Remove
                     </button>
@@ -2127,11 +2162,11 @@ export default function Dashboard() {
                 ))}
               </div>
             ) : (
-              <div className="p-8 rounded-2xl bg-brand-bg/50 text-center space-y-2">
-                <p className="text-sm font-extrabold text-brand-navy">
+              <div className="p-8 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 text-center space-y-2">
+                <p className="text-sm font-extrabold text-zinc-950 dark:text-white">
                   No bookmarked syllabus topics yet.
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   Browse the JSS 1 – SS 3 curriculum or practise CBT questions
                   to bookmark topics for revision.
                 </p>
@@ -2144,17 +2179,17 @@ export default function Dashboard() {
             VIEW 5: SUBSCRIPTION
         ========================================================= */}
         {!isRefreshingData && activeNav === 'subscription' && (
-          <section className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-2xs space-y-4">
+          <section className="liquid-glass rounded-3xl p-6 sm:p-8 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-brand-navy/10 text-brand-navy flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
                 <CreditCard className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-xl font-extrabold text-brand-navy">
+                <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white">
                   Subscription Plan
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Active Plan: {headerStudentProfile.planLabel} • All JSS 1 – SS
+                <p className="text-xs text-zinc-700 dark:text-zinc-300">
+                  Active Plan: <strong className="text-emerald-700 dark:text-emerald-300">{headerStudentProfile.planLabel}</strong> • All JSS 1 – SS
                   3 subjects unlocked.
                 </p>
               </div>
@@ -2166,20 +2201,20 @@ export default function Dashboard() {
             VIEW 6: PROFILE SETTINGS
         ========================================================= */}
         {!isRefreshingData && activeNav === 'settings' && (
-          <section className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-2xs space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <section className="liquid-glass rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-white/10">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-brand-navy/10 text-brand-navy flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
                   <Settings className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                     Personalised Pathway Configuration
                   </span>
-                  <h2 className="text-xl font-extrabold text-brand-navy">
+                  <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white">
                     Profile Settings
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     Update your Name, Class Level, Department, Target Subjects,
                     and Academic Goal
                   </p>
@@ -2189,27 +2224,27 @@ export default function Dashboard() {
               <button
                 type="button"
                 onClick={() => setShowOnboardingModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-bg border border-slate-200 text-xs font-extrabold text-brand-navy hover:bg-slate-200/70 transition-colors"
+                className="liquid-btn-ghost inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold"
               >
-                <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>Re-open 5-Step Setup Wizard</span>
               </button>
             </div>
 
             {settingsSavedNotice && (
-              <div className="p-4 rounded-2xl bg-brand-green/10 border border-brand-green/30 flex items-center gap-2.5 text-xs font-extrabold text-brand-navy">
-                <UserCheck className="w-4 h-4 text-brand-green shrink-0" />
+              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 flex items-center gap-2.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>{settingsSavedNotice}</span>
               </div>
             )}
 
-            <div className="p-4 rounded-2xl bg-brand-bg/70 border border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
               {user ? (
                 <div className="space-y-0.5">
-                  <p className="font-extrabold text-brand-navy">
+                  <p className="font-extrabold text-zinc-950 dark:text-white">
                     Cloud Account Connected ({user.email})
                   </p>
-                  <p className="text-slate-600">
+                  <p className="text-zinc-500 dark:text-zinc-400">
                     Changes to your class level, department, and core subjects
                     automatically sync to your NaijaPass profile.
                   </p>
@@ -2217,10 +2252,10 @@ export default function Dashboard() {
               ) : (
                 <>
                   <div className="space-y-0.5">
-                    <p className="font-extrabold text-brand-navy">
+                    <p className="font-extrabold text-zinc-950 dark:text-white">
                       Studying in Guest Mode (Saved on this browser only)
                     </p>
-                    <p className="text-slate-600">
+                    <p className="text-zinc-500 dark:text-zinc-400">
                       Create a free student account to save your profile and
                       access your setup from any device.
                     </p>
@@ -2228,7 +2263,7 @@ export default function Dashboard() {
                   <button
                     type="button"
                     onClick={() => handleOpenAuthModal('login')}
-                    className="px-4 py-2 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-extrabold transition-colors shrink-0"
+                    className="liquid-btn-primary px-4 py-2 rounded-xl text-xs font-extrabold shrink-0"
                   >
                     Sign In / Save Progress
                   </button>
@@ -2240,7 +2275,7 @@ export default function Dashboard() {
               <div className="space-y-2">
                 <label
                   htmlFor="settings-student-name"
-                  className="block text-xs font-extrabold uppercase tracking-wider text-slate-500"
+                  className="block text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
                 >
                   1. Student Name
                 </label>
@@ -2249,14 +2284,14 @@ export default function Dashboard() {
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-brand-bg border border-slate-200 text-sm font-bold text-brand-navy focus:bg-white"
+                  className="liquid-input w-full px-4 py-3 rounded-xl text-sm font-bold"
                 />
               </div>
 
               <div className="space-y-2">
                 <label
                   htmlFor="settings-academic-goal"
-                  className="block text-xs font-extrabold uppercase tracking-wider text-slate-500"
+                  className="block text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
                 >
                   2. Academic Goal
                 </label>
@@ -2266,7 +2301,7 @@ export default function Dashboard() {
                   onChange={(e) =>
                     setEditGoal(e.target.value as AcademicGoalOption)
                   }
-                  className="w-full px-4 py-3 rounded-xl bg-brand-bg border border-slate-200 text-sm font-bold text-brand-navy"
+                  className="liquid-input w-full px-4 py-3 rounded-xl text-sm font-bold"
                 >
                   {GOALS_LIST.map((goal) => (
                     <option key={goal} value={goal}>
@@ -2277,7 +2312,7 @@ export default function Dashboard() {
               </div>
 
               <div className="space-y-2">
-                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   3. Class Level (JSS 1 – SS 3)
                 </label>
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
@@ -2305,8 +2340,8 @@ export default function Dashboard() {
                         }}
                         className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold transition-all ${
                           isSelected
-                            ? 'bg-brand-navy text-white border-brand-navy'
-                            : 'bg-brand-bg text-brand-navy border-slate-200 hover:border-brand-navy'
+                            ? 'bg-emerald-50 dark:bg-emerald-500/25 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-cobalt-glow'
+                            : 'bg-zinc-50 dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/25 hover:text-zinc-950 dark:hover:text-white'
                         }`}
                       >
                         {cls.label}
@@ -2317,7 +2352,7 @@ export default function Dashboard() {
               </div>
 
               <div className="space-y-2">
-                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   4. Department
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -2335,8 +2370,8 @@ export default function Dashboard() {
                         }}
                         className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold transition-all ${
                           isSelected
-                            ? 'bg-brand-green text-white border-brand-green'
-                            : 'bg-brand-bg text-brand-navy border-slate-200 hover:border-brand-navy'
+                            ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/55'
+                            : 'bg-zinc-50 dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/25 hover:text-zinc-950 dark:hover:text-white'
                         }`}
                       >
                         {dept}
@@ -2347,9 +2382,9 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="space-y-3 pt-2 border-t border-slate-100">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500">
+            <div className="space-y-3 pt-4 border-t border-zinc-200 dark:border-white/10">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   5. Target Subjects for {editClass} ({editSubjects.length}{' '}
                   Selected)
                 </label>
@@ -2360,7 +2395,7 @@ export default function Dashboard() {
                       getDefaultSubjectsForDepartment(editClass, editDepartment)
                     )
                   }
-                  className="text-xs font-extrabold text-brand-green hover:underline"
+                  className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300"
                 >
                   Reset to Recommended {editDepartment} Subjects
                 </button>
@@ -2384,21 +2419,21 @@ export default function Dashboard() {
                       }
                       className={`p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-2 ${
                         isPicked
-                          ? 'border-brand-green bg-brand-green/10 text-brand-navy'
-                          : 'border-slate-200 bg-brand-bg/40 hover:border-brand-navy'
+                          ? 'border-emerald-300 dark:border-emerald-500/55 bg-emerald-50 dark:bg-emerald-500/15 text-zinc-950 dark:text-white'
+                          : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] hover:border-zinc-300 dark:hover:border-white/25 text-zinc-700 dark:text-zinc-300'
                       }`}
                     >
                       <div className="min-w-0">
-                        <span className="px-2 py-0.5 rounded bg-brand-navy text-white text-[10px] font-extrabold mr-1.5">
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold mr-1.5">
                           {sub.code}
                         </span>
-                        <span className="text-xs font-extrabold text-brand-navy truncate">
+                        <span className="text-xs font-extrabold text-zinc-950 dark:text-white truncate">
                           {sub.name}
                         </span>
                       </div>
                       <CheckCircle2
                         className={`w-4 h-4 shrink-0 ${
-                          isPicked ? 'text-brand-green' : 'text-slate-300'
+                          isPicked ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-600'
                         }`}
                       />
                     </button>
@@ -2407,7 +2442,7 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+            <div className="pt-4 border-t border-zinc-200 dark:border-white/10 flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() =>
@@ -2421,7 +2456,7 @@ export default function Dashboard() {
                     updatedAtIso: new Date().toISOString(),
                   })
                 }
-                className="px-6 py-3 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors"
+                className="liquid-btn-primary px-6 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
               >
                 Save Profile Settings
               </button>
@@ -2445,13 +2480,13 @@ export default function Dashboard() {
             });
 
             return (
-              <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-4">
+              <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div className="space-y-1">
-                    <h2 className="text-base sm:text-lg font-extrabold text-[#123D83]">
+                    <h2 className="text-base sm:text-lg font-extrabold text-zinc-950 dark:text-white">
                       Need a Fast Reply? Direct Student Support
                     </h2>
-                    <p className="text-xs sm:text-sm text-slate-600">
+                    <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
                       Need help with your account, past questions, or UTME mock
                       settings? Reach the NaijaPass team directly on WhatsApp or
                       email.
@@ -2463,16 +2498,16 @@ export default function Dashboard() {
                       href={whatsappHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#19A66A] hover:bg-[#148857] text-white text-xs sm:text-sm font-extrabold transition-colors"
+                      className="liquid-btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold"
                     >
                       <MessageCircle className="w-4 h-4 shrink-0" />
                       <span>Chat on WhatsApp</span>
                     </a>
                     <a
                       href={emailHref}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-[#123D83]/5 border border-[#123D83]/25 text-[#123D83] text-xs sm:text-sm font-extrabold transition-colors"
+                      className="liquid-btn-ghost inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold"
                     >
-                      <Mail className="w-4 h-4 text-[#123D83] shrink-0" />
+                      <Mail className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>Email Support</span>
                     </a>
                   </div>
@@ -2485,9 +2520,9 @@ export default function Dashboard() {
       {settingsSavedNotice && (
         <div
           role="status"
-          className="animate-toast-in fixed bottom-5 right-4 sm:right-5 z-50 max-w-sm bg-[#123D83] text-white px-4 py-3 rounded-2xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-bold"
+          className="animate-toast-in fixed bottom-5 right-4 sm:right-5 z-50 max-w-sm liquid-glass-elevated border-emerald-300 dark:border-emerald-500/35 text-zinc-950 dark:text-white px-4 py-3 rounded-2xl flex items-center gap-2.5 text-xs font-bold"
         >
-          <CheckCircle2 className="w-4 h-4 text-[#19A66A] shrink-0" />
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>{settingsSavedNotice}</span>
         </div>
       )}
