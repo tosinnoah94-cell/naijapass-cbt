@@ -20,12 +20,14 @@ import {
 } from '../services/leaderboardService';
 import type { ClassLevelId, StudentOnboardingProfile } from '../types';
 import ShareScoreCardModal from './ShareScoreCardModal';
+import { ReferralMiniCard } from './ReferralHubPanel';
 import type { ScoreCardData } from '../utils/scoreCardCanvas';
 
 interface CompeteLeaderboardPanelProps {
   studentProfile: StudentOnboardingProfile;
   onStartPractice: () => void;
   onOpenAuthModal: (tab?: 'login' | 'signup') => void;
+  onOpenInviteHub?: () => void;
 }
 
 type ClassFilterOption = 'ALL' | ClassLevelId;
@@ -56,6 +58,7 @@ export default function CompeteLeaderboardPanel({
   studentProfile,
   onStartPractice,
   onOpenAuthModal,
+  onOpenInviteHub,
 }: CompeteLeaderboardPanelProps) {
   const { user } = useAuth();
   const [period, setPeriod] = useState<LeaderboardPeriod>('week');
@@ -873,6 +876,14 @@ export default function CompeteLeaderboardPanel({
           </section>
         </>
       )}
+      {onOpenInviteHub && (
+        <ReferralMiniCard
+          studentName={studentProfile.studentName}
+          onOpenInviteHub={onOpenInviteHub}
+          onOpenAuthModal={onOpenAuthModal}
+        />
+      )}
+
       <ShareScoreCardModal
         isOpen={shareCardOpen}
         onClose={() => setShareCardOpen(false)}

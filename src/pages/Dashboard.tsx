@@ -67,6 +67,9 @@ import OnboardingWizard from '../components/OnboardingWizard';
 import AuthModal, { AuthModalTab } from '../components/AuthModal';
 import BackButton from '../components/BackButton';
 import SubscriptionPanel from '../components/SubscriptionPanel';
+import ReferralHubPanel, {
+  ReferralMiniCard,
+} from '../components/ReferralHubPanel';
 import SavedOfflinePacksSection from '../components/cbt/SavedOfflinePacksSection';
 import {
   OfflineQuestionPack,
@@ -83,6 +86,7 @@ const NAV_SECTION_LABELS: Record<DashboardNavId, string> = {
   dashboard: 'Dashboard Overview',
   'practice-cbt': 'Practice CBT',
   compete: 'Compete Leaderboard',
+  'invite-earn': 'Invite & Earn',
   'mistake-bank': 'Clear My Mistakes',
   'study-assistant': 'Study Assistant',
   subjects: 'Subjects',
@@ -264,6 +268,8 @@ export default function Dashboard() {
       ? 'mistake-bank'
       : initialTabParam === 'compete'
       ? 'compete'
+      : initialTabParam === 'invite-earn' || initialTabParam === 'invite'
+      ? 'invite-earn'
       : initialTabParam === 'subscription'
       ? 'subscription'
       : 'dashboard'
@@ -315,6 +321,8 @@ export default function Dashboard() {
       setActiveNav('mistake-bank');
     } else if (tab === 'compete') {
       setActiveNav('compete');
+    } else if (tab === 'invite-earn' || tab === 'invite') {
+      setActiveNav('invite-earn');
     } else if (tab === 'subscription') {
       setActiveNav('subscription');
     }
@@ -804,6 +812,9 @@ export default function Dashboard() {
         if (navId === 'compete') {
           setReviewStudyPayload(null);
           setSearchParams({ tab: 'compete' }, { replace: true });
+        } else if (navId === 'invite-earn') {
+          setReviewStudyPayload(null);
+          setSearchParams({ tab: 'invite-earn' }, { replace: true });
         } else if (navId === 'subscription') {
           setReviewStudyPayload(null);
           setSearchParams({ tab: 'subscription' }, { replace: true });
@@ -955,6 +966,21 @@ export default function Dashboard() {
               )
             }
             onOpenAuthModal={handleOpenAuthModal}
+            onOpenInviteHub={() => {
+              setReviewStudyPayload(null);
+              setSearchParams({ tab: 'invite-earn' }, { replace: true });
+              setActiveNav('invite-earn');
+            }}
+          />
+        )}
+
+        {/* =========================================================
+            VIEW 0C: INVITE & EARN REFERRAL HUB
+        ========================================================= */}
+        {!isRefreshingData && activeNav === 'invite-earn' && (
+          <ReferralHubPanel
+            studentName={studentProfile.studentName}
+            onOpenAuthModal={handleOpenAuthModal}
           />
         )}
 
@@ -1029,6 +1055,17 @@ export default function Dashboard() {
                 onManagePacks={() => navigate('/dashboard/practice')}
               />
             )}
+
+            {/* 0C. INVITE FRIENDS & EARN COMPACT CARD */}
+            <ReferralMiniCard
+              studentName={studentProfile.studentName}
+              onOpenInviteHub={() => {
+                setReviewStudyPayload(null);
+                setSearchParams({ tab: 'invite-earn' }, { replace: true });
+                setActiveNav('invite-earn');
+              }}
+              onOpenAuthModal={handleOpenAuthModal}
+            />
 
             {/* 1. STUDENT PROFILE SUMMARY (Starts at 0 Exams, 0%, 0 Mistakes for Brand-New Users) */}
             <section className="space-y-3">

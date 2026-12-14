@@ -38,6 +38,7 @@ export type DashboardNavId =
   | 'dashboard'
   | 'practice-cbt'
   | 'compete'
+  | 'invite-earn'
   | 'mistake-bank'
   | 'study-assistant'
   | 'subjects'

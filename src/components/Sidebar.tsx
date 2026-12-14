@@ -9,6 +9,7 @@ import {
   BarChart3,
   Bookmark,
   CreditCard,
+  Gift,
   Settings,
   GraduationCap,
   LogOut,
@@ -52,6 +53,12 @@ const SIDEBAR_ITEMS: NavItemConfig[] = [
     id: 'compete',
     label: 'Compete',
     icon: Trophy,
+  },
+  {
+    id: 'invite-earn',
+    label: 'Invite & Earn',
+    icon: Gift,
+    badge: 'Pro',
   },
   {
     id: 'mistake-bank',

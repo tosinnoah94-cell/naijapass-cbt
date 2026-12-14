@@ -85,16 +85,47 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="pt-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs text-zinc-600 dark:text-zinc-400">
-          <div className="flex items-start gap-2.5 max-w-2xl">
-            <ShieldAlert className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-            <p>
-              <strong className="text-zinc-900 dark:text-zinc-200">Independent Educational Platform:</strong> NaijaPass CBT is an independent study and simulation tool and is not affiliated with, endorsed by, or officially connected to JAMB, WAEC, NECO, or any government examination body.
+        <div className="pt-8 space-y-5 text-xs text-zinc-600 dark:text-zinc-400">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="flex items-start gap-2.5 max-w-2xl">
+              <ShieldAlert className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <p>
+                <strong className="text-zinc-900 dark:text-zinc-200">Independent Educational Platform:</strong> NaijaPass CBT is an independent study and simulation tool and is not affiliated with, endorsed by, or officially connected to JAMB, WAEC, NECO, or any government examination body.
+              </p>
+            </div>
+            <p className="shrink-0 text-zinc-500 dark:text-zinc-400">
+              © {new Date().getFullYear()} NaijaPass CBT. All rights reserved.
             </p>
           </div>
-          <p className="shrink-0 text-zinc-500 dark:text-zinc-400">
-            © {new Date().getFullYear()} NaijaPass CBT. All rights reserved.
-          </p>
+
+          <div className="pt-4 border-t border-zinc-200/80 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+            <nav aria-label="Legal links" className="flex flex-wrap items-center gap-x-5 gap-y-2 font-semibold">
+              <Link
+                to="/privacy"
+                className="text-zinc-600 dark:text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+              >
+                Privacy Policy
+              </Link>
+              <Link
+                to="/terms"
+                className="text-zinc-600 dark:text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+              >
+                Terms of Service
+              </Link>
+              <Link
+                to="/refund-policy"
+                className="text-zinc-600 dark:text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+              >
+                Refund Policy
+              </Link>
+            </nav>
+            <a
+              href="mailto:cbtnaija1795pass@gmail.com"
+              className="text-zinc-500 dark:text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 font-semibold transition-colors"
+            >
+              cbtnaija1795pass@gmail.com
+            </a>
+          </div>
         </div>
       </div>
     </footer>

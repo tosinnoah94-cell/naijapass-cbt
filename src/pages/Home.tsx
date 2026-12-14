@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -13,8 +13,13 @@ import {
   Layers,
   Star,
   CheckCircle2,
+  Gift,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import {
+  getPendingReferralCode,
+  PENDING_REF_UPDATED_EVENT,
+} from '../services/referralService';
 import Footer from '../components/Footer';
 import {
   EXAM_BENEFITS,
@@ -47,6 +52,18 @@ const BenefitIconMap: Record<
 };
 
 export default function Home() {
+  const [pendingRefCode, setPendingRefCode] = useState<string | null>(() =>
+    getPendingReferralCode()
+  );
+
+  useEffect(() => {
+    const syncPendingRef = () => setPendingRefCode(getPendingReferralCode());
+    syncPendingRef();
+    window.addEventListener(PENDING_REF_UPDATED_EVENT, syncPendingRef);
+    return () =>
+      window.removeEventListener(PENDING_REF_UPDATED_EVENT, syncPendingRef);
+  }, []);
+
   return (
     <div className="min-h-screen flex flex-col liquid-canvas text-zinc-950 dark:text-white">
       {/* 1. Floating Glass Navigation Bar */}
@@ -126,6 +143,22 @@ export default function Home() {
 
             {/* Right Column: Editorial Headline, CTAs & Glass Highlight Box */}
             <div className="lg:col-span-6 space-y-6">
+              {pendingRefCode && (
+                <div
+                  role="status"
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/[0.14] border border-emerald-500/45 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold shadow-sm"
+                >
+                  <Gift className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>
+                    Invited by a friend — Referral Code{' '}
+                    <span className="font-mono tracking-wider text-emerald-950 dark:text-emerald-200">
+                      {pendingRefCode}
+                    </span>{' '}
+                    applied!
+                  </span>
+                </div>
+              )}
+
               <div className="inline-flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:text-amber-400 text-xs font-extrabold">
                   <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400" />

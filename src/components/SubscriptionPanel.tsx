@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Check,
   ChevronDown,
@@ -543,6 +544,50 @@ export default function SubscriptionPanel({
           })}
         </div>
       </section>
+
+      {/* =========================================================
+          4. PAYSTACK-COMPLIANT LEGAL & BILLING POLICY LINKS
+      ========================================================= */}
+      <footer className="rounded-2xl bg-zinc-50 dark:bg-[#121216]/80 border border-zinc-200 dark:border-white/10 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <p className="text-zinc-600 dark:text-zinc-400 font-medium">
+          Transparent digital passes &amp; 48-hour billing resolution via{' '}
+          <a
+            href="mailto:cbtnaija1795pass@gmail.com"
+            className="font-bold text-zinc-900 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 underline underline-offset-2"
+          >
+            cbtnaija1795pass@gmail.com
+          </a>
+        </p>
+        <nav
+          aria-label="Subscription legal policies"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-bold shrink-0"
+        >
+          <Link
+            to="/privacy"
+            className="text-zinc-700 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+          >
+            Privacy Policy
+          </Link>
+          <span className="text-zinc-300 dark:text-white/20" aria-hidden="true">
+            ·
+          </span>
+          <Link
+            to="/terms"
+            className="text-zinc-700 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+          >
+            Terms of Service
+          </Link>
+          <span className="text-zinc-300 dark:text-white/20" aria-hidden="true">
+            ·
+          </span>
+          <Link
+            to="/refund-policy"
+            className="text-zinc-700 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+          >
+            Refund Policy
+          </Link>
+        </nav>
+      </footer>
     </div>
   );
 }

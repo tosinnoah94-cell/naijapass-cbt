@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Gift,
   GraduationCap,
   Loader2,
   Lock,
@@ -14,6 +15,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { CLASS_LEVEL_METADATA } from '../data/curriculumData';
+import {
+  getPendingReferralCode,
+  PENDING_REF_UPDATED_EVENT,
+} from '../services/referralService';
 import type { ClassLevelId } from '../types';
 
 export type AuthModalTab = 'login' | 'signup';
@@ -50,6 +55,17 @@ export default function AuthModal({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [pendingRefCode, setPendingRefCode] = useState<string | null>(() =>
+    getPendingReferralCode()
+  );
+
+  useEffect(() => {
+    const syncPendingRef = () => setPendingRefCode(getPendingReferralCode());
+    syncPendingRef();
+    window.addEventListener(PENDING_REF_UPDATED_EVENT, syncPendingRef);
+    return () =>
+      window.removeEventListener(PENDING_REF_UPDATED_EVENT, syncPendingRef);
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -57,6 +73,7 @@ export default function AuthModal({
       setErrorMessage(null);
       setSuccessMessage(null);
       setSubmitting(false);
+      setPendingRefCode(getPendingReferralCode());
     }
   }, [isOpen, initialTab]);
 
@@ -217,6 +234,22 @@ export default function AuthModal({
           onSubmit={handleSubmit}
           className="p-6 space-y-4"
         >
+          {pendingRefCode && (
+            <div
+              role="status"
+              className="px-3.5 py-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.14] border border-emerald-500/40 flex items-center gap-2 text-xs font-extrabold text-emerald-800 dark:text-emerald-300"
+            >
+              <Gift className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>
+                Invited by a friend — Referral Code{' '}
+                <span className="font-mono tracking-wider text-emerald-950 dark:text-emerald-200">
+                  {pendingRefCode}
+                </span>{' '}
+                applied!
+              </span>
+            </div>
+          )}
+
           {!isSupabaseConfigured && (
             <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/30 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-100">
               <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />

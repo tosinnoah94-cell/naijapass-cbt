@@ -30,6 +30,10 @@ import {
 } from '../services/cloudSyncService';
 import { notifyAdminSignup } from '../services/adminNotifyClient';
 import { checkIsNaijapassAdmin } from '../services/adminService';
+import {
+  claimPendingReferralCode,
+  getPendingReferralCode,
+} from '../services/referralService';
 import { isValidClassLevel } from '../data/curriculumData';
 import type {
   AcademicGoalOption,
@@ -53,6 +57,8 @@ export interface SupabaseStudentProfile {
   subscription_tier: SubscriptionTier;
   subscription_plan?: string | null;
   subscription_expires_at?: string | null;
+  referral_code?: string | null;
+  referral_count?: number;
 }
 
 export interface ProfileUpdatePayload {
@@ -67,7 +73,7 @@ export interface ProfileUpdatePayload {
 }
 
 const PROFILE_SELECT_EXTENDED: string =
-  'id, full_name, class_level, department, target_exam, core_subjects, target_exam_name, target_exam_date, daily_goal_questions, subscription_tier, subscription_plan, subscription_expires_at';
+  'id, full_name, class_level, department, target_exam, core_subjects, target_exam_name, target_exam_date, daily_goal_questions, subscription_tier, subscription_plan, subscription_expires_at, referral_code, referral_count';
 const PROFILE_SELECT_BASE: string =
   'id, full_name, class_level, department, target_exam, core_subjects';
 
@@ -84,7 +90,9 @@ function isMissingColumnError(err: unknown): boolean {
     msg.includes('daily_goal_questions') ||
     msg.includes('subscription_tier') ||
     msg.includes('subscription_plan') ||
-    msg.includes('subscription_expires_at')
+    msg.includes('subscription_expires_at') ||
+    msg.includes('referral_code') ||
+    msg.includes('referral_count')
   );
 }
 
@@ -523,6 +531,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 existingRec.subscription_expires_at.trim()
                   ? existingRec.subscription_expires_at.trim()
                   : null,
+              referral_code:
+                typeof existingRec.referral_code === 'string' &&
+                existingRec.referral_code.trim()
+                  ? existingRec.referral_code.trim().toUpperCase()
+                  : null,
+              referral_count:
+                typeof existingRec.referral_count === 'number' &&
+                Number.isFinite(existingRec.referral_count)
+                  ? Math.max(0, Math.floor(existingRec.referral_count))
+                  : 0,
             };
             syncProfileToLocalStorage(loaded);
             return loaded;
@@ -645,6 +663,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 upsertedRec.subscription_expires_at.trim()
                   ? upsertedRec.subscription_expires_at.trim()
                   : seedRow.subscription_expires_at ?? null,
+              referral_code:
+                typeof upsertedRec.referral_code === 'string' &&
+                upsertedRec.referral_code.trim()
+                  ? upsertedRec.referral_code.trim().toUpperCase()
+                  : null,
+              referral_count:
+                typeof upsertedRec.referral_count === 'number' &&
+                Number.isFinite(upsertedRec.referral_count)
+                  ? Math.max(0, Math.floor(upsertedRec.referral_count))
+                  : 0,
             };
             syncProfileToLocalStorage(saved);
             return saved;
@@ -1304,6 +1332,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             dataRec.subscription_expires_at.trim()
               ? dataRec.subscription_expires_at.trim()
               : nextRow.subscription_expires_at ?? null,
+          referral_code:
+            typeof dataRec.referral_code === 'string' &&
+            dataRec.referral_code.trim()
+              ? dataRec.referral_code.trim().toUpperCase()
+              : profile?.referral_code ?? null,
+          referral_count:
+            typeof dataRec.referral_count === 'number' &&
+            Number.isFinite(dataRec.referral_count)
+              ? Math.max(0, Math.floor(dataRec.referral_count))
+              : profile?.referral_count ?? 0,
         };
 
         syncProfileToLocalStorage(saved);
@@ -1320,6 +1358,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [profile, user]
   );
+
+  // Automatically claim any pending `?ref=CODE` right after a signed-in session loads
+  const claimedReferralForUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isSupabaseConfigured || loading || !user) {
+      if (!user) {
+        claimedReferralForUserRef.current = null;
+      }
+      return;
+    }
+
+    const pendingCode = getPendingReferralCode();
+    if (!pendingCode) return;
+
+    const claimKey = `${user.id}:${pendingCode}`;
+    if (claimedReferralForUserRef.current === claimKey) return;
+    claimedReferralForUserRef.current = claimKey;
+
+    let cancelled = false;
+    void (async () => {
+      const result = await claimPendingReferralCode();
+      if (cancelled || !isMountedRef.current) return;
+      if (!result.attempted) {
+        // Offline or transient pre-check skip — allow retry next time online
+        claimedReferralForUserRef.current = null;
+        return;
+      }
+      if (result.claimed) {
+        const refreshed = await ensureAndLoadProfile(user);
+        if (!cancelled && isMountedRef.current && refreshed) {
+          setProfile(refreshed);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, loading, ensureAndLoadProfile]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
