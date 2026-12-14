@@ -1,4 +1,4 @@
-const CACHE_NAME = 'naijapass-cbt-shell-v1';
+const CACHE_NAME = 'naijapass-cbt-shell-v2';
 const APP_SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -8,6 +8,13 @@ const APP_SHELL_ASSETS = [
   '/icon-maskable-512.png',
   '/apple-touch-icon.png',
 ];
+
+const SPA_SHELL_PATHS = new Set([
+  '/',
+  '/dashboard',
+  '/dashboard/practice',
+  '/exam',
+]);
 
 function shouldBypassRequest(request) {
   if (request.method !== 'GET') return true;
@@ -81,7 +88,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Network-first for HTML navigations so students always get the latest deployment
+  // Network-first for HTML navigations so students always get the latest deployment,
+  // with reliable offline fallback to the cached SPA shell (/, /dashboard, /dashboard/practice, /exam)
   if (
     request.mode === 'navigate' ||
     (request.headers.get('accept') || '').includes('text/html')
@@ -90,14 +98,25 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((response) => {
           if (response && response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
+            const shellCopy = response.clone();
+            const routeCopy = SPA_SHELL_PATHS.has(url.pathname)
+              ? response.clone()
+              : null;
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put('/', shellCopy);
+              if (routeCopy && url.pathname !== '/') {
+                cache.put(url.pathname, routeCopy);
+              }
+            });
           }
           return response;
         })
         .catch(async () => {
+          const cache = await caches.open(CACHE_NAME);
           const cached =
-            (await caches.match(request)) || (await caches.match('/'));
+            (await cache.match(request, { ignoreSearch: true })) ||
+            (await cache.match(url.pathname, { ignoreSearch: true })) ||
+            (await cache.match('/', { ignoreSearch: true }));
           return (
             cached ||
             new Response('Offline — please reconnect to load NaijaPass CBT.', {
@@ -110,28 +129,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first with background refresh for static app assets
+  // Cache-first with background refresh for all built Vite JS/CSS/MJS/font/KaTeX/image assets
   const isStaticAsset =
     url.pathname.startsWith('/assets/') ||
-    /\.(?:js|css|png|jpg|jpeg|svg|webp|woff2?|ttf|ico|webmanifest)$/i.test(
+    /\.(?:js|mjs|css|png|jpg|jpeg|svg|webp|woff2?|ttf|eot|ico|webmanifest)$/i.test(
       url.pathname,
     );
 
   if (isStaticAsset) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const networkPromise = fetch(request)
-          .then((response) => {
-            if (response && response.ok && response.type === 'basic') {
-              const copy = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => cached);
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(request).then((cached) => {
+          const networkPromise = fetch(request)
+            .then((response) => {
+              if (response && response.ok && response.type === 'basic') {
+                cache.put(request, response.clone());
+              }
+              return response;
+            })
+            .catch(() => cached);
 
-        return cached || networkPromise;
-      }),
+          return cached || networkPromise;
+        }),
+      ),
     );
   }
 });

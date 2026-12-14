@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -16,6 +16,7 @@ import {
   MessageSquarePlus,
   RefreshCw,
   Share,
+  WifiOff,
   X,
   Zap,
 } from 'lucide-react';
@@ -26,6 +27,12 @@ import ThemeToggle from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { DashboardNavId, StudentProfileDemo } from '../types';
+import {
+  FlushOfflineSyncResult,
+  flushOfflineSyncQueue,
+  getOfflineSyncQueue,
+  subscribeOfflineSyncQueue,
+} from '../services/offlinePackService';
 
 interface DashboardLayoutProps {
   activeTab: DashboardNavId;
@@ -34,6 +41,7 @@ interface DashboardLayoutProps {
   subjectComboLabel?: string;
   mistakeCount?: number;
   onOpenAuthModal?: (tab?: 'login' | 'signup') => void;
+  onOfflineSyncComplete?: (result: FlushOfflineSyncResult) => void;
   children: React.ReactNode;
 }
 
@@ -44,6 +52,7 @@ export default function DashboardLayout({
   subjectComboLabel,
   mistakeCount = 0,
   onOpenAuthModal,
+  onOfflineSyncComplete,
   children,
 }: DashboardLayoutProps) {
   const {
@@ -70,13 +79,97 @@ export default function DashboardLayout({
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
   const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
+  const [pendingOfflineExamCount, setPendingOfflineExamCount] = useState<number>(
+    () => getOfflineSyncQueue().pendingExams.length
+  );
+  const [pendingOfflineMistakeCount, setPendingOfflineMistakeCount] =
+    useState<number>(() => getOfflineSyncQueue().pendingMistakes.length);
+  const [isFlushingOfflineQueue, setIsFlushingOfflineQueue] =
+    useState<boolean>(false);
 
-  const handleFeedbackSubmitted = (msg: string) => {
-    setNotificationRefreshKey((prev) => prev + 1);
+  const showStatusToast = useCallback((msg: string) => {
     setFeedbackToast(msg);
     window.setTimeout(() => {
       setFeedbackToast((prev) => (prev === msg ? null : prev));
     }, 4500);
+  }, []);
+
+  const triggerOfflineQueueFlush = useCallback(async () => {
+    if (!user?.id) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    const currentQueue = getOfflineSyncQueue();
+    if (
+      currentQueue.pendingExams.length === 0 &&
+      currentQueue.pendingMistakes.length === 0
+    ) {
+      return;
+    }
+
+    setIsFlushingOfflineQueue(true);
+    try {
+      const result = await flushOfflineSyncQueue(user.id);
+      if (result.syncedCount > 0) {
+        onOfflineSyncComplete?.(result);
+        const toastMsg =
+          result.syncedExamsCount > 0
+            ? `Synced ${result.syncedExamsCount} offline exam${
+                result.syncedExamsCount === 1 ? '' : 's'
+              } to Cloud`
+            : `Synced ${result.syncedMistakesCount} offline mistake update${
+                result.syncedMistakesCount === 1 ? '' : 's'
+              } to Cloud`;
+        showStatusToast(toastMsg);
+      }
+    } finally {
+      setIsFlushingOfflineQueue(false);
+    }
+  }, [user?.id, onOfflineSyncComplete, showStatusToast]);
+
+  useEffect(() => {
+    const unsubQueue = subscribeOfflineSyncQueue((queue) => {
+      setPendingOfflineExamCount(queue.pendingExams.length);
+      setPendingOfflineMistakeCount(queue.pendingMistakes.length);
+    });
+
+    const handleOnline = () => {
+      setIsOffline(false);
+      void triggerOfflineQueueFlush();
+    };
+    const handleOffline = () => {
+      setIsOffline(true);
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      unsubQueue();
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [triggerOfflineQueueFlush]);
+
+  // Flush any queued offline exams/mistakes on Dashboard mount or sign-in when online
+  useEffect(() => {
+    if (!user?.id || isOffline) return;
+    if (pendingOfflineExamCount > 0 || pendingOfflineMistakeCount > 0) {
+      void triggerOfflineQueueFlush();
+    }
+  }, [
+    user?.id,
+    isOffline,
+    pendingOfflineExamCount,
+    pendingOfflineMistakeCount,
+    triggerOfflineQueueFlush,
+  ]);
+
+  const handleFeedbackSubmitted = (msg: string) => {
+    setNotificationRefreshKey((prev) => prev + 1);
+    showStatusToast(msg);
   };
 
   const handleSignOut = async () => {
@@ -88,6 +181,7 @@ export default function DashboardLayout({
   };
 
   const handleRetrySync = async () => {
+    await triggerOfflineQueueFlush();
     await retrySync();
   };
 
@@ -158,6 +252,48 @@ export default function DashboardLayout({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {isOffline ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-400/70 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold shrink-0"
+                title="Offline Mode — You can practice saved offline packs; results will auto-sync when online."
+              >
+                <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                <span>Offline Mode</span>
+                {pendingOfflineExamCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-[10px] tabular-nums">
+                    {pendingOfflineExamCount} queued
+                  </span>
+                )}
+              </span>
+            ) : isFlushingOfflineQueue ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-400/60 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold shrink-0 tabular-nums"
+              >
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span>
+                  {pendingOfflineExamCount > 0
+                    ? `Syncing ${pendingOfflineExamCount} Offline Exam${
+                        pendingOfflineExamCount === 1 ? '' : 's'
+                      }...`
+                    : 'Syncing Offline Progress...'}
+                </span>
+              </span>
+            ) : user && (pendingOfflineExamCount > 0 || pendingOfflineMistakeCount > 0) ? (
+              <button
+                type="button"
+                onClick={() => void triggerOfflineQueueFlush()}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-400/70 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold shrink-0 transition-colors tabular-nums"
+              >
+                <RefreshCw className="w-3 h-3 shrink-0" />
+                <span>
+                  Sync {Math.max(1, pendingOfflineExamCount)} Offline Exam
+                  {pendingOfflineExamCount === 1 ? '' : 's'}
+                </span>
+              </button>
+            ) : null}
+
             {canPromptInstall && (
               <div className="inline-flex items-center rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.14] border border-emerald-500/40 overflow-hidden shrink-0">
                 <button

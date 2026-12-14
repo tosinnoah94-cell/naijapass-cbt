@@ -65,6 +65,13 @@ import OnboardingWizard from '../components/OnboardingWizard';
 import AuthModal, { AuthModalTab } from '../components/AuthModal';
 import BackButton from '../components/BackButton';
 import SubscriptionPanel from '../components/SubscriptionPanel';
+import SavedOfflinePacksSection from '../components/cbt/SavedOfflinePacksSection';
+import {
+  OfflineQuestionPack,
+  deleteOfflinePack,
+  getOfflinePacks,
+  subscribeOfflinePacks,
+} from '../services/offlinePackService';
 import {
   normalizeDepartmentToApp,
   useAuth,
@@ -261,6 +268,13 @@ export default function Dashboard() {
   );
   const [isRefreshingData, setIsRefreshingData] = useState<boolean>(false);
   const [historyVersion, setHistoryVersion] = useState<number>(0);
+  const [leaderboardSyncKey, setLeaderboardSyncKey] = useState<number>(0);
+  const [offlinePacks, setOfflinePacks] = useState<OfflineQuestionPack[]>(() =>
+    getOfflinePacks()
+  );
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
   const [curriculumClass, setCurriculumClass] = useState<ClassLevelId>(
     () => storageService.getStudentProfile().classLevel
   );
@@ -312,9 +326,19 @@ export default function Dashboard() {
       setHistoryVersion((v) => v + 1);
       setBookmarkedTopics(storageService.getBookmarks());
     });
+    const unsubscribePacks = subscribeOfflinePacks((packs) => {
+      setOfflinePacks(packs);
+    });
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
     return () => {
       unsubscribeMistakes();
       unsubscribeStorage();
+      unsubscribePacks();
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
     };
   }, []);
 
@@ -769,6 +793,10 @@ export default function Dashboard() {
       subjectComboLabel={dynamicSubjectComboLabel}
       mistakeCount={outstandingMistakesCount}
       onOpenAuthModal={handleOpenAuthModal}
+      onOfflineSyncComplete={() => {
+        setHistoryVersion((v) => v + 1);
+        setLeaderboardSyncKey((k) => k + 1);
+      }}
     >
       {showOnboardingModal && !authModalOpen && !authLoading && (
         <OnboardingWizard
@@ -891,6 +919,7 @@ export default function Dashboard() {
         ========================================================= */}
         {!isRefreshingData && activeNav === 'compete' && (
           <CompeteLeaderboardPanel
+            key={leaderboardSyncKey}
             studentProfile={studentProfile}
             onStartPractice={() =>
               navigate(
@@ -954,6 +983,28 @@ export default function Dashboard() {
               examHistory={examHistory}
               historyVersion={historyVersion}
             />
+
+            {/* 0B. SAVED OFFLINE PACKS QUICK-ACCESS CARD */}
+            {(offlinePacks.length > 0 || isOffline) && (
+              <SavedOfflinePacksSection
+                packs={offlinePacks}
+                isOffline={isOffline}
+                compact
+                onPracticePack={(pack) =>
+                  navigate(
+                    `/dashboard/practice?pack=${encodeURIComponent(pack.id)}`
+                  )
+                }
+                onDeletePack={(packId) => {
+                  deleteOfflinePack(packId);
+                  setSettingsSavedNotice(
+                    'Offline question pack removed from this device.'
+                  );
+                  window.setTimeout(() => setSettingsSavedNotice(null), 3500);
+                }}
+                onManagePacks={() => navigate('/dashboard/practice')}
+              />
+            )}
 
             {/* 1. STUDENT PROFILE SUMMARY (Starts at 0 Exams, 0%, 0 Mistakes for Brand-New Users) */}
             <section className="space-y-3">

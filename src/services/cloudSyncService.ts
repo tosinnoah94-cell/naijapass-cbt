@@ -70,6 +70,19 @@ let bridgeRegistered = false;
 let lastCloudSyncError: string | null = null;
 const syncStateListeners = new Set<(event: CloudSyncStateEvent) => void>();
 
+interface OfflineQueueHandlers {
+  onExamSyncFailed?: (record: CompletedExamRecord) => void;
+  onMistakesSyncFailed?: (items: MistakeBankItem[]) => void;
+}
+
+let offlineQueueHandlers: OfflineQueueHandlers = {};
+
+export function registerOfflineQueueHandlers(
+  handlers: OfflineQueueHandlers
+): void {
+  offlineQueueHandlers = handlers;
+}
+
 function isBrowserOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
@@ -426,16 +439,24 @@ export function ensureStorageCloudBridgeRegistered(): void {
     onExamRecorded(record) {
       const uid = activeCloudUserId;
       if (!uid) return;
-      void syncExamAttempt(uid, record);
+      void syncExamAttempt(uid, record).then((ok) => {
+        if (!ok) {
+          offlineQueueHandlers.onExamSyncFailed?.(record);
+        }
+      });
     },
     onMistakesUpserted(items) {
       const uid = activeCloudUserId;
       if (!uid || items.length === 0) return;
-      if (items.length === 1) {
-        void syncMistakeItem(uid, items[0]);
-      } else {
-        void syncMistakeItems(uid, items);
-      }
+      const syncPromise =
+        items.length === 1
+          ? syncMistakeItem(uid, items[0])
+          : syncMistakeItems(uid, items);
+      void syncPromise.then((ok) => {
+        if (!ok) {
+          offlineQueueHandlers.onMistakesSyncFailed?.(items);
+        }
+      });
     },
     onMistakeDeleted(mistakeId) {
       const uid = activeCloudUserId;

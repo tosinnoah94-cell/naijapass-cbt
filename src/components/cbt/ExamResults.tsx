@@ -21,6 +21,7 @@ import {
   Share2,
   Trophy,
   X,
+  WifiOff,
 } from 'lucide-react';
 import { CBTQuestion, CBTOptionKey, CBTSubjectId } from '../../types';
 import {
@@ -43,6 +44,7 @@ interface ExamResultsProps {
   flaggedIds: string[];
   timeSpentSeconds: number;
   isUtmeMock?: boolean;
+  savedOfflinePendingSync?: boolean;
   onRetake: () => void;
   onReconfigure: () => void;
 }
@@ -79,6 +81,7 @@ export default function ExamResults({
   flaggedIds,
   timeSpentSeconds,
   isUtmeMock = false,
+  savedOfflinePendingSync = false,
   onRetake,
   onReconfigure,
 }: ExamResultsProps) {
@@ -89,6 +92,9 @@ export default function ExamResults({
   const [topicFilter, setTopicFilter] = useState<string>('ALL');
   const [aiExplanations, setAiExplanations] = useState<
     Record<string, GeminiQuestionExplanation>
+  >({});
+  const [offlineExplainNoticeIds, setOfflineExplainNoticeIds] = useState<
+    Record<string, boolean>
   >({});
   const [loadingExplainIds, setLoadingExplainIds] = useState<
     Record<string, boolean>
@@ -127,8 +133,37 @@ export default function ExamResults({
     userAnswer?: CBTOptionKey
   ) => {
     if (loadingExplainIds[q.id]) return;
+
+    const isCurrentlyOffline =
+      typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    if (isCurrentlyOffline) {
+      setExplainErrors((prev) => {
+        const next = { ...prev };
+        delete next[q.id];
+        return next;
+      });
+      setOfflineExplainNoticeIds((prev) => ({ ...prev, [q.id]: true }));
+      setAiExplanations((prev) => ({
+        ...prev,
+        [q.id]: {
+          explanation:
+            q.explanation ||
+            `The correct option is ${q.correctOption}: ${q.options[q.correctOption]}.`,
+          commonTrap: '',
+          keyTakeaway: '',
+        },
+      }));
+      return;
+    }
+
     setLoadingExplainIds((prev) => ({ ...prev, [q.id]: true }));
     setExplainErrors((prev) => {
+      const next = { ...prev };
+      delete next[q.id];
+      return next;
+    });
+    setOfflineExplainNoticeIds((prev) => {
       const next = { ...prev };
       delete next[q.id];
       return next;
@@ -458,17 +493,27 @@ export default function ExamResults({
           className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-emerald-50 dark:bg-emerald-500/15 blur-3xl"
         />
         <div className="relative space-y-2.5">
-          <span className="liquid-pill inline-flex items-center gap-2 px-3 py-1 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">
-            {isUtmeMock ? (
-              <>
-                <Trophy className="w-4 h-4" /> Official JAMB UTME 4-Subject Mock Report
-              </>
-            ) : (
-              <>
-                <Award className="w-4 h-4" /> Official NaijaPass CBT Assessment Summary ({activeClassLevel})
-              </>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="liquid-pill inline-flex items-center gap-2 px-3 py-1 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">
+              {isUtmeMock ? (
+                <>
+                  <Trophy className="w-4 h-4" /> Official JAMB UTME 4-Subject Mock Report
+                </>
+              ) : (
+                <>
+                  <Award className="w-4 h-4" /> Official NaijaPass CBT Assessment Summary ({activeClassLevel})
+                </>
+              )}
+            </span>
+
+            {(savedOfflinePendingSync ||
+              (typeof navigator !== 'undefined' && navigator.onLine === false)) && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-400/70 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 text-xs font-extrabold">
+                <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                <span>Saved Offline — Will Auto-Sync When Online</span>
+              </span>
             )}
-          </span>
+          </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-white tracking-tight">
             {isUtmeMock ? 'UTME Mock Examination Completed' : 'Examination Completed'}
           </h1>
@@ -1295,6 +1340,26 @@ export default function ExamResults({
                             <p className="leading-relaxed whitespace-pre-line text-zinc-900 dark:text-zinc-100">
                               <MathText text={aiExplanations[q.id].explanation} />
                             </p>
+
+                            {offlineExplainNoticeIds[q.id] && (
+                              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-amber-900 dark:text-amber-200">
+                                <span className="inline-flex items-center gap-1.5 font-semibold">
+                                  <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                  <span>
+                                    You&apos;re offline — reconnect to generate an extended AI Teacher breakdown.
+                                  </span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleExplainWithGemini(q, userAnswer)
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-[11px] font-extrabold transition-colors"
+                                >
+                                  Retry When Online
+                                </button>
+                              </div>
+                            )}
 
                             {aiExplanations[q.id].commonTrap && (
                               <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-amber-950 dark:text-zinc-100 leading-relaxed">

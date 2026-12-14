@@ -50,7 +50,9 @@ import {
   UTME_MOCK_PRESETS,
 } from '../services/cbtGeminiClient';
 import { useAuth } from '../context/AuthContext';
-import ExamSetup from '../components/cbt/ExamSetup';
+import ExamSetup, {
+  calculateSuggestedDuration,
+} from '../components/cbt/ExamSetup';
 import ExamHeader from '../components/cbt/ExamHeader';
 import CBTCalculator from '../components/cbt/CBTCalculator';
 import QuestionView from '../components/cbt/QuestionView';
@@ -60,6 +62,15 @@ import ExamResults from '../components/cbt/ExamResults';
 import SkeletonLoader from '../components/SkeletonLoader';
 import MathText from '../components/MathText';
 import BackButton from '../components/BackButton';
+import {
+  OfflineQuestionPack,
+  deleteOfflinePack,
+  enqueueOfflineExam,
+  getOfflinePackById,
+  getOfflinePacks,
+  saveOfflinePack,
+  subscribeOfflinePacks,
+} from '../services/offlinePackService';
 
 export default function ExamEngine() {
   useEffect(() => {
@@ -200,12 +211,29 @@ export default function ExamEngine() {
   const [practiceAiExplanations, setPracticeAiExplanations] = useState<
     Record<string, GeminiQuestionExplanation>
   >({});
+  const [practiceOfflineExplainIds, setPracticeOfflineExplainIds] = useState<
+    Record<string, boolean>
+  >({});
   const [explainingQuestionId, setExplainingQuestionId] = useState<
     string | null
   >(null);
   const [explainError, setExplainError] = useState<string | null>(null);
   const [showTopicInExam, setShowTopicInExam] = useState<boolean>(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState<boolean>(false);
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
+  const [offlinePacks, setOfflinePacks] = useState<OfflineQuestionPack[]>(() =>
+    getOfflinePacks()
+  );
+  const [activeOfflinePack, setActiveOfflinePack] =
+    useState<OfflineQuestionPack | null>(null);
+  const [isSavingOfflinePack, setIsSavingOfflinePack] =
+    useState<boolean>(false);
+  const [packToast, setPackToast] = useState<string | null>(null);
+  const [savedOfflinePendingSync, setSavedOfflinePendingSync] =
+    useState<boolean>(false);
+  const autoLaunchedPackRef = useRef<string | null>(null);
   const [config, setConfig] = useState<ExamConfiguration>({
     classLevel: initialClassLevel,
     selectedSubjects: initialSelectedSubjects,
@@ -435,26 +463,56 @@ export default function ExamEngine() {
     persistCurrentActiveSnapshot,
   ]);
 
-  const submitExam = useCallback(() => {
-    storageService.clearActiveExamSession();
-    setPendingRecoveryDraft(null);
-    setIsCalculatorOpen(false);
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    const unsubPacks = subscribeOfflinePacks((packs) => {
+      setOfflinePacks(packs);
+    });
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      unsubPacks();
+    };
+  }, []);
 
-    if (!hasRecordedSessionRef.current && sessionQuestions.length > 0) {
-      hasRecordedSessionRef.current = true;
-      recordCompletedExamSession({
-        classLevel: config.classLevel,
-        selectedSubjects: config.selectedSubjects,
-        mode: config.mode,
-        questions: sessionQuestions,
-        answers,
-        timeSpentSeconds,
-        isUtmeMock: Boolean(config.isUtmeMock),
-      });
+  const showPackToast = useCallback((message: string) => {
+    setPackToast(message);
+    window.setTimeout(() => {
+      setPackToast((prev) => (prev === message ? null : prev));
+    }, 4500);
+  }, []);
+
+  const recordExamWithOfflineQueue = useCallback(() => {
+    const recorded = recordCompletedExamSession({
+      classLevel: config.classLevel,
+      selectedSubjects: config.selectedSubjects,
+      mode: config.mode,
+      questions: sessionQuestions,
+      answers,
+      timeSpentSeconds,
+      isUtmeMock: Boolean(config.isUtmeMock),
+    });
+
+    const currentlyOffline =
+      typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    if (currentlyOffline) {
+      const missedIds = new Set(
+        sessionQuestions
+          .filter((q) => answers[q.id] !== q.correctOption)
+          .map((q) => q.id)
+      );
+      const missedItems = storageService
+        .getMistakeBank()
+        .filter((item) => missedIds.has(item.questionId));
+      enqueueOfflineExam(recorded, missedItems);
+      setSavedOfflinePendingSync(true);
+    } else {
+      setSavedOfflinePendingSync(false);
     }
-    setIsSubmitted(true);
-    setIsSubmitModalOpen(false);
-    setStage('results');
   }, [
     config.classLevel,
     config.selectedSubjects,
@@ -464,6 +522,20 @@ export default function ExamEngine() {
     answers,
     timeSpentSeconds,
   ]);
+
+  const submitExam = useCallback(() => {
+    storageService.clearActiveExamSession();
+    setPendingRecoveryDraft(null);
+    setIsCalculatorOpen(false);
+
+    if (!hasRecordedSessionRef.current && sessionQuestions.length > 0) {
+      hasRecordedSessionRef.current = true;
+      recordExamWithOfflineQueue();
+    }
+    setIsSubmitted(true);
+    setIsSubmitModalOpen(false);
+    setStage('results');
+  }, [sessionQuestions.length, recordExamWithOfflineQueue]);
 
   useEffect(() => {
     if (
@@ -475,26 +547,9 @@ export default function ExamEngine() {
       setPendingRecoveryDraft(null);
       setIsCalculatorOpen(false);
       hasRecordedSessionRef.current = true;
-      recordCompletedExamSession({
-        classLevel: config.classLevel,
-        selectedSubjects: config.selectedSubjects,
-        mode: config.mode,
-        questions: sessionQuestions,
-        answers,
-        timeSpentSeconds,
-        isUtmeMock: Boolean(config.isUtmeMock),
-      });
+      recordExamWithOfflineQueue();
     }
-  }, [
-    stage,
-    config.classLevel,
-    config.selectedSubjects,
-    config.mode,
-    config.isUtmeMock,
-    sessionQuestions,
-    answers,
-    timeSpentSeconds,
-  ]);
+  }, [stage, sessionQuestions.length, recordExamWithOfflineQueue]);
 
   useEffect(() => {
     if (stage !== 'active' || config.mode !== 'practice' || isSubmitted) return;
@@ -511,9 +566,12 @@ export default function ExamEngine() {
     storageService.clearActiveExamSession();
     setPendingRecoveryDraft(null);
     setResumedQuestions(null);
+    setActiveOfflinePack(null);
+    setSavedOfflinePendingSync(false);
     setOfflineFallbackNotice(null);
     setSetupError(null);
     setPracticeAiExplanations({});
+    setPracticeOfflineExplainIds({});
     setExplainingQuestionId(null);
     setExplainError(null);
     setIsCalculatorOpen(false);
@@ -651,13 +709,211 @@ export default function ExamEngine() {
     setStage('active');
   };
 
+  const handleLaunchOfflinePack = useCallback(
+    (pack: OfflineQuestionPack) => {
+      if (!pack || !Array.isArray(pack.questions) || pack.questions.length === 0) {
+        return;
+      }
+
+      generationRunIdRef.current += 1;
+      storageService.clearActiveExamSession();
+      setPendingRecoveryDraft(null);
+      setResumedQuestions(null);
+      setSetupError(null);
+      setPracticeAiExplanations({});
+      setPracticeOfflineExplainIds({});
+      setExplainingQuestionId(null);
+      setExplainError(null);
+      setIsCalculatorOpen(false);
+      setSavedOfflinePendingSync(false);
+
+      const packSubjects: CBTSubjectId[] = [];
+      pack.questions.forEach((q) => {
+        if (q.subject && !packSubjects.includes(q.subject)) {
+          packSubjects.push(q.subject);
+        }
+      });
+      if (packSubjects.length === 0) {
+        packSubjects.push(pack.subject || 'Use of English');
+      }
+
+      const durationMinutes = calculateSuggestedDuration(pack.questions.length);
+      const nextConfig: ExamConfiguration = {
+        classLevel: pack.classLevel || 'SS3',
+        selectedSubjects: packSubjects,
+        selectedTopics: {},
+        questionCount: pack.questions.length,
+        mode: config.mode === 'practice' ? 'practice' : 'timed_mock',
+        durationMinutes,
+        practiceSource:
+          pack.source === 'past_questions' ? 'past_questions' : 'ai_infinite',
+        pastExamBoard: config.pastExamBoard || 'utme',
+        pastExamYear: config.pastExamYear || 'any',
+        isUtmeMock: false,
+      };
+
+      setActiveOfflinePack(pack);
+      setConfig(nextConfig);
+      setActiveGeneratedQuestions(pack.questions);
+      setOfflineFallbackNotice(
+        `Offline Pack Active — ${pack.title} (${pack.questions.length} questions loaded locally with zero data usage).`
+      );
+      hasRecordedSessionRef.current = false;
+      setIsSubmitted(false);
+      setCurrentIndex(0);
+      setAnswers({});
+      setFlaggedIds([]);
+      setElapsedPracticeSeconds(0);
+      setIsSubmitModalOpen(false);
+      resetTimer(durationMinutes * 60);
+      setIsPreparingPaper(false);
+      setStage('active');
+    },
+    [config.mode, config.pastExamBoard, config.pastExamYear, resetTimer]
+  );
+
+  // Auto-launch offline pack when navigated via /dashboard/practice?pack=<id>
+  useEffect(() => {
+    const packId = searchParams.get('pack');
+    if (!packId || autoLaunchedPackRef.current === packId) return;
+    const found = getOfflinePackById(packId);
+    if (found) {
+      autoLaunchedPackRef.current = packId;
+      handleLaunchOfflinePack(found);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('pack');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, handleLaunchOfflinePack, setSearchParams]);
+
+  const handleSavePackForOffline = async () => {
+    if (isSavingOfflinePack) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setSetupError(
+        'You are currently offline. Reconnect to the internet to download a new question pack.'
+      );
+      return;
+    }
+
+    setSetupError(null);
+    setIsSavingOfflinePack(true);
+
+    try {
+      const isPast = config.practiceSource === 'past_questions';
+      const activeBoard = config.pastExamBoard || 'utme';
+      const activeYear = config.pastExamYear || 'any';
+      const boardMeta =
+        PAST_EXAM_BOARDS.find((b) => b.id === activeBoard) ||
+        PAST_EXAM_BOARDS[0];
+
+      let fetchedQuestions: CBTQuestion[] = [];
+      let subjectLabel = config.selectedSubjects[0] || 'Use of English';
+      let examTypeLabel: string = config.classLevel;
+      let packTitle = '';
+
+      if (isPast) {
+        const pastResult = await fetchRealPastQuestions({
+          subject: subjectLabel,
+          examType: activeBoard,
+          year: activeYear,
+          questionCount: config.questionCount,
+          classLevel: config.classLevel,
+        });
+        fetchedQuestions = pastResult.questions;
+        examTypeLabel =
+          activeYear === 'any'
+            ? boardMeta.label
+            : `${boardMeta.shortLabel} ${activeYear}`;
+        packTitle = `${subjectLabel} • ${examTypeLabel}`;
+      } else {
+        const aiResult = await generateDynamicCBTExam({
+          classLevel: config.classLevel,
+          selectedSubjects: config.selectedSubjects,
+          selectedTopics: config.selectedTopics,
+          questionCount: config.questionCount,
+        });
+        fetchedQuestions = aiResult.questions;
+        subjectLabel =
+          config.selectedSubjects.length === 1
+            ? config.selectedSubjects[0]
+            : `${config.selectedSubjects[0]} +${
+                config.selectedSubjects.length - 1
+              }`;
+        examTypeLabel = `${config.classLevel} AI Practice`;
+        packTitle = `${config.classLevel} ${subjectLabel} Practice`;
+      }
+
+      const saveRes = saveOfflinePack({
+        title: packTitle,
+        subject: subjectLabel,
+        classLevel: config.classLevel,
+        examType: examTypeLabel,
+        source: isPast ? 'past_questions' : 'ai_practice',
+        questions: fetchedQuestions,
+      });
+
+      if (!saveRes.ok || !saveRes.pack) {
+        setSetupError(
+          saveRes.error || 'Could not save this question pack for offline use.'
+        );
+      } else {
+        showPackToast(
+          `Saved ${saveRes.pack.questionCount} ${saveRes.pack.subject} questions for offline practice`
+        );
+      }
+    } catch (err: unknown) {
+      setSetupError(
+        err instanceof Error
+          ? err.message
+          : 'Could not download this question pack right now. Please try again.'
+      );
+    } finally {
+      setIsSavingOfflinePack(false);
+    }
+  };
+
+  const handleDeleteOfflinePack = (packId: string) => {
+    deleteOfflinePack(packId);
+    if (activeOfflinePack?.id === packId) {
+      setActiveOfflinePack(null);
+    }
+    showPackToast('Offline question pack removed from this device.');
+  };
+
   const handleExplainPracticeQuestion = async (
     question: CBTQuestion,
     selectedOpt?: CBTOptionKey
   ) => {
     if (explainingQuestionId === question.id) return;
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setExplainError(null);
+      setPracticeOfflineExplainIds((prev) => ({
+        ...prev,
+        [question.id]: true,
+      }));
+      setPracticeAiExplanations((prev) => ({
+        ...prev,
+        [question.id]: {
+          explanation:
+            question.explanation ||
+            `The correct option is ${question.correctOption}: ${
+              question.options[question.correctOption]
+            }.`,
+          commonTrap: '',
+          keyTakeaway: '',
+        },
+      }));
+      return;
+    }
+
     setExplainingQuestionId(question.id);
     setExplainError(null);
+    setPracticeOfflineExplainIds((prev) => {
+      const next = { ...prev };
+      delete next[question.id];
+      return next;
+    });
     try {
       const result = await explainQuestionWithGeminiTeacher({
         subject: question.subject,
@@ -976,6 +1232,12 @@ export default function ExamEngine() {
             onStartExam={startExamSession}
             setupError={setupError}
             onDismissSetupError={() => setSetupError(null)}
+            offlinePacks={offlinePacks}
+            isSavingOfflinePack={isSavingOfflinePack}
+            isOffline={isOffline}
+            onSavePackForOffline={handleSavePackForOffline}
+            onPracticeOfflinePack={handleLaunchOfflinePack}
+            onDeleteOfflinePack={handleDeleteOfflinePack}
           />
         )}
 
@@ -1150,6 +1412,14 @@ export default function ExamEngine() {
                               }
                             />
                           </p>
+                          {practiceOfflineExplainIds[currentQuestion.id] && (
+                            <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/35 rounded-xl p-2.5 leading-relaxed flex items-center gap-2">
+                              <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                              <span>
+                                You&apos;re offline — reconnect to generate an extended AI Teacher breakdown.
+                              </span>
+                            </p>
+                          )}
                           {practiceAiExplanations[currentQuestion.id]
                             .commonTrap && (
                             <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/35 rounded-xl p-2.5 leading-relaxed">
@@ -1196,11 +1466,20 @@ export default function ExamEngine() {
             flaggedIds={flaggedIds}
             timeSpentSeconds={timeSpentSeconds}
             isUtmeMock={Boolean(config.isUtmeMock)}
-            onRetake={startExamSession}
+            savedOfflinePendingSync={savedOfflinePendingSync}
+            onRetake={() => {
+              if (activeOfflinePack) {
+                handleLaunchOfflinePack(activeOfflinePack);
+              } else {
+                void startExamSession();
+              }
+            }}
             onReconfigure={() => {
               storageService.clearActiveExamSession();
               setPendingRecoveryDraft(null);
               setResumedQuestions(null);
+              setActiveOfflinePack(null);
+              setSavedOfflinePendingSync(false);
               setIsSubmitted(false);
               setIsCalculatorOpen(false);
               setStage('setup');
@@ -1208,6 +1487,24 @@ export default function ExamEngine() {
           />
         )}
       </main>
+
+      {packToast && (
+        <div
+          role="status"
+          className="animate-toast-in fixed bottom-5 right-4 sm:right-5 z-50 max-w-sm liquid-glass-elevated border-emerald-500/45 text-zinc-900 dark:text-zinc-100 px-4 py-3 rounded-2xl flex items-center gap-2.5 text-xs font-bold"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span>{packToast}</span>
+          <button
+            type="button"
+            onClick={() => setPackToast(null)}
+            aria-label="Dismiss toast"
+            className="p-1 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {stage === 'active' && !isPreparingPaper && (
         <CBTCalculator

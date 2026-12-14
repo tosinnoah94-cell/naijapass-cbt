@@ -16,6 +16,9 @@ import {
   AlertCircle,
   Trophy,
   Lock,
+  Download,
+  Loader2,
+  WifiOff,
 } from 'lucide-react';
 import {
   CBTPracticeSource,
@@ -49,6 +52,8 @@ import QuestionCountSelector from './QuestionCountSelector';
 import ExamModeSelector from './ExamModeSelector';
 import DurationSelector from './DurationSelector';
 import BackButton from '../BackButton';
+import SavedOfflinePacksSection from './SavedOfflinePacksSection';
+import type { OfflineQuestionPack } from '../../services/offlinePackService';
 
 interface ExamSetupProps {
   subjects: CBTSubjectConfig[];
@@ -59,6 +64,12 @@ interface ExamSetupProps {
   onStartExam: () => void;
   setupError?: string | null;
   onDismissSetupError?: () => void;
+  offlinePacks?: OfflineQuestionPack[];
+  isSavingOfflinePack?: boolean;
+  isOffline?: boolean;
+  onSavePackForOffline?: () => void;
+  onPracticeOfflinePack?: (pack: OfflineQuestionPack) => void;
+  onDeleteOfflinePack?: (packId: string) => void;
 }
 
 export function calculateSuggestedDuration(questionCount: number): number {
@@ -75,6 +86,12 @@ export default function ExamSetup({
   onStartExam,
   setupError,
   onDismissSetupError,
+  offlinePacks = [],
+  isSavingOfflinePack = false,
+  isOffline = false,
+  onSavePackForOffline,
+  onPracticeOfflinePack,
+  onDeleteOfflinePack,
 }: ExamSetupProps) {
   const isUtmeMockMode = Boolean(config.isUtmeMock);
   const practiceSource: CBTPracticeSource =
@@ -685,6 +702,16 @@ export default function ExamSetup({
           </div>
         </button>
       </div>
+
+      {/* Saved Offline Packs Library */}
+      {onPracticeOfflinePack && onDeleteOfflinePack && (
+        <SavedOfflinePacksSection
+          packs={offlinePacks}
+          isOffline={isOffline}
+          onPracticePack={onPracticeOfflinePack}
+          onDeletePack={onDeleteOfflinePack}
+        />
+      )}
 
       {/* Inline Setup Error Banner */}
       {setupError && (
@@ -1513,21 +1540,54 @@ export default function ExamSetup({
               </div>
             )}
 
-            <button
-              type="button"
-              disabled={!isConfigValid}
-              onClick={onStartExam}
-              className="liquid-btn-primary w-full py-4 px-6 rounded-2xl text-sm font-extrabold disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-2 relative z-10"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>
-                {isUtmeMockMode
-                  ? `Start 4-Subject UTME Mock (${activeUtmePreset.totalQuestions} Qs)`
-                  : isPastQuestionsMode
-                  ? `Start ${activeBoardMeta.shortLabel} Past Questions`
-                  : `Start ${config.classLevel} AI Examination`}
-              </span>
-            </button>
+            <div className="space-y-2.5 relative z-10">
+              <button
+                type="button"
+                disabled={!isConfigValid || isSavingOfflinePack}
+                onClick={onStartExam}
+                className="liquid-btn-primary w-full py-4 px-6 rounded-2xl text-sm font-extrabold disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-2"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>
+                  {isUtmeMockMode
+                    ? `Start 4-Subject UTME Mock (${activeUtmePreset.totalQuestions} Qs)`
+                    : isPastQuestionsMode
+                    ? `Start ${activeBoardMeta.shortLabel} Past Questions`
+                    : `Start ${config.classLevel} AI Examination`}
+                </span>
+              </button>
+
+              {!isUtmeMockMode && onSavePackForOffline && (
+                <button
+                  type="button"
+                  disabled={!isConfigValid || isSavingOfflinePack || isOffline}
+                  onClick={onSavePackForOffline}
+                  title={
+                    isOffline
+                      ? 'Reconnect to the internet to download new offline packs'
+                      : 'Download this question set to your device for zero-data CBT practice'
+                  }
+                  className="liquid-btn-ghost w-full py-3.5 px-5 rounded-2xl text-xs sm:text-sm font-extrabold disabled:opacity-45 disabled:pointer-events-none flex items-center justify-center gap-2 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15"
+                >
+                  {isSavingOfflinePack ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
+                      <span>Downloading Offline Pack...</span>
+                    </>
+                  ) : isOffline ? (
+                    <>
+                      <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                      <span>Offline — Connect to Save New Pack</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <span>Save Pack for Offline</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="liquid-glass rounded-2xl p-4 flex items-start gap-2.5 text-[11px] text-zinc-700 dark:text-zinc-300">
