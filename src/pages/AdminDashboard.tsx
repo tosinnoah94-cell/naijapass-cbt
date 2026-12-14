@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   Bell,
   CheckCircle2,
   Crown,
+  Download,
   FileText,
   Inbox,
   Loader2,
@@ -27,16 +29,19 @@ import {
   checkIsNaijapassAdmin,
   fetchAdminFeedback,
   fetchAdminOverview,
+  fetchAdminRecentExams,
   fetchAdminUsers,
   replyToAdminFeedback,
+  sendDirectAdminNotification,
   updateAdminUserTier,
   type AdminFeedbackRecord,
   type AdminOverviewStats,
+  type AdminRecentExamRecord,
   type AdminUserRecord,
 } from '../services/adminService';
 import type { SubscriptionTier } from '../types';
 
-type AdminTabId = 'students' | 'feedback' | 'broadcast';
+type AdminTabId = 'students' | 'feedback' | 'broadcast' | 'activity';
 type TierFilter = 'all' | SubscriptionTier;
 type FeedbackFilter = 'all' | 'open' | 'replied';
 
@@ -163,6 +168,75 @@ function getTierBadgeMeta(tier: SubscriptionTier): {
   };
 }
 
+function getExpiryMeta(iso: string | null | undefined): {
+  label: string;
+  className: string;
+} | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const formatted = d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+  const nowMs = Date.now();
+  const diffMs = d.getTime() - nowMs;
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+
+  if (diffMs < 0) {
+    return {
+      label: `Expires ${formatted}`,
+      className: 'text-red-600 dark:text-red-400 font-bold',
+    };
+  }
+  if (diffMs <= sevenDaysMs) {
+    return {
+      label: `Expires ${formatted}`,
+      className: 'text-amber-600 dark:text-amber-400 font-bold',
+    };
+  }
+  return {
+    label: `Expires ${formatted}`,
+    className: 'text-zinc-500 dark:text-zinc-400 font-semibold',
+  };
+}
+
+function formatExamModeLabel(rawMode: string): string {
+  const clean = rawMode.trim().toLowerCase();
+  if (!clean) return 'Practice';
+  if (clean === 'timed_mock' || clean === 'timed-mock' || clean === 'mock') {
+    return 'Timed Mock';
+  }
+  if (clean === 'utme_mock' || clean === 'utme-mock' || clean === 'utme') {
+    return 'UTME Mock';
+  }
+  if (clean === 'practice') {
+    return 'Practice';
+  }
+  return rawMode
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function getScorePillClass(score: number): string {
+  if (score >= 70) {
+    return 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300';
+  }
+  if (score >= 50) {
+    return 'bg-amber-50 dark:bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300';
+  }
+  return 'bg-red-50 dark:bg-red-500/15 border-red-500/45 text-red-700 dark:text-red-300';
+}
+
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const str = value === null || value === undefined ? '' : String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export default function AdminDashboard() {
   const { user, loading: authLoading } = useAuth();
 
@@ -179,6 +253,7 @@ export default function AdminDashboard() {
   const [overview, setOverview] = useState<AdminOverviewStats | null>(null);
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [feedbackList, setFeedbackList] = useState<AdminFeedbackRecord[]>([]);
+  const [recentExams, setRecentExams] = useState<AdminRecentExamRecord[]>([]);
 
   // Students tab filters & loading
   const [userSearch, setUserSearch] = useState<string>('');
@@ -186,10 +261,23 @@ export default function AdminDashboard() {
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [updatingActionId, setUpdatingActionId] = useState<string | null>(null);
 
+  // 1-on-1 Direct Notification modal state
+  const [notifyTarget, setNotifyTarget] = useState<AdminUserRecord | null>(
+    null
+  );
+  const [notifyTitle, setNotifyTitle] = useState<string>('');
+  const [notifyMessage, setNotifyMessage] = useState<string>('');
+  const [sendingDirectNotify, setSendingDirectNotify] =
+    useState<boolean>(false);
+
   // Feedback tab state
   const [feedbackFilter, setFeedbackFilter] = useState<FeedbackFilter>('all');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [sendingReplyId, setSendingReplyId] = useState<string | null>(null);
+
+  // Exam Activity tab filters
+  const [examSearch, setExamSearch] = useState<string>('');
+  const [examModeFilter, setExamModeFilter] = useState<string>('all');
 
   // Broadcast tab state
   const [broadcastTitle, setBroadcastTitle] = useState<string>('');
@@ -224,16 +312,18 @@ export default function AdminDashboard() {
       }
       setLoadError(null);
 
-      const [overviewRes, usersRes, feedbackRes] = await Promise.all([
+      const [overviewRes, usersRes, feedbackRes, examsRes] = await Promise.all([
         fetchAdminOverview(),
         fetchAdminUsers(),
         fetchAdminFeedback(),
+        fetchAdminRecentExams(50),
       ]);
 
       const errors = [
         overviewRes.error,
         usersRes.error,
         feedbackRes.error,
+        examsRes.error,
       ].filter((e): e is string => Boolean(e));
 
       if (overviewRes.data) {
@@ -244,6 +334,9 @@ export default function AdminDashboard() {
       }
       if (!feedbackRes.error) {
         setFeedbackList(feedbackRes.items);
+      }
+      if (!examsRes.error) {
+        setRecentExams(examsRes.items);
       }
 
       if (errors.length > 0) {
@@ -317,6 +410,145 @@ export default function AdminDashboard() {
     }
     return feedbackList.filter((item) => item.status !== 'open');
   }, [feedbackList, feedbackFilter]);
+
+  const availableExamModes = useMemo(() => {
+    const modeSet = new Set<string>();
+    recentExams.forEach((item) => {
+      modeSet.add(formatExamModeLabel(item.examMode));
+    });
+    return Array.from(modeSet);
+  }, [recentExams]);
+
+  const filteredRecentExams = useMemo(() => {
+    const q = examSearch.trim().toLowerCase();
+    return recentExams.filter((attempt) => {
+      const modeLabel = formatExamModeLabel(attempt.examMode);
+      if (examModeFilter !== 'all' && modeLabel !== examModeFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        attempt.studentName.toLowerCase().includes(q) ||
+        attempt.studentEmail.toLowerCase().includes(q) ||
+        attempt.subject.toLowerCase().includes(q) ||
+        attempt.classLevel.toLowerCase().includes(q) ||
+        modeLabel.toLowerCase().includes(q) ||
+        attempt.examMode.toLowerCase().includes(q)
+      );
+    });
+  }, [recentExams, examSearch, examModeFilter]);
+
+  // Action: Export currently loaded students as CSV
+  const handleExportStudentsCsv = () => {
+    const rowsToExport = filteredUsers.length > 0 ? filteredUsers : users;
+    if (rowsToExport.length === 0) {
+      showToast('error', 'No students available to export.');
+      return;
+    }
+
+    const header = [
+      'Name',
+      'Email',
+      'Class',
+      'Department',
+      'Plan',
+      'Expires',
+      'Exams',
+      'Joined',
+    ];
+
+    const lines = [
+      header.map(escapeCsvCell).join(','),
+      ...rowsToExport.map((student) => {
+        const planLabel = getTierBadgeMeta(student.subscriptionTier).label;
+        const expiresLabel = student.subscriptionExpiresAt
+          ? formatDateShort(student.subscriptionExpiresAt)
+          : '';
+        const joinedLabel = student.createdAt
+          ? formatDateShort(student.createdAt)
+          : '';
+        return [
+          student.fullName,
+          student.email,
+          student.classLevel,
+          student.department,
+          planLabel,
+          expiresLabel,
+          student.examsCount,
+          joinedLabel,
+        ]
+          .map(escapeCsvCell)
+          .join(',');
+      }),
+    ];
+
+    const csvContent = '\uFEFF' + lines.join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    const filename = `naijapass-students-${yyyy}-${mm}-${dd}.csv`;
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    showToast(
+      'success',
+      `Exported ${rowsToExport.length.toLocaleString()} students to ${filename}.`
+    );
+  };
+
+  // Action: Open 1-on-1 Notify modal
+  const handleOpenNotifyModal = (student: AdminUserRecord) => {
+    setNotifyTarget(student);
+    setNotifyTitle('');
+    setNotifyMessage('');
+  };
+
+  // Action: Send 1-on-1 notification to student bell
+  const handleSendDirectNotification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!notifyTarget || sendingDirectNotify) return;
+
+    const cleanTitle = notifyTitle.trim();
+    const cleanMessage = notifyMessage.trim();
+    if (!cleanTitle || !cleanMessage) {
+      showToast('error', 'Please enter both a title and message.');
+      return;
+    }
+
+    setSendingDirectNotify(true);
+    const res = await sendDirectAdminNotification({
+      userId: notifyTarget.id,
+      title: cleanTitle,
+      message: cleanMessage,
+    });
+    setSendingDirectNotify(false);
+
+    if (!res.ok) {
+      showToast(
+        'error',
+        res.error || `Failed to notify ${notifyTarget.fullName}.`
+      );
+      return;
+    }
+
+    const recipientName = notifyTarget.fullName;
+    setNotifyTarget(null);
+    setNotifyTitle('');
+    setNotifyMessage('');
+    showToast(
+      'success',
+      `Notification sent to ${recipientName}'s Notification Bell.`
+    );
+  };
 
   // Action: Update student subscription tier
   const handleUpdateUserTier = async (
@@ -778,6 +1010,24 @@ export default function AdminDashboard() {
             <Megaphone className="w-4 h-4 shrink-0" />
             <span>Broadcast Announcement</span>
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'activity'}
+            onClick={() => setActiveTab('activity')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition-all ${
+              activeTab === 'activity'
+                ? 'bg-white dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/45 shadow-sm'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+            }`}
+          >
+            <Activity className="w-4 h-4 shrink-0" />
+            <span>Exam Activity</span>
+            <span className="text-[11px] font-bold opacity-80 tabular-nums">
+              ({recentExams.length})
+            </span>
+          </button>
         </div>
 
         {/* =========================================================
@@ -829,6 +1079,16 @@ export default function AdminDashboard() {
                     {item.label}
                   </button>
                 ))}
+
+                <button
+                  type="button"
+                  disabled={users.length === 0}
+                  onClick={handleExportStudentsCsv}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border border-zinc-300 dark:border-white/15 bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors whitespace-nowrap disabled:opacity-45"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>Export CSV</span>
+                </button>
               </div>
             </div>
 
@@ -871,6 +1131,9 @@ export default function AdminDashboard() {
                         const badge = getTierBadgeMeta(
                           student.subscriptionTier
                         );
+                        const expiryMeta = getExpiryMeta(
+                          student.subscriptionExpiresAt
+                        );
                         const isRowBusy = updatingUserId === student.id;
                         return (
                           <tr
@@ -912,15 +1175,13 @@ export default function AdminDashboard() {
                                   ) : null}
                                   <span>{badge.label}</span>
                                 </span>
-                                {student.subscriptionTier === 'pro' &&
-                                  student.subscriptionExpiresAt && (
-                                    <p className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
-                                      Exp:{' '}
-                                      {formatDateShort(
-                                        student.subscriptionExpiresAt
-                                      )}
-                                    </p>
-                                  )}
+                                {expiryMeta && (
+                                  <p
+                                    className={`text-[10px] tabular-nums ${expiryMeta.className}`}
+                                  >
+                                    {expiryMeta.label}
+                                  </p>
+                                )}
                               </div>
                             </td>
                             <td className="py-3.5 pl-3">
@@ -956,6 +1217,18 @@ export default function AdminDashboard() {
                                     </button>
                                   );
                                 })}
+
+                                <button
+                                  type="button"
+                                  disabled={Boolean(updatingUserId)}
+                                  onClick={() => handleOpenNotifyModal(student)}
+                                  title={`Send 1-on-1 notification to ${student.fullName}`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-white/15 bg-white dark:bg-white/[0.05] hover:border-emerald-500/60 hover:text-emerald-700 dark:hover:text-emerald-300 text-zinc-700 dark:text-zinc-200 text-[11px] font-extrabold whitespace-nowrap transition-colors disabled:opacity-50"
+                                >
+                                  <Bell className="w-3 h-3 shrink-0" />
+                                  <span>Notify</span>
+                                </button>
+
                                 {isRowBusy && !updatingActionId && (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-500" />
                                 )}
@@ -972,6 +1245,9 @@ export default function AdminDashboard() {
                 <div className="lg:hidden space-y-3">
                   {filteredUsers.map((student) => {
                     const badge = getTierBadgeMeta(student.subscriptionTier);
+                    const expiryMeta = getExpiryMeta(
+                      student.subscriptionExpiresAt
+                    );
                     return (
                       <div
                         key={student.id}
@@ -986,11 +1262,20 @@ export default function AdminDashboard() {
                               {student.email || 'No email'}
                             </p>
                           </div>
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border shrink-0 ${badge.className}`}
-                          >
-                            {badge.label}
-                          </span>
+                          <div className="text-right shrink-0 space-y-1">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                            {expiryMeta && (
+                              <p
+                                className={`text-[10px] tabular-nums ${expiryMeta.className}`}
+                              >
+                                {expiryMeta.label}
+                              </p>
+                            )}
+                          </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
@@ -1009,18 +1294,6 @@ export default function AdminDashboard() {
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>Joined {formatDateShort(student.createdAt)}</span>
-                          {student.subscriptionTier === 'pro' &&
-                            student.subscriptionExpiresAt && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span>
-                                  Exp{' '}
-                                  {formatDateShort(
-                                    student.subscriptionExpiresAt
-                                  )}
-                                </span>
-                              </>
-                            )}
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-200 dark:border-white/10">
@@ -1051,6 +1324,15 @@ export default function AdminDashboard() {
                               </button>
                             );
                           })}
+                          <button
+                            type="button"
+                            disabled={Boolean(updatingUserId)}
+                            onClick={() => handleOpenNotifyModal(student)}
+                            className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-white/15 bg-white dark:bg-white/[0.05] text-zinc-800 dark:text-zinc-200 hover:border-emerald-500/60 text-xs font-extrabold transition-colors disabled:opacity-50"
+                          >
+                            <Bell className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span>Notify Student</span>
+                          </button>
                         </div>
                       </div>
                     );
@@ -1410,7 +1692,333 @@ export default function AdminDashboard() {
             </div>
           </section>
         )}
+
+        {/* =========================================================
+            TAB 4: EXAM ACTIVITY (LIVE USAGE FEED)
+        ========================================================= */}
+        {activeTab === 'activity' && (
+          <section className="rounded-3xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white">
+                  Recent Exam Activity
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Live feed of the latest 50 student CBT practice &amp; mock
+                  attempts across NaijaPass.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="relative flex-1 max-w-md">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={examSearch}
+                  onChange={(e) => setExamSearch(e.target.value)}
+                  placeholder="Filter by student name, subject, class, or mode..."
+                  className="liquid-input w-full pl-10 pr-9 py-2.5 rounded-xl text-xs sm:text-sm font-medium"
+                />
+                {examSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setExamSearch('')}
+                    aria-label="Clear exam filter"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setExamModeFilter('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors whitespace-nowrap ${
+                    examModeFilter === 'all'
+                      ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  All Modes
+                </button>
+                {availableExamModes.map((modeLabel) => (
+                  <button
+                    key={modeLabel}
+                    type="button"
+                    onClick={() => setExamModeFilter(modeLabel)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors whitespace-nowrap ${
+                      examModeFilter === modeLabel
+                        ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {modeLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {loadingData && recentExams.length === 0 ? (
+              <div className="space-y-3">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-14 rounded-2xl bg-zinc-100 dark:bg-white/[0.04] animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : filteredRecentExams.length === 0 ? (
+              <div className="py-12 px-4 text-center space-y-2 border border-dashed border-zinc-200 dark:border-white/10 rounded-2xl">
+                <Activity className="w-7 h-7 text-zinc-400 mx-auto" />
+                <p className="text-sm font-extrabold text-zinc-950 dark:text-white">
+                  {recentExams.length === 0
+                    ? 'No exam attempts recorded yet'
+                    : 'No matching exam attempts found'}
+                </p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {recentExams.length === 0
+                    ? 'Completed student CBT exams and UTME mocks will appear here in real time.'
+                    : 'Try adjusting your search query or switching the mode filter.'}
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Desktop Table */}
+                <div className="hidden lg:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-zinc-200 dark:border-white/10 text-[11px] font-extrabold text-zinc-500 dark:text-zinc-400">
+                        <th className="py-3 pr-4">Student</th>
+                        <th className="py-3 px-3">Subject / Mode</th>
+                        <th className="py-3 px-3">Class</th>
+                        <th className="py-3 px-3 text-right">Score</th>
+                        <th className="py-3 pl-3 text-right">Date &amp; Time</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-200 dark:divide-white/10 text-xs">
+                      {filteredRecentExams.map((attempt) => {
+                        const modeLabel = formatExamModeLabel(attempt.examMode);
+                        return (
+                          <tr
+                            key={attempt.id}
+                            className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors"
+                          >
+                            <td className="py-3.5 pr-4">
+                              <p className="font-extrabold text-zinc-950 dark:text-white">
+                                {attempt.studentName}
+                              </p>
+                              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                {attempt.studentEmail || 'No email'}
+                              </p>
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                                  {attempt.subject}
+                                </span>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-zinc-100 dark:bg-white/[0.07] border border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
+                                  {modeLabel}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3 font-bold text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
+                              {attempt.classLevel}
+                            </td>
+                            <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border tabular-nums ${getScorePillClass(
+                                  attempt.scorePercentage
+                                )}`}
+                              >
+                                {attempt.scorePercentage}%
+                                {attempt.correctAnswers !== null &&
+                                  attempt.totalQuestions !== null &&
+                                  attempt.totalQuestions > 0 && (
+                                    <span className="ml-1 opacity-80 font-bold">
+                                      ({attempt.correctAnswers}/
+                                      {attempt.totalQuestions})
+                                    </span>
+                                  )}
+                              </span>
+                            </td>
+                            <td className="py-3.5 pl-3 text-right text-zinc-600 dark:text-zinc-400 font-medium tabular-nums whitespace-nowrap">
+                              {formatDateTimeShort(attempt.createdAt)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile & Tablet Cards */}
+                <div className="lg:hidden space-y-3">
+                  {filteredRecentExams.map((attempt) => {
+                    const modeLabel = formatExamModeLabel(attempt.examMode);
+                    return (
+                      <div
+                        key={attempt.id}
+                        className="rounded-2xl bg-zinc-50 dark:bg-[#09090B]/70 border border-zinc-200 dark:border-white/10 p-4 space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-extrabold text-zinc-950 dark:text-white truncate">
+                              {attempt.studentName}
+                            </p>
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                              {attempt.studentEmail || 'No email'}
+                            </p>
+                          </div>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border tabular-nums shrink-0 ${getScorePillClass(
+                              attempt.scorePercentage
+                            )}`}
+                          >
+                            {attempt.scorePercentage}%
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                            {attempt.subject}
+                          </span>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-zinc-200/70 dark:bg-white/[0.07] border border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-300">
+                            {modeLabel}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums pt-1 border-t border-zinc-200 dark:border-white/10">
+                          <span className="font-bold text-zinc-700 dark:text-zinc-300">
+                            {attempt.classLevel}
+                          </span>
+                          <span>{formatDateTimeShort(attempt.createdAt)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </section>
+        )}
       </main>
+
+      {/* =========================================================
+          1-ON-1 DIRECT NOTIFICATION MODAL
+      ========================================================= */}
+      {notifyTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="direct-notify-heading"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+        >
+          <form
+            onSubmit={handleSendDirectNotification}
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/15 p-6 space-y-5 shadow-2xl animate-modal-in"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-400/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Bell className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3
+                    id="direct-notify-heading"
+                    className="text-sm sm:text-base font-extrabold text-zinc-950 dark:text-white leading-snug"
+                  >
+                    Send Notification to {notifyTarget.fullName}
+                  </h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                    {notifyTarget.email || 'Student Account'} ·{' '}
+                    {notifyTarget.classLevel}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={sendingDirectNotify}
+                onClick={() => setNotifyTarget(null)}
+                aria-label="Close direct notification modal"
+                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="direct-notify-title"
+                  className="block text-xs font-extrabold text-zinc-700 dark:text-zinc-300"
+                >
+                  Title
+                </label>
+                <input
+                  id="direct-notify-title"
+                  type="text"
+                  maxLength={120}
+                  required
+                  value={notifyTitle}
+                  onChange={(e) => setNotifyTitle(e.target.value)}
+                  placeholder="Your NaijaPass Pro Pass is Active!"
+                  className="liquid-input w-full px-3.5 py-2.5 rounded-xl text-sm font-bold"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="direct-notify-message"
+                  className="block text-xs font-extrabold text-zinc-700 dark:text-zinc-300"
+                >
+                  Message
+                </label>
+                <textarea
+                  id="direct-notify-message"
+                  rows={4}
+                  maxLength={800}
+                  required
+                  value={notifyMessage}
+                  onChange={(e) => setNotifyMessage(e.target.value)}
+                  placeholder="Write a personal note that will appear right inside this student's Notification Bell..."
+                  className="liquid-input w-full px-3.5 py-2.5 rounded-xl text-sm leading-relaxed resize-y"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={sendingDirectNotify}
+                onClick={() => setNotifyTarget(null)}
+                className="liquid-btn-ghost px-4 py-2.5 rounded-xl text-xs font-extrabold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  sendingDirectNotify ||
+                  !notifyTitle.trim() ||
+                  !notifyMessage.trim()
+                }
+                className="liquid-btn-primary inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-extrabold disabled:opacity-50"
+              >
+                {sendingDirectNotify ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                <span>{sendingDirectNotify ? 'Sending...' : 'Send to Bell'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* =========================================================
           CONFIRMATION MODAL FOR BROADCAST ANNOUNCEMENT

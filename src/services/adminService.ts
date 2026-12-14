@@ -490,3 +490,150 @@ export async function broadcastAdminAnnouncement(params: {
     };
   }
 }
+
+export interface AdminRecentExamRecord {
+  id: string;
+  userId: string | null;
+  studentName: string;
+  studentEmail: string;
+  subject: string;
+  examMode: string;
+  classLevel: string;
+  scorePercentage: number;
+  correctAnswers: number | null;
+  totalQuestions: number | null;
+  createdAt: string;
+}
+
+export async function sendDirectAdminNotification(params: {
+  userId: string;
+  title: string;
+  message: string;
+}): Promise<{ ok: boolean; error: string | null }> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, error: 'Supabase is not configured.' };
+  }
+
+  const cleanTitle = params.title.trim();
+  const cleanMessage = params.message.trim();
+  if (!params.userId || !cleanTitle || !cleanMessage) {
+    return {
+      ok: false,
+      error: 'Student, title, and message are all required.',
+    };
+  }
+
+  try {
+    const { response, sessionExpired, offline } = await executeWithJwtRetry(() =>
+      supabase.rpc('admin_send_direct_notification', {
+        p_user_id: params.userId,
+        p_title: cleanTitle,
+        p_message: cleanMessage,
+      })
+    );
+
+    if (sessionExpired) {
+      return { ok: false, error: 'Session expired. Please sign in again.' };
+    }
+    if (offline || !response) {
+      return {
+        ok: false,
+        error: 'Could not send notification while offline.',
+      };
+    }
+    if (response.error) {
+      return {
+        ok: false,
+        error: extractErrorMessage(
+          response.error,
+          'Could not send notification to student.'
+        ),
+      };
+    }
+
+    return { ok: true, error: null };
+  } catch (err) {
+    return {
+      ok: false,
+      error: extractErrorMessage(err, 'Could not send notification to student.'),
+    };
+  }
+}
+
+export async function fetchAdminRecentExams(limit = 50): Promise<{
+  items: AdminRecentExamRecord[];
+  error: string | null;
+}> {
+  if (!isSupabaseConfigured) {
+    return { items: [], error: 'Supabase is not configured.' };
+  }
+
+  try {
+    const { response, sessionExpired, offline } = await executeWithJwtRetry(() =>
+      supabase.rpc('admin_list_recent_exams', {
+        p_limit: limit,
+      })
+    );
+
+    if (sessionExpired) {
+      return { items: [], error: 'Session expired. Please sign in again.' };
+    }
+    if (offline || !response) {
+      return {
+        items: [],
+        error: 'Unable to load exam activity while offline.',
+      };
+    }
+    if (response.error) {
+      return {
+        items: [],
+        error: extractErrorMessage(
+          response.error,
+          'Could not load recent exam activity.'
+        ),
+      };
+    }
+
+    const rows = Array.isArray(response.data) ? response.data : [];
+    const items: AdminRecentExamRecord[] = rows.map((rawRow, idx) => {
+      const r = (rawRow || {}) as Record<string, unknown>;
+      const rawScore = toSafeNumber(r.score_percentage ?? r.score);
+      const correctRaw = r.correct_answers ?? r.correct_count;
+      const totalRaw = r.total_questions ?? r.question_count;
+
+      return {
+        id: toSafeString(r.id ?? r.attempt_id ?? r.exam_id, `exam-${idx}`),
+        userId: toNullableString(r.user_id),
+        studentName: toSafeString(
+          r.student_name ?? r.full_name ?? r.name,
+          'Student'
+        ),
+        studentEmail: toSafeString(r.student_email ?? r.email),
+        subject: toSafeString(
+          r.primary_subject ?? r.subject ?? r.subjects,
+          'General CBT'
+        ),
+        examMode: toSafeString(r.exam_mode ?? r.mode, 'practice'),
+        classLevel: toSafeString(r.class_level, '—'),
+        scorePercentage: Math.round(rawScore),
+        correctAnswers:
+          correctRaw !== undefined && correctRaw !== null
+            ? toSafeNumber(correctRaw)
+            : null,
+        totalQuestions:
+          totalRaw !== undefined && totalRaw !== null
+            ? toSafeNumber(totalRaw)
+            : null,
+        createdAt: toSafeString(r.created_at ?? r.completed_at),
+      };
+    });
+
+    return { items, error: null };
+  } catch (err) {
+    return {
+      items: [],
+      error: extractErrorMessage(err, 'Could not load recent exam activity.'),
+    };
+  }
+}
+
