@@ -13,6 +13,7 @@ import {
   GraduationCap,
   LogOut,
   MessageCircle,
+  ShieldCheck,
   Trophy,
   X,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ interface SidebarProps {
   studentName?: string;
   classLevel?: string;
   subscriptionTier?: SubscriptionTier;
+  isAdmin?: boolean;
 }
 
 interface NavItemConfig {
@@ -79,6 +81,7 @@ export default function Sidebar({
   studentName,
   classLevel,
   subscriptionTier = 'beta',
+  isAdmin = false,
 }: SidebarProps) {
   const handleNavClick = (id: DashboardNavId) => {
     onSelectTab(id);
@@ -234,6 +237,22 @@ export default function Sidebar({
             Fast reply
           </span>
         </a>
+
+        {isAdmin && (
+          <Link
+            to="/admin"
+            onClick={onCloseMobile}
+            className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/[0.12] hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 hover:text-amber-950 dark:hover:text-amber-200 border border-amber-400/50 dark:border-amber-500/40 text-xs font-extrabold transition-all"
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="truncate">Admin Console</span>
+            </span>
+            <span className="text-[10px] font-bold text-amber-700/80 dark:text-amber-300/80 shrink-0">
+              Private
+            </span>
+          </Link>
+        )}
 
         <Link
           to="/"

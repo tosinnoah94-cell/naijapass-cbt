@@ -29,6 +29,7 @@ import {
   subscribeCloudSyncState,
 } from '../services/cloudSyncService';
 import { notifyAdminSignup } from '../services/adminNotifyClient';
+import { checkIsNaijapassAdmin } from '../services/adminService';
 import { isValidClassLevel } from '../data/curriculumData';
 import type {
   AcademicGoalOption,
@@ -102,6 +103,7 @@ interface AuthContextValue {
   session: Session | null;
   profile: SupabaseStudentProfile | null;
   loading: boolean;
+  isAdmin: boolean;
   syncStatus: CloudSyncStatus;
   lastSyncError: string | null;
   sessionExpiredNotice: string | null;
@@ -327,6 +329,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<SupabaseStudentProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('guest');
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState<
@@ -862,6 +865,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [ensureAndLoadProfile, runCloudHydration]);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (!isSupabaseConfigured || !user) {
+      setIsAdmin(false);
+      return;
+    }
+
+    void checkIsNaijapassAdmin().then((allowed) => {
+      if (!cancelled && isMountedRef.current) {
+        setIsAdmin(allowed === true);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
   const retrySync = useCallback(async (): Promise<void> => {
     if (!isSupabaseConfigured || !user) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -1306,6 +1327,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session,
       profile,
       loading,
+      isAdmin,
       syncStatus,
       lastSyncError,
       sessionExpiredNotice,
@@ -1322,6 +1344,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session,
       profile,
       loading,
+      isAdmin,
       syncStatus,
       lastSyncError,
       sessionExpiredNotice,

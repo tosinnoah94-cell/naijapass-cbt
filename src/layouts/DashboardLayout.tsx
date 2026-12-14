@@ -49,6 +49,7 @@ export default function DashboardLayout({
   const {
     user,
     loading: authLoading,
+    isAdmin,
     syncStatus,
     lastSyncError,
     sessionExpiredNotice,
@@ -102,6 +103,7 @@ export default function DashboardLayout({
         mistakeCount={mistakeCount}
         studentName={student.displayName}
         subscriptionTier={subscriptionTier}
+        isAdmin={isAdmin}
       />
 
       <div className="flex-1 flex flex-col min-w-0">

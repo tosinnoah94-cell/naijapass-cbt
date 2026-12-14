@@ -7,6 +7,7 @@ import { ThemeProvider } from './context/ThemeContext';
 const Home = lazy(() => import('./pages/Home'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const ExamEngine = lazy(() => import('./pages/ExamEngine'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 export default function App() {
@@ -36,6 +37,9 @@ export default function App() {
             {/* Student Dashboard */}
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/dashboard/*" element={<Dashboard />} />
+
+            {/* Private Admin Console */}
+            <Route path="/admin" element={<AdminDashboard />} />
 
             {/* Fallback 404 Route */}
             <Route path="*" element={<NotFound />} />
