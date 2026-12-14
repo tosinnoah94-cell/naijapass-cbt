@@ -22,8 +22,21 @@ import {
   Trophy,
   X,
   WifiOff,
+  Crown,
+  Lightbulb,
+  Zap,
+  ArrowRight,
+  BookOpen,
 } from 'lucide-react';
-import { CBTQuestion, CBTOptionKey, CBTSubjectId } from '../../types';
+import {
+  AdaptiveDrillMeta,
+  AdaptiveDrillType,
+  CBTQuestion,
+  CBTOptionKey,
+  CBTSubjectId,
+  ClassLevelId,
+  ExamMode,
+} from '../../types';
 import {
   explainQuestionWithGeminiTeacher,
   GeminiQuestionExplanation,
@@ -37,6 +50,19 @@ import ShareScoreCardModal from '../ShareScoreCardModal';
 import BackButton from '../BackButton';
 import type { ScoreCardData } from '../../utils/scoreCardCanvas';
 
+export interface AdaptiveDrillLaunchSpec {
+  type: AdaptiveDrillType;
+  label: string;
+  subject: CBTSubjectId;
+  classLevel: ClassLevelId;
+  targetTopics: string[];
+  questionCount: number;
+  mode: ExamMode;
+  allowHints: boolean;
+  exactDurationSeconds?: number;
+  targetDifficulty: 'easy_medium' | 'hard' | 'mixed';
+}
+
 interface ExamResultsProps {
   selectedSubjects: CBTSubjectId[];
   questions: CBTQuestion[];
@@ -45,6 +71,8 @@ interface ExamResultsProps {
   timeSpentSeconds: number;
   isUtmeMock?: boolean;
   savedOfflinePendingSync?: boolean;
+  adaptiveDrill?: AdaptiveDrillMeta | null;
+  onLaunchAdaptiveDrill?: (spec: AdaptiveDrillLaunchSpec) => void;
   onRetake: () => void;
   onReconfigure: () => void;
 }
@@ -82,6 +110,8 @@ export default function ExamResults({
   timeSpentSeconds,
   isUtmeMock = false,
   savedOfflinePendingSync = false,
+  adaptiveDrill = null,
+  onLaunchAdaptiveDrill,
   onRetake,
   onReconfigure,
 }: ExamResultsProps) {
@@ -471,6 +501,37 @@ export default function ExamResults({
       });
   }, [questions, answers, reviewFilter, subjectFilter, topicFilter]);
 
+  const isChiefExaminerDistinction =
+    adaptiveDrill?.type === 'chief_examiner' && percentage >= 80;
+
+  // Derive top weak topics (grouped by primary weak subject) for adaptive drills
+  const adaptiveTargetContext = useMemo(() => {
+    const primaryWeak = weakTopics[0] || topicBreakdown[topicBreakdown.length - 1];
+    const targetSubject: CBTSubjectId =
+      primaryWeak?.subject || selectedSubjects[0] || 'Use of English';
+    const subjectWeakTopics = weakTopics
+      .filter((t) => t.subject === targetSubject)
+      .slice(0, 2);
+    const fallbackTopics =
+      subjectWeakTopics.length > 0
+        ? subjectWeakTopics
+        : primaryWeak
+        ? [primaryWeak]
+        : [];
+    const challengeSubject: CBTSubjectId =
+      selectedSubjects[0] || targetSubject;
+
+    return {
+      targetSubject,
+      challengeSubject,
+      focusTopics: fallbackTopics,
+      focusTopicNames: fallbackTopics.map((t) => t.topic),
+      focusShortNames: fallbackTopics.map(
+        (t) => t.topic.split(':')[0].split(',')[0].trim()
+      ),
+    };
+  }, [weakTopics, topicBreakdown, selectedSubjects]);
+
   return (
     <div className="max-w-5xl mx-auto space-y-8">
       {/* Top-Left Back to Dashboard Bar */}
@@ -487,10 +548,20 @@ export default function ExamResults({
       </div>
 
       {/* Top Score Summary Banner */}
-      <div className="liquid-glass-elevated relative overflow-hidden rounded-3xl p-6 sm:p-8 border-emerald-300 dark:border-emerald-500/20 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div
+        className={`liquid-glass-elevated relative overflow-hidden rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 ${
+          isChiefExaminerDistinction
+            ? 'border-amber-400/75 dark:border-amber-500/45 shadow-glow-gold'
+            : 'border-emerald-300 dark:border-emerald-500/20'
+        }`}
+      >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-emerald-50 dark:bg-emerald-500/15 blur-3xl"
+          className={`pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl ${
+            isChiefExaminerDistinction
+              ? 'bg-amber-400/20 dark:bg-amber-500/20'
+              : 'bg-emerald-50 dark:bg-emerald-500/15'
+          }`}
         />
         <div className="relative space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -499,12 +570,23 @@ export default function ExamResults({
                 <>
                   <Trophy className="w-4 h-4" /> Official JAMB UTME 4-Subject Mock Report
                 </>
+              ) : adaptiveDrill ? (
+                <>
+                  <Sparkles className="w-4 h-4" /> {adaptiveDrill.label} ({activeClassLevel})
+                </>
               ) : (
                 <>
                   <Award className="w-4 h-4" /> Official NaijaPass CBT Assessment Summary ({activeClassLevel})
                 </>
               )}
             </span>
+
+            {isChiefExaminerDistinction && (
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-500 text-[#09090B] border border-amber-300 text-xs font-extrabold shadow-glow-gold">
+                <Crown className="w-3.5 h-3.5 shrink-0" />
+                <span>Distinction Cleared</span>
+              </span>
+            )}
 
             {(savedOfflinePendingSync ||
               (typeof navigator !== 'undefined' && navigator.onLine === false)) && (
@@ -515,7 +597,13 @@ export default function ExamResults({
             )}
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-white tracking-tight">
-            {isUtmeMock ? 'UTME Mock Examination Completed' : 'Examination Completed'}
+            {isChiefExaminerDistinction
+              ? 'Chief Examiner Distinction Cleared!'
+              : isUtmeMock
+              ? 'UTME Mock Examination Completed'
+              : adaptiveDrill
+              ? `${adaptiveDrill.label} Completed`
+              : 'Examination Completed'}
           </h1>
           <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 max-w-xl leading-relaxed">
             Subjects Tested:{' '}
@@ -523,9 +611,11 @@ export default function ExamResults({
               {selectedSubjects.join(', ')}
             </strong>
             .{' '}
-            {isUtmeMock
+            {isChiefExaminerDistinction
+              ? 'You conquered 10 high-intensity Hard questions under strict 45s/question exam pressure with 80%+ accuracy.'
+              : isUtmeMock
               ? 'Each subject has been scored out of 100 and summed to compute your JAMB UTME aggregate out of 400.'
-              : 'Review your topic-level diagnostic analytics, strengths, and personalized study recommendations below.'}
+              : 'Review your adaptive next step, topic-level diagnostic analytics, and personalized study recommendations below.'}
           </p>
         </div>
 
@@ -570,19 +660,270 @@ export default function ExamResults({
                 <p className="text-xs text-zinc-700 dark:text-zinc-300 mt-1">Questions Correct</p>
               </div>
 
-              <div className="bg-emerald-600 dark:bg-emerald-500 border border-emerald-700 dark:border-emerald-400/50 rounded-2xl p-5 text-center min-w-[140px] shadow-glow-emerald">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-50 dark:text-[#02130C]/80">
+              <div
+                className={`rounded-2xl p-5 text-center min-w-[140px] ${
+                  isChiefExaminerDistinction
+                    ? 'bg-amber-500 border border-amber-300 shadow-glow-gold'
+                    : 'bg-emerald-600 dark:bg-emerald-500 border border-emerald-700 dark:border-emerald-400/50 shadow-glow-emerald'
+                }`}
+              >
+                <p
+                  className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                    isChiefExaminerDistinction
+                      ? 'text-[#09090B]/80'
+                      : 'text-emerald-50 dark:text-[#02130C]/80'
+                  }`}
+                >
                   Overall Score
                 </p>
-                <p className="text-3xl sm:text-4xl font-extrabold mt-1 text-white dark:text-[#02130C] tabular-nums">
+                <p
+                  className={`text-3xl sm:text-4xl font-extrabold mt-1 tabular-nums ${
+                    isChiefExaminerDistinction
+                      ? 'text-[#09090B]'
+                      : 'text-white dark:text-[#02130C]'
+                  }`}
+                >
                   {percentage}%
                 </p>
-                <p className="text-xs font-semibold text-emerald-50/95 dark:text-[#02130C]/80 mt-1">Accuracy Rate</p>
+                <p
+                  className={`text-xs font-semibold mt-1 ${
+                    isChiefExaminerDistinction
+                      ? 'text-[#09090B]/80'
+                      : 'text-emerald-50/95 dark:text-[#02130C]/80'
+                  }`}
+                >
+                  {isChiefExaminerDistinction ? 'Distinction' : 'Accuracy Rate'}
+                </p>
               </div>
             </>
           )}
         </div>
       </div>
+
+      {/* ADAPTIVE POST-EXAM "RECOMMENDED NEXT STEP" CARD */}
+      {onLaunchAdaptiveDrill && (
+        <section
+          aria-label="Recommended Next Step"
+          className={`liquid-glass-elevated relative overflow-hidden rounded-3xl p-6 sm:p-7 border ${
+            percentage < 50
+              ? 'border-amber-400/60 dark:border-amber-500/40'
+              : percentage < 85
+              ? 'border-emerald-400/60 dark:border-emerald-500/40'
+              : 'border-amber-400/75 dark:border-amber-500/50 shadow-glow-gold'
+          }`}
+        >
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute -bottom-20 -right-20 w-64 h-64 rounded-full blur-3xl ${
+              percentage < 50
+                ? 'bg-amber-400/15 dark:bg-amber-500/12'
+                : percentage < 85
+                ? 'bg-emerald-400/15 dark:bg-emerald-500/12'
+                : 'bg-amber-400/20 dark:bg-amber-500/18'
+            }`}
+          />
+
+          {percentage < 50 ? (
+            <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              <div className="space-y-2.5 max-w-2xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-400/70 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold uppercase tracking-wider">
+                    <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                    <span>Recommended Next Step • Foundation Builder Drill</span>
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold">
+                    Easy / Medium • Untimed • Hints Enabled
+                  </span>
+                </div>
+
+                <h2 className="text-lg sm:text-xl font-extrabold text-zinc-950 dark:text-white">
+                  Rebuild Core Mastery in{' '}
+                  {adaptiveTargetContext.focusShortNames.length > 0
+                    ? adaptiveTargetContext.focusShortNames.join(' & ')
+                    : adaptiveTargetContext.targetSubject}
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                  {adaptiveTargetContext.focusShortNames.length > 0 ? (
+                    <>
+                      Your score dipped primarily on{' '}
+                      <strong className="text-zinc-950 dark:text-white">
+                        {adaptiveTargetContext.focusShortNames.join(' and ')}
+                      </strong>{' '}
+                      in {adaptiveTargetContext.targetSubject}. Take a relaxed 10-question
+                      Foundation Builder drill with optional concept hints to lock in the
+                      core rules before retaking a timed exam.
+                    </>
+                  ) : (
+                    <>
+                      Strengthen your core principles in{' '}
+                      <strong className="text-zinc-950 dark:text-white">
+                        {adaptiveTargetContext.targetSubject}
+                      </strong>{' '}
+                      with a relaxed 10-question Easy/Medium drill featuring non-spoiler
+                      concept hints on every question.
+                    </>
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLaunchAdaptiveDrill({
+                      type: 'foundation_builder',
+                      label: 'Foundation Builder Drill',
+                      subject: adaptiveTargetContext.targetSubject,
+                      classLevel: activeClassLevel,
+                      targetTopics: adaptiveTargetContext.focusTopicNames,
+                      questionCount: 10,
+                      mode: 'practice',
+                      allowHints: true,
+                      targetDifficulty: 'easy_medium',
+                    })
+                  }
+                  className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
+                >
+                  <Lightbulb className="w-4 h-4 shrink-0" />
+                  <span>Start Foundation Builder (10 Qs)</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              </div>
+            </div>
+          ) : percentage < 85 ? (
+            <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              <div className="space-y-2.5 max-w-2xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-400/60 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold uppercase tracking-wider">
+                    <Target className="w-3.5 h-3.5 shrink-0" />
+                    <span>Recommended Next Step • Targeted Gap Closer</span>
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/12 text-zinc-700 dark:text-zinc-300 text-[11px] font-bold tabular-nums">
+                    Score {percentage}% → Push to 85%+
+                  </span>
+                </div>
+
+                <h2 className="text-lg sm:text-xl font-extrabold text-zinc-950 dark:text-white">
+                  Close Your Remaining Gaps in{' '}
+                  {adaptiveTargetContext.focusShortNames.length > 0
+                    ? adaptiveTargetContext.focusShortNames.join(' & ')
+                    : adaptiveTargetContext.targetSubject}
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                  You&apos;re close to distinction! Fixing your top missed{' '}
+                  {adaptiveTargetContext.focusShortNames.length > 1 ? 'topics' : 'topic'}{' '}
+                  will push you past 85% and unlock the Gold Chief Examiner Challenge.
+                </p>
+
+                {adaptiveTargetContext.focusTopics.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {adaptiveTargetContext.focusTopics.map((ft) => (
+                      <span
+                        key={ft.key}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/12 text-xs font-bold text-zinc-800 dark:text-zinc-200 tabular-nums"
+                      >
+                        <span>{ft.topic.split(':')[0].trim()}</span>
+                        <span className="text-amber-700 dark:text-amber-400 font-extrabold">
+                          ({ft.accuracyPercentage}%)
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleLaunchStudyAssistantForTopic(
+                      adaptiveTargetContext.focusTopics[0]
+                    )
+                  }
+                  className="liquid-btn-ghost inline-flex items-center gap-2 px-4 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
+                >
+                  <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>Review in Study Assistant</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLaunchAdaptiveDrill({
+                      type: 'gap_closer',
+                      label: 'Targeted Gap Closer',
+                      subject: adaptiveTargetContext.targetSubject,
+                      classLevel: activeClassLevel,
+                      targetTopics: adaptiveTargetContext.focusTopicNames,
+                      questionCount: 10,
+                      mode: 'practice',
+                      allowHints: false,
+                      targetDifficulty: 'mixed',
+                    })
+                  }
+                  className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
+                >
+                  <Zap className="w-4 h-4 shrink-0" />
+                  <span>Retry Weak Topics (10 Qs)</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              <div className="space-y-2.5 max-w-2xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-500/20 border border-amber-400/75 dark:border-amber-500/45 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold uppercase tracking-wider">
+                    <Crown className="w-3.5 h-3.5 shrink-0" />
+                    <span>Recommended Next Step • Chief Examiner Challenge</span>
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/12 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold tabular-nums">
+                    100% Hard • 45s / Question • No Hints
+                  </span>
+                </div>
+
+                <h2 className="text-lg sm:text-xl font-extrabold text-zinc-950 dark:text-white">
+                  {isChiefExaminerDistinction
+                    ? `Distinction Cleared in ${adaptiveTargetContext.challengeSubject}! Ready for Round 2?`
+                    : `You Scored ${percentage}% — Unlock the Chief Examiner Challenge`}
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                  Test your exam readiness under peak WAEC/JAMB pressure: 10 tough{' '}
+                  <strong className="text-zinc-950 dark:text-white">
+                    {adaptiveTargetContext.challengeSubject}
+                  </strong>{' '}
+                  questions in <strong className="text-zinc-950 dark:text-white">7m 30s</strong>{' '}
+                  with zero hints. Score <strong className="text-amber-700 dark:text-amber-300">≥ 80%</strong> to earn the Gold{' '}
+                  <strong className="text-amber-700 dark:text-amber-300">Distinction Cleared</strong> badge.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLaunchAdaptiveDrill({
+                      type: 'chief_examiner',
+                      label: 'Chief Examiner Challenge',
+                      subject: adaptiveTargetContext.challengeSubject,
+                      classLevel: activeClassLevel,
+                      targetTopics: [],
+                      questionCount: 10,
+                      mode: 'timed_mock',
+                      allowHints: false,
+                      exactDurationSeconds: 450,
+                      targetDifficulty: 'hard',
+                    })
+                  }
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#09090B] border border-amber-300 text-xs sm:text-sm font-extrabold shadow-glow-gold transition-all"
+                >
+                  <Crown className="w-4 h-4 shrink-0" />
+                  <span>Accept Chief Examiner Challenge (10 Hard Qs)</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 4 Core Automatic Marking Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

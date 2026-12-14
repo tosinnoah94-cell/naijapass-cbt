@@ -56,11 +56,50 @@ export function calculateUtmeScoreBreakdown(
   return { subjectScores, aggregateScore };
 }
 
+const MASTERY_TIER_ORDER: TopicMasteryTier[] = [
+  'Beginner',
+  'Improving',
+  'Proficient',
+  'Mastered',
+];
+
 function classifyMasteryTier(accuracyPercentage: number): TopicMasteryTier {
   if (accuracyPercentage >= 85) return 'Mastered';
   if (accuracyPercentage >= 65) return 'Proficient';
   if (accuracyPercentage >= 45) return 'Improving';
   return 'Beginner';
+}
+
+function getTierRank(tier: TopicMasteryTier): number {
+  const idx = MASTERY_TIER_ORDER.indexOf(tier);
+  return idx >= 0 ? idx : 0;
+}
+
+function promoteMasteryTier(current: TopicMasteryTier): TopicMasteryTier {
+  const idx = getTierRank(current);
+  if (idx >= MASTERY_TIER_ORDER.length - 1) return 'Mastered';
+  return MASTERY_TIER_ORDER[idx + 1];
+}
+
+function getTierFloorAccuracy(tier: TopicMasteryTier): number {
+  switch (tier) {
+    case 'Mastered':
+      return 90;
+    case 'Proficient':
+      return 75;
+    case 'Improving':
+      return 55;
+    default:
+      return 0;
+  }
+}
+
+export function getDaysSinceIso(iso?: string | null): number | null {
+  if (!iso) return null;
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return null;
+  const diffMs = Math.max(0, Date.now() - ts);
+  return Math.floor(diffMs / 86400000);
 }
 
 function formatShortDate(date: Date): string {
@@ -137,11 +176,12 @@ export function recordCompletedExamSession(params: {
     : null;
 
   const now = new Date();
+  const nowIso = now.toISOString();
   const snapshots = Array.from(topicMap.values());
 
   const newRecord: CompletedExamRecord = {
     id: `exam-${now.getTime()}`,
-    timestampIso: now.toISOString(),
+    timestampIso: nowIso,
     dateLabel: formatShortDate(now),
     classLevel,
     subjects: selectedSubjects,
@@ -170,14 +210,20 @@ export function recordCompletedExamSession(params: {
   storageService.appendExamRecord(newRecord);
   storageService.captureExamMistakes(questions, answers);
 
+  const existingRecoveryKeys = new Set(
+    storageService.getTopicRecoveryRecords().map((r) => r.key)
+  );
+
   snapshots.forEach((snap) => {
-    if (snap.accuracy < 70) {
+    const key = `${snap.subject}::${snap.topic}`;
+    if (snap.accuracy < 70 || existingRecoveryKeys.has(key)) {
       storageService.upsertTopicRecoveryProgress({
         classLevel,
         subject: snap.subject,
         topic: snap.topic,
         initialWeakAccuracy: snap.accuracy,
         currentAccuracy: snap.accuracy,
+        lastPracticedAt: nowIso,
       });
     }
   });
@@ -187,6 +233,19 @@ export function recordCompletedExamSession(params: {
   return newRecord;
 }
 
+export interface TopicMasteryCheckResult {
+  scorePercentage: number;
+  correctCount: number;
+  totalCount: number;
+  passed: boolean;
+  previousTier: TopicMasteryTier;
+  newTier: TopicMasteryTier;
+  tierUpgraded: boolean;
+  newCumulativeAccuracy: number;
+  resolvedMistakesCount: number;
+  recoveryRecord: TopicRecoveryRecord;
+}
+
 export function recordTopicMasteryCheckSession(params: {
   classLevel: ClassLevelId;
   subject: CBTSubjectId;
@@ -194,16 +253,8 @@ export function recordTopicMasteryCheckSession(params: {
   questions: CBTQuestion[];
   answers: Record<string, CBTOptionKey>;
   initialWeakAccuracy?: number;
-}): {
-  scorePercentage: number;
-  correctCount: number;
-  totalCount: number;
-  passed: boolean;
-  previousTier: TopicMasteryTier;
-  newTier: TopicMasteryTier;
-  newCumulativeAccuracy: number;
-  recoveryRecord: TopicRecoveryRecord;
-} {
+  skipMistakeCapture?: boolean;
+}): TopicMasteryCheckResult {
   const {
     classLevel,
     subject,
@@ -211,6 +262,7 @@ export function recordTopicMasteryCheckSession(params: {
     questions,
     answers,
     initialWeakAccuracy,
+    skipMistakeCapture = false,
   } = params;
 
   const totalCount = questions.length;
@@ -237,17 +289,28 @@ export function recordTopicMasteryCheckSession(params: {
 
   const beforeReport = buildStudentGrowthReport();
   const topicKey = `${subject}::${topic}`;
-  const existingMastery = beforeReport.topicMasteryList.find(
-    (t) => t.key === topicKey
-  );
+  const normTopic = topic.trim().toLowerCase();
+  const shortNormTopic = normTopic.split(':')[0].split(',')[0].trim();
+
+  const existingMastery = beforeReport.topicMasteryList.find((t) => {
+    if (t.key === topicKey) return true;
+    if (t.subject.toLowerCase() !== subject.toLowerCase()) return false;
+    const tShort = t.topic.trim().toLowerCase().split(':')[0].split(',')[0].trim();
+    return tShort === shortNormTopic && shortNormTopic.length >= 4;
+  });
+
   const previousTier: TopicMasteryTier =
     existingMastery?.masteryTier || 'Beginner';
 
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  let resolvedMistakesCount = 0;
+
   if (passed) {
-    const now = new Date();
     const masteryRecord: CompletedExamRecord = {
       id: `mastery-${now.getTime()}`,
-      timestampIso: now.toISOString(),
+      timestampIso: nowIso,
       dateLabel: formatShortDate(now),
       classLevel,
       subjects: [subject],
@@ -270,6 +333,9 @@ export function recordTopicMasteryCheckSession(params: {
       ],
     };
     storageService.appendExamRecord(masteryRecord);
+    resolvedMistakesCount = storageService.resolveTopicMistakes(subject, topic);
+  } else if (!skipMistakeCapture) {
+    storageService.captureExamMistakes(questions, answers);
   }
 
   const afterReport = buildStudentGrowthReport();
@@ -279,21 +345,35 @@ export function recordTopicMasteryCheckSession(params: {
 
   const rawCumulativeAccuracy =
     updatedMastery?.accuracyPercentage ?? scorePercentage;
-  const boostedAccuracy = passed
-    ? Math.max(rawCumulativeAccuracy, scorePercentage >= 100 ? 86 : 75)
-    : rawCumulativeAccuracy;
 
-  const newTier = classifyMasteryTier(boostedAccuracy);
+  const newTier: TopicMasteryTier = passed
+    ? promoteMasteryTier(previousTier)
+    : previousTier;
+
+  const tierFloor = getTierFloorAccuracy(newTier);
+  const boostedAccuracy = passed
+    ? Math.min(100, Math.max(rawCumulativeAccuracy, tierFloor))
+    : rawCumulativeAccuracy;
 
   const recoveryRecord = storageService.upsertTopicRecoveryProgress({
     classLevel,
     subject,
     topic,
-    initialWeakAccuracy,
+    initialWeakAccuracy:
+      initialWeakAccuracy ?? existingMastery?.accuracyPercentage ?? scorePercentage,
     currentAccuracy: boostedAccuracy,
     masteryCheckScore: scorePercentage,
     passedMasteryCheck: passed,
+    promotedTier: passed ? newTier : undefined,
+    lastPracticedAt: nowIso,
+    forceStatus: passed
+      ? newTier === 'Mastered'
+        ? 'Mastered'
+        : 'Improved'
+      : 'Recovering',
   });
+
+  buildStudentGrowthReport();
 
   return {
     scorePercentage,
@@ -302,7 +382,9 @@ export function recordTopicMasteryCheckSession(params: {
     passed,
     previousTier,
     newTier,
+    tierUpgraded: passed && getTierRank(newTier) > getTierRank(previousTier),
     newCumulativeAccuracy: boostedAccuracy,
+    resolvedMistakesCount,
     recoveryRecord,
   };
 }
@@ -384,6 +466,7 @@ export function buildStudentGrowthReport(): StudentGrowthReport {
       correctAnswers: number;
       totalQuestions: number;
       sessionAccuracies: number[];
+      lastPracticedAt: string | null;
     }
   >();
 
@@ -415,12 +498,19 @@ export function buildStudentGrowthReport(): StudentGrowthReport {
         correctAnswers: 0,
         totalQuestions: 0,
         sessionAccuracies: [],
+        lastPracticedAt: null,
       };
       tEntry.attemptsCount += 1;
       tEntry.questionsAnswered += snap.attempted;
       tEntry.correctAnswers += snap.correct;
       tEntry.totalQuestions += snap.total;
       tEntry.sessionAccuracies.push(snap.accuracy);
+      if (
+        !tEntry.lastPracticedAt ||
+        (exam.timestampIso && exam.timestampIso > tEntry.lastPracticedAt)
+      ) {
+        tEntry.lastPracticedAt = exam.timestampIso;
+      }
       topicHistoryMap.set(key, tEntry);
     });
   });
@@ -438,41 +528,101 @@ export function buildStudentGrowthReport(): StudentGrowthReport {
     }))
     .sort((a, b) => b.averageScorePercentage - a.averageScorePercentage);
 
-  const topicMasteryList: TopicMasteryRecord[] = Array.from(
-    topicHistoryMap.entries()
-  )
-    .map(([key, t]) => {
-      const accuracyPercentage =
-        t.totalQuestions > 0
-          ? Math.round((t.correctAnswers / t.totalQuestions) * 100)
-          : 0;
-      const len = t.sessionAccuracies.length;
-      const previousAccuracyPercentage =
-        len >= 2 ? t.sessionAccuracies[len - 2] : null;
-      const latestSessionAccuracy =
-        len >= 1 ? t.sessionAccuracies[len - 1] : accuracyPercentage;
-      const improvementDelta =
-        previousAccuracyPercentage !== null
-          ? latestSessionAccuracy - previousAccuracyPercentage
-          : null;
-
-      return {
-        key,
-        subject: t.subject,
-        topic: t.topic,
-        attemptsCount: t.attemptsCount,
-        questionsAnswered: t.questionsAnswered,
-        correctAnswers: t.correctAnswers,
-        totalQuestions: t.totalQuestions,
-        accuracyPercentage,
-        previousAccuracyPercentage,
-        improvementDelta,
-        masteryTier: classifyMasteryTier(accuracyPercentage),
-      };
-    })
-    .sort((a, b) => b.accuracyPercentage - a.accuracyPercentage);
-
   const topicRecoveryList = storageService.getTopicRecoveryRecords();
+  const recoveryByKey = new Map<string, TopicRecoveryRecord>();
+  topicRecoveryList.forEach((rec) => {
+    recoveryByKey.set(rec.key, rec);
+  });
+
+  const topicMasteryMap = new Map<string, TopicMasteryRecord>();
+
+  Array.from(topicHistoryMap.entries()).forEach(([key, t]) => {
+    const rawAccuracy =
+      t.totalQuestions > 0
+        ? Math.round((t.correctAnswers / t.totalQuestions) * 100)
+        : 0;
+    const len = t.sessionAccuracies.length;
+    const previousAccuracyPercentage =
+      len >= 2 ? t.sessionAccuracies[len - 2] : null;
+    const latestSessionAccuracy =
+      len >= 1 ? t.sessionAccuracies[len - 1] : rawAccuracy;
+    const improvementDelta =
+      previousAccuracyPercentage !== null
+        ? latestSessionAccuracy - previousAccuracyPercentage
+        : null;
+
+    const recovery = recoveryByKey.get(key);
+    let masteryTier = classifyMasteryTier(rawAccuracy);
+    let accuracyPercentage = rawAccuracy;
+
+    if (
+      recovery?.promotedTier &&
+      getTierRank(recovery.promotedTier) > getTierRank(masteryTier)
+    ) {
+      masteryTier = recovery.promotedTier;
+      accuracyPercentage = Math.max(
+        accuracyPercentage,
+        recovery.currentAccuracy,
+        getTierFloorAccuracy(recovery.promotedTier)
+      );
+    }
+
+    const recoveryLastIso = recovery?.lastPracticedAt || recovery?.updatedAtIso || null;
+    const lastPracticedAt =
+      recoveryLastIso &&
+      (!t.lastPracticedAt || recoveryLastIso > t.lastPracticedAt)
+        ? recoveryLastIso
+        : t.lastPracticedAt;
+
+    topicMasteryMap.set(key, {
+      key,
+      subject: t.subject,
+      topic: t.topic,
+      attemptsCount: t.attemptsCount,
+      questionsAnswered: t.questionsAnswered,
+      correctAnswers: t.correctAnswers,
+      totalQuestions: t.totalQuestions,
+      accuracyPercentage,
+      previousAccuracyPercentage,
+      improvementDelta,
+      masteryTier,
+      lastPracticedAt,
+      daysSinceLastPracticed: getDaysSinceIso(lastPracticedAt),
+      recoveryStatus: recovery?.status ?? null,
+    });
+  });
+
+  // Include topics promoted or tracked via Study Assistant Mastery Checks even if not yet in examHistory
+  topicRecoveryList.forEach((rec) => {
+    if (topicMasteryMap.has(rec.key)) return;
+    const lastPracticedAt = rec.lastPracticedAt || rec.updatedAtIso || null;
+    const masteryTier =
+      rec.promotedTier || classifyMasteryTier(rec.currentAccuracy);
+    const accuracyPercentage = Math.max(
+      rec.currentAccuracy,
+      getTierFloorAccuracy(masteryTier)
+    );
+    topicMasteryMap.set(rec.key, {
+      key: rec.key,
+      subject: rec.subject,
+      topic: rec.topic,
+      attemptsCount: Math.max(1, rec.masteryChecksCompleted),
+      questionsAnswered: Math.max(5, rec.masteryChecksCompleted * 5),
+      correctAnswers: Math.round((accuracyPercentage / 100) * 5),
+      totalQuestions: 5,
+      accuracyPercentage,
+      previousAccuracyPercentage: rec.initialWeakAccuracy,
+      improvementDelta: accuracyPercentage - rec.initialWeakAccuracy,
+      masteryTier,
+      lastPracticedAt,
+      daysSinceLastPracticed: getDaysSinceIso(lastPracticedAt),
+      recoveryStatus: rec.status,
+    });
+  });
+
+  const topicMasteryList: TopicMasteryRecord[] = Array.from(
+    topicMasteryMap.values()
+  ).sort((a, b) => b.accuracyPercentage - a.accuracyPercentage);
 
   const strongAreas = topicMasteryList.filter(
     (t) => t.accuracyPercentage >= 65

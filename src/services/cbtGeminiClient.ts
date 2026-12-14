@@ -86,12 +86,35 @@ function normalizeStem(text: string): string {
     .trim();
 }
 
+export type DrillDifficultyFilter = 'easy_medium' | 'hard' | 'mixed';
+
+function prioritizeByDifficulty(
+  questions: CBTQuestion[],
+  difficultyFilter?: DrillDifficultyFilter
+): CBTQuestion[] {
+  if (!difficultyFilter || difficultyFilter === 'mixed') {
+    return questions;
+  }
+  if (difficultyFilter === 'easy_medium') {
+    const easy = questions.filter((q) => q.difficulty === 'easy');
+    const medium = questions.filter((q) => q.difficulty === 'medium');
+    const hard = questions.filter((q) => q.difficulty === 'hard');
+    return [...easy, ...medium, ...hard];
+  }
+  // 'hard' — Chief Examiner Challenge prioritizes hard questions first
+  const hard = questions.filter((q) => q.difficulty === 'hard');
+  const medium = questions.filter((q) => q.difficulty === 'medium');
+  const easy = questions.filter((q) => q.difficulty === 'easy');
+  return [...hard, ...medium, ...easy];
+}
+
 export function buildShuffledFallbackExam(params: {
   classLevel: ClassLevelId;
   selectedSubjects: CBTSubjectId[];
   questionCount: number;
   selectedTopics?: Record<CBTSubjectId, string[]>;
   excludeNormalizedStems?: Set<string>;
+  difficultyFilter?: DrillDifficultyFilter;
 }): CBTQuestion[] {
   const {
     classLevel,
@@ -99,13 +122,14 @@ export function buildShuffledFallbackExam(params: {
     questionCount,
     selectedTopics,
     excludeNormalizedStems,
+    difficultyFilter,
   } = params;
 
-  // Request a slightly larger sample so we can prefer unseen stems first
+  // Request a larger sample so we can prefer unseen stems and matching difficulty first
   const oversampled = getQuestionsForConfiguration(
     classLevel,
     selectedSubjects,
-    Math.max(questionCount * 2, questionCount + 20),
+    Math.max(questionCount * 3, questionCount + 30),
     selectedTopics
   );
 
@@ -139,13 +163,19 @@ export function buildShuffledFallbackExam(params: {
     if (remainder > 0) remainder -= 1;
 
     const subjectPool = bySubject[subject] || [];
-    const unseen = fisherYatesShuffle(
-      subjectPool.filter((q) => !recentSet.has(normalizeStem(q.questionText)))
+    const unseen = prioritizeByDifficulty(
+      fisherYatesShuffle(
+        subjectPool.filter((q) => !recentSet.has(normalizeStem(q.questionText)))
+      ),
+      difficultyFilter
     );
-    const seen = fisherYatesShuffle(
-      subjectPool.filter((q) => recentSet.has(normalizeStem(q.questionText)))
+    const seen = prioritizeByDifficulty(
+      fisherYatesShuffle(
+        subjectPool.filter((q) => recentSet.has(normalizeStem(q.questionText)))
+      ),
+      difficultyFilter
     );
-    const ordered = [...unseen, ...seen];
+    const ordered = prioritizeByDifficulty([...unseen, ...seen], difficultyFilter);
 
     for (let i = 0; i < ordered.length && target > 0; i += 1) {
       const q = ordered[i];
@@ -271,6 +301,7 @@ export async function generateDynamicCBTExam(params: {
   selectedSubjects: CBTSubjectId[];
   selectedTopics?: Record<CBTSubjectId, string[]>;
   questionCount: number;
+  difficultyFilter?: DrillDifficultyFilter;
   onProgress?: (message: string) => void;
 }): Promise<DynamicCbtGenerationResult> {
   const {
@@ -278,11 +309,18 @@ export async function generateDynamicCBTExam(params: {
     selectedSubjects,
     selectedTopics,
     questionCount,
+    difficultyFilter,
     onProgress,
   } = params;
 
   const sessionSeed = createUniqueSessionSeed();
-  const aiTargetTotal = Math.min(questionCount, MAX_TOTAL_AI_QUESTIONS);
+  // Oversample slightly when filtering by difficulty so we have enough matching questions
+  const oversampleBuffer =
+    difficultyFilter === 'hard' || difficultyFilter === 'easy_medium' ? 8 : 0;
+  const aiTargetTotal = Math.min(
+    questionCount + oversampleBuffer,
+    MAX_TOTAL_AI_QUESTIONS
+  );
   const excludeBySubject = storageService.getSeenQuestionStemsForSubjects(
     selectedSubjects,
     40
@@ -348,9 +386,11 @@ export async function generateDynamicCBTExam(params: {
   // Reorder sequentially by selectedSubjects so ExamHeader ranges stay cleanly grouped
   const orderedAiQuestions: CBTQuestion[] = [];
   selectedSubjects.forEach((sub) => {
-    collectedQuestions.forEach((q) => {
-      if (q.subject === sub) orderedAiQuestions.push(q);
-    });
+    const subQuestions = prioritizeByDifficulty(
+      collectedQuestions.filter((q) => q.subject === sub),
+      difficultyFilter
+    );
+    orderedAiQuestions.push(...subQuestions);
   });
 
   // Case 1: Full Gemini exam succeeded cleanly
@@ -373,6 +413,7 @@ export async function generateDynamicCBTExam(params: {
       questionCount: needed,
       selectedTopics,
       excludeNormalizedStems: seenNormalizedInPaper,
+      difficultyFilter,
     });
 
     // Group sequentially by subject
@@ -402,6 +443,7 @@ export async function generateDynamicCBTExam(params: {
     selectedSubjects,
     questionCount,
     selectedTopics,
+    difficultyFilter,
   });
 
   storageService.recordSeenQuestionStems(fallbackPaper);

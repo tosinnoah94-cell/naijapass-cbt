@@ -22,6 +22,7 @@ import {
   Edit3,
   Mail,
   MessageCircle,
+  Zap,
 } from 'lucide-react';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { getSupportContacts } from '../utils/supportConfig';
@@ -33,6 +34,7 @@ import {
 import {
   buildStudentGrowthReport,
   clearExamHistory,
+  getDaysSinceIso,
 } from '../services/progressStorage';
 import {
   storageService,
@@ -743,6 +745,28 @@ export default function Dashboard() {
     setActiveNav('study-assistant');
   };
 
+  const handleLaunchRetentionCheck = (
+    subjectName: string,
+    topicName: string,
+    customClassLevel?: ClassLevelId
+  ) => {
+    const resolvedClass = customClassLevel || studentProfile.classLevel;
+    navigate(
+      `/dashboard/practice?class=${encodeURIComponent(
+        resolvedClass
+      )}&subject=${encodeURIComponent(subjectName)}&topic=${encodeURIComponent(
+        topicName
+      )}&drill=retention&count=5`
+    );
+  };
+
+  const formatLastPracticedLabel = (days?: number | null): string => {
+    if (days === null || days === undefined) return '';
+    if (days <= 0) return 'Practiced today';
+    if (days === 1) return 'Practiced yesterday';
+    return `Practiced ${days}d ago`;
+  };
+
   const handleResetAllStudentProgress = () => {
     setIsRefreshingData(true);
     clearExamHistory();
@@ -1197,49 +1221,80 @@ export default function Dashboard() {
                             </p>
                           </div>
 
-                          <div className="space-y-2 pt-1">
-                            <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
-                              <span className="text-zinc-500 dark:text-zinc-400">
-                                Initial: {rec.initialWeakAccuracy}%
-                              </span>
-                              <span className="text-zinc-950 dark:text-white">
-                                Current: {rec.currentAccuracy}%
-                              </span>
-                            </div>
+                            <div className="space-y-2 pt-1">
+                              <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
+                                <span className="text-zinc-500 dark:text-zinc-400">
+                                  Initial: {rec.initialWeakAccuracy}%
+                                </span>
+                                <span className="text-zinc-950 dark:text-white">
+                                  Current: {rec.currentAccuracy}%
+                                </span>
+                              </div>
 
-                            <div className="w-full h-2 bg-zinc-100 dark:bg-white/10 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10">
-                              <div
-                                className={`h-full rounded-full transition-all duration-500 ${style.barClass}`}
-                                style={{ width: `${rec.currentAccuracy}%` }}
-                              />
-                            </div>
+                              <div className="w-full h-2 bg-zinc-100 dark:bg-white/10 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-500 ${style.barClass}`}
+                                  style={{ width: `${rec.currentAccuracy}%` }}
+                                />
+                              </div>
 
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleOpenTopicInStudyAssistant(
-                                  rec.subject,
-                                  rec.topic,
-                                  rec.currentAccuracy,
-                                  Math.round((rec.currentAccuracy / 100) * 5),
-                                  5,
-                                  rec.classLevel
-                                )
-                              }
-                              className="liquid-btn-ghost w-full py-2 px-3 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1"
-                            >
-                              <span>
-                                {rec.status === 'Mastered'
-                                  ? 'Review Topic'
-                                  : 'Learn Better'}
-                              </span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
+                              {(() => {
+                                const daysAgo = getDaysSinceIso(
+                                  rec.lastPracticedAt || rec.updatedAtIso
+                                );
+                                const needsRetentionCheck =
+                                  rec.status === 'Recovering' ||
+                                  (daysAgo !== null && daysAgo >= 14);
+                                return needsRetentionCheck ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleLaunchRetentionCheck(
+                                        rec.subject,
+                                        rec.topic,
+                                        rec.classLevel
+                                      )
+                                    }
+                                    className={`w-full py-1.5 px-3 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors ${
+                                      daysAgo !== null && daysAgo >= 14
+                                        ? 'bg-amber-50 dark:bg-amber-500/12 border-amber-400/60 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20'
+                                        : 'bg-emerald-50 dark:bg-emerald-500/12 border-emerald-400/50 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20'
+                                    }`}
+                                  >
+                                    <Zap className="w-3 h-3 shrink-0" />
+                                    <span>
+                                      Quick 5-Question Retention Check
+                                    </span>
+                                  </button>
+                                ) : null;
+                              })()}
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleOpenTopicInStudyAssistant(
+                                    rec.subject,
+                                    rec.topic,
+                                    rec.currentAccuracy,
+                                    Math.round((rec.currentAccuracy / 100) * 5),
+                                    5,
+                                    rec.classLevel
+                                  )
+                                }
+                                className="liquid-btn-ghost w-full py-2 px-3 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1"
+                              >
+                                <span>
+                                  {rec.status === 'Mastered'
+                                    ? 'Review Topic'
+                                    : 'Learn Better'}
+                                </span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    }
-                  )}
+                        );
+                      }
+                    )}
                 </div>
               </section>
             )}
@@ -1597,25 +1652,57 @@ export default function Dashboard() {
                       {growthReport.strongAreas.length > 0 ? (
                         <ul className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
                           {growthReport.strongAreas.map(
-                            (item: TopicMasteryRecord) => (
-                              <li
-                                key={item.key}
-                                className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.08] border border-emerald-300 dark:border-emerald-500/25 flex items-start justify-between gap-2 text-xs"
-                              >
-                                <div className="font-bold text-zinc-950 dark:text-white leading-snug">
-                                  <span className="mr-1.5" aria-hidden="true">
-                                    ✅
-                                  </span>
-                                  <span>{item.topic.split(':')[0]}</span>
-                                  <span className="block text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 ml-5">
-                                    {item.subject} • {item.masteryTier}
-                                  </span>
-                                </div>
-                                <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold shrink-0 tabular-nums">
-                                  {item.accuracyPercentage}%
-                                </span>
-                              </li>
-                            )
+                            (item: TopicMasteryRecord) => {
+                              const isRetentionDue =
+                                item.daysSinceLastPracticed !== null &&
+                                item.daysSinceLastPracticed !== undefined &&
+                                item.daysSinceLastPracticed >= 14;
+                              return (
+                                <li
+                                  key={item.key}
+                                  className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.08] border border-emerald-300 dark:border-emerald-500/25 space-y-2 text-xs"
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="font-bold text-zinc-950 dark:text-white leading-snug">
+                                      <span className="mr-1.5" aria-hidden="true">
+                                        ✅
+                                      </span>
+                                      <span>{item.topic.split(':')[0]}</span>
+                                      <span className="block text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 ml-5">
+                                        {item.subject} • {item.masteryTier}
+                                        {item.daysSinceLastPracticed !== null &&
+                                        item.daysSinceLastPracticed !== undefined
+                                          ? ` • ${formatLastPracticedLabel(
+                                              item.daysSinceLastPracticed
+                                            )}`
+                                          : ''}
+                                      </span>
+                                    </div>
+                                    <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold shrink-0 tabular-nums">
+                                      {item.accuracyPercentage}%
+                                    </span>
+                                  </div>
+
+                                  {isRetentionDue && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleLaunchRetentionCheck(
+                                          item.subject,
+                                          item.topic
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-400/60 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-[10px] font-extrabold transition-colors"
+                                    >
+                                      <Zap className="w-3 h-3 shrink-0" />
+                                      <span>
+                                        Quick 5-Question Retention Check
+                                      </span>
+                                    </button>
+                                  )}
+                                </li>
+                              );
+                            }
                           )}
                         </ul>
                       ) : (
@@ -1650,18 +1737,18 @@ export default function Dashboard() {
                             (item: TopicMasteryRecord) => (
                               <li
                                 key={item.key}
-                                className="p-3 rounded-xl bg-red-50 dark:bg-red-500/[0.08] border border-red-300 dark:border-red-500/25 flex items-start justify-between gap-2 text-xs"
+                                className="p-3 rounded-xl bg-red-50 dark:bg-red-500/[0.08] border border-red-300 dark:border-red-500/25 space-y-2 text-xs"
                               >
-                                <div className="font-bold text-zinc-950 dark:text-white leading-snug">
-                                  <span className="mr-1.5" aria-hidden="true">
-                                    ❌
-                                  </span>
-                                  <span>{item.topic.split(':')[0]}</span>
-                                  <span className="block text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 ml-5">
-                                    {item.subject} • {item.masteryTier}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="font-bold text-zinc-950 dark:text-white leading-snug">
+                                    <span className="mr-1.5" aria-hidden="true">
+                                      ❌
+                                    </span>
+                                    <span>{item.topic.split(':')[0]}</span>
+                                    <span className="block text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 ml-5">
+                                      {item.subject} • {item.masteryTier}
+                                    </span>
+                                  </div>
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -1673,11 +1760,24 @@ export default function Dashboard() {
                                         item.totalQuestions
                                       )
                                     }
-                                    className="liquid-btn-primary px-2.5 py-1 rounded-lg text-[10px] font-extrabold"
+                                    className="liquid-btn-primary px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0"
                                   >
                                     Study Weak Topic
                                   </button>
                                 </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleLaunchRetentionCheck(
+                                      item.subject,
+                                      item.topic
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/15 text-zinc-800 dark:text-zinc-200 hover:border-emerald-400 dark:hover:border-emerald-500/45 hover:text-emerald-700 dark:hover:text-emerald-300 text-[10px] font-extrabold transition-colors"
+                                >
+                                  <Zap className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                  <span>Quick 5-Question Retention Check</span>
+                                </button>
                               </li>
                             )
                           )}
@@ -1808,6 +1908,22 @@ export default function Dashboard() {
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5 max-h-[420px] overflow-y-auto pr-1">
                     {filteredTopicMastery.map((item: TopicMasteryRecord) => {
                       const style = MASTERY_TIER_BADGES[item.masteryTier];
+                      const isOverdueMastered =
+                        (item.masteryTier === 'Proficient' ||
+                          item.masteryTier === 'Mastered') &&
+                        item.daysSinceLastPracticed !== null &&
+                        item.daysSinceLastPracticed !== undefined &&
+                        item.daysSinceLastPracticed >= 14;
+                      const isRecoveringWeak =
+                        item.recoveryStatus === 'Recovering' ||
+                        item.masteryTier === 'Beginner' ||
+                        item.masteryTier === 'Improving';
+                      const showRetentionPill =
+                        isOverdueMastered || isRecoveringWeak;
+                      const practicedLabel = formatLastPracticedLabel(
+                        item.daysSinceLastPracticed
+                      );
+
                       return (
                         <div
                           key={item.key}
@@ -1830,7 +1946,7 @@ export default function Dashboard() {
                             </h3>
                           </div>
 
-                          <div className="space-y-1.5">
+                          <div className="space-y-2">
                             <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
                               <span className="text-zinc-500 dark:text-zinc-400">
                                 {item.correctAnswers}/{item.totalQuestions}{' '}
@@ -1859,6 +1975,40 @@ export default function Dashboard() {
                                 className={`h-full rounded-full transition-all duration-500 ${style.barClass}`}
                                 style={{ width: `${item.accuracyPercentage}%` }}
                               />
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                              {practicedLabel && (
+                                <span
+                                  className={`text-[10px] font-bold tabular-nums ${
+                                    isOverdueMastered
+                                      ? 'text-amber-700 dark:text-amber-400'
+                                      : 'text-zinc-500 dark:text-zinc-400'
+                                  }`}
+                                >
+                                  {practicedLabel}
+                                </span>
+                              )}
+
+                              {showRetentionPill && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleLaunchRetentionCheck(
+                                      item.subject,
+                                      item.topic
+                                    )
+                                  }
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold border transition-colors ${
+                                    isOverdueMastered
+                                      ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-400/60 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/25'
+                                      : 'bg-emerald-50 dark:bg-emerald-500/12 border-emerald-400/50 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20'
+                                  }`}
+                                >
+                                  <Zap className="w-3 h-3 shrink-0" />
+                                  <span>Quick 5-Question Retention Check</span>
+                                </button>
+                              )}
                             </div>
                           </div>
                         </div>

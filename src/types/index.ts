@@ -213,6 +213,21 @@ export interface CBTSubjectConfig {
   availableQuestions: number;
 }
 
+export type AdaptiveDrillType =
+  | 'foundation_builder'
+  | 'gap_closer'
+  | 'chief_examiner'
+  | 'retention_check';
+
+export interface AdaptiveDrillMeta {
+  type: AdaptiveDrillType;
+  label: string;
+  allowHints: boolean;
+  exactDurationSeconds?: number;
+  targetDifficulty?: 'easy_medium' | 'hard' | 'mixed';
+  targetTopics?: string[];
+}
+
 export interface ExamConfiguration {
   classLevel: ClassLevelId;
   selectedSubjects: CBTSubjectId[];
@@ -225,6 +240,7 @@ export interface ExamConfiguration {
   pastExamYear?: string;
   isUtmeMock?: boolean;
   utmeMockPreset?: UtmeMockPresetId;
+  adaptiveDrill?: AdaptiveDrillMeta | null;
 }
 
 export interface ActiveExamSessionDraft {
@@ -260,6 +276,8 @@ export interface TopicRecoveryRecord {
   lastMasteryCheckScore: number | null;
   masteryChecksCompleted: number;
   status: TopicRecoveryStatus;
+  promotedTier?: TopicMasteryTier;
+  lastPracticedAt?: string;
   updatedAtIso: string;
   updatedDateLabel: string;
 }
@@ -304,6 +322,9 @@ export interface TopicMasteryRecord {
   previousAccuracyPercentage: number | null;
   improvementDelta: number | null;
   masteryTier: TopicMasteryTier;
+  lastPracticedAt?: string | null;
+  daysSinceLastPracticed?: number | null;
+  recoveryStatus?: TopicRecoveryStatus | null;
 }
 
 export interface SubjectPerformanceAggregate {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Flag,
   ChevronLeft,
@@ -7,9 +7,16 @@ import {
   Send,
   BookOpen,
   FileCheck2,
+  Lightbulb,
+  Sparkles,
 } from 'lucide-react';
 import { CBTQuestion, CBTOptionKey, ClassLevelId } from '../../types';
 import MathText from '../MathText';
+
+export interface AdaptiveDrillBadgeInfo {
+  label: string;
+  tone: 'amber' | 'emerald' | 'gold';
+}
 
 interface QuestionViewProps {
   question: CBTQuestion;
@@ -19,6 +26,8 @@ interface QuestionViewProps {
   selectedOption: CBTOptionKey | undefined;
   isFlagged: boolean;
   showTopicLabel?: boolean;
+  allowHints?: boolean;
+  adaptiveDrillBadge?: AdaptiveDrillBadgeInfo | null;
   onSelectOption: (option: CBTOptionKey) => void;
   onClearOption: () => void;
   onToggleFlag: () => void;
@@ -29,6 +38,61 @@ interface QuestionViewProps {
 
 const OPTION_KEYS: CBTOptionKey[] = ['A', 'B', 'C', 'D'];
 
+function escapeRegex(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extractNonSpoilerHint(question: CBTQuestion): string {
+  const raw = (question.explanation || '').replace(/\s+/g, ' ').trim();
+  const correctText = (question.options[question.correctOption] || '').trim();
+  const shortTopic = question.topic.split(':')[0].split(',')[0].trim();
+
+  if (!raw) {
+    return `Focus on the core definition, rule, or formula governing "${shortTopic}" in ${question.subject}, then eliminate options that contradict the principle.`;
+  }
+
+  // Split explanation into sentences and prefer a conceptual rule/formula sentence that doesn't directly reveal the letter or final answer
+  const sentences = raw
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const sanitizeSentence = (sentence: string): string => {
+    let cleaned = sentence
+      .replace(
+        /\b(?:therefore,?\s*)?(?:the\s+)?(?:correct\s+)?(?:answer|option|choice)\s+(?:is|must\s+be)\s+(?:option\s+)?[A-D]\b[^.!?]*/gi,
+        ''
+      )
+      .replace(/\boption\s+[A-D]\b/gi, 'the right choice')
+      .replace(/\([A-D]\)/g, '')
+      .trim();
+
+    if (correctText.length >= 4) {
+      const exactRe = new RegExp(escapeRegex(correctText), 'gi');
+      if (exactRe.test(cleaned)) {
+        cleaned = cleaned.replace(exactRe, 'the target value');
+      }
+    }
+
+    return cleaned.replace(/\s{2,}/g, ' ').replace(/^[,;:\-–\s]+/, '').trim();
+  };
+
+  for (const sentence of sentences) {
+    const candidate = sanitizeSentence(sentence);
+    if (
+      candidate.length >= 24 &&
+      !/^the right choice\b/i.test(candidate) &&
+      !/^the target value\b/i.test(candidate)
+    ) {
+      return candidate.length > 220
+        ? `${candidate.slice(0, 217).trim()}…`
+        : candidate;
+    }
+  }
+
+  return `Apply the foundational principle of "${shortTopic}" in ${question.subject}. Break the question into its key terms and eliminate the distractors that break the rule.`;
+}
+
 export default function QuestionView({
   question,
   classLevel,
@@ -37,6 +101,8 @@ export default function QuestionView({
   selectedOption,
   isFlagged,
   showTopicLabel = false,
+  allowHints = false,
+  adaptiveDrillBadge = null,
   onSelectOption,
   onClearOption,
   onToggleFlag,
@@ -48,10 +114,24 @@ export default function QuestionView({
   const isLast = questionIndex === totalQuestions - 1;
   const activeClass = classLevel || question.classLevel;
   const [imageFailed, setImageFailed] = useState<boolean>(false);
+  const [showHint, setShowHint] = useState<boolean>(false);
 
   useEffect(() => {
     setImageFailed(false);
+    setShowHint(false);
   }, [question.id, question.imageUrl]);
+
+  const hintText = useMemo(
+    () => (allowHints ? extractNonSpoilerHint(question) : ''),
+    [allowHints, question]
+  );
+
+  const drillBadgeClass =
+    adaptiveDrillBadge?.tone === 'gold'
+      ? 'bg-amber-50 dark:bg-amber-500/18 text-amber-800 dark:text-amber-300 border-amber-400/70 dark:border-amber-500/45'
+      : adaptiveDrillBadge?.tone === 'amber'
+      ? 'bg-amber-50 dark:bg-amber-500/14 text-amber-800 dark:text-amber-300 border-amber-400/60 dark:border-amber-500/35'
+      : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-400/60 dark:border-emerald-500/40';
 
   return (
     <section className="liquid-glass-matte rounded-3xl p-6 sm:p-8 flex flex-col justify-between space-y-7">
@@ -62,6 +142,14 @@ export default function QuestionView({
             <span className="px-3 py-1 rounded-xl bg-zinc-100 dark:bg-white/[0.07] border border-zinc-200 dark:border-white/12 text-zinc-900 dark:text-white text-xs font-extrabold tabular-nums">
               Question {questionIndex + 1} of {totalQuestions}
             </span>
+            {adaptiveDrillBadge && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-extrabold border ${drillBadgeClass}`}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>{adaptiveDrillBadge.label}</span>
+              </span>
+            )}
             {question.isRealPastQuestion && question.sourceBadge ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.14] text-emerald-700 dark:text-emerald-300 text-xs font-extrabold border border-emerald-500/40">
                 <FileCheck2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -85,25 +173,59 @@ export default function QuestionView({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onToggleFlag}
-            aria-pressed={isFlagged}
-            title="Shortcut: Press R to Mark for Review"
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
-              isFlagged
-                ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500 shadow-[0_0_16px_rgba(245,158,11,0.28)]'
-                : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/20'
-            }`}
-          >
-            <Flag
-              className={`w-3.5 h-3.5 ${
-                isFlagged ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400' : ''
+          <div className="flex items-center gap-2">
+            {allowHints && (
+              <button
+                type="button"
+                onClick={() => setShowHint((prev) => !prev)}
+                aria-expanded={showHint}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
+                  showHint
+                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/60'
+                    : 'bg-amber-50 dark:bg-amber-500/12 text-amber-800 dark:text-amber-300 border-amber-400/50 dark:border-amber-500/35 hover:bg-amber-100 dark:hover:bg-amber-500/20'
+                }`}
+              >
+                <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                <span>{showHint ? 'Hide Hint' : 'Show Hint'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onToggleFlag}
+              aria-pressed={isFlagged}
+              title="Shortcut: Press R to Mark for Review"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
+                isFlagged
+                  ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500 shadow-[0_0_16px_rgba(245,158,11,0.28)]'
+                  : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/20'
               }`}
-            />
-            <span>{isFlagged ? 'Marked for Review' : 'Mark for Review (R)'}</span>
-          </button>
+            >
+              <Flag
+                className={`w-3.5 h-3.5 ${
+                  isFlagged ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400' : ''
+                }`}
+              />
+              <span>{isFlagged ? 'Marked for Review' : 'Mark for Review (R)'}</span>
+            </button>
+          </div>
         </div>
+
+        {/* Optional Foundation Builder Hint Callout (Non-Spoiler Rule/Formula) */}
+        {allowHints && showHint && (
+          <div
+            role="note"
+            className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/35 space-y-1.5"
+          >
+            <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-400">
+              <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+              <span>Concept Hint • Core Rule / Formula</span>
+            </div>
+            <p className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 leading-relaxed">
+              <MathText text={hintText} />
+            </p>
+          </div>
+        )}
 
         {/* Question Text — Pure #FFFFFF in Dark, Jet Black #09090B in Light */}
         <div className="py-2 space-y-4">

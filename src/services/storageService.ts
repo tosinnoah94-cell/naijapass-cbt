@@ -11,6 +11,7 @@ import {
   SubjectPerformanceAggregate,
   SubscriptionTier,
   TopicMasteryRecord,
+  TopicMasteryTier,
   TopicRecoveryRecord,
   TopicRecoveryStatus,
   UploadedStudyFile,
@@ -433,11 +434,13 @@ export const storageService = {
       ...r,
       initialWeakAccuracy: r.initialWeakAccuracy ?? 0,
       masteryChecksCompleted: r.masteryChecksCompleted ?? 0,
+      lastPracticedAt: r.lastPracticedAt || r.updatedAtIso,
     }));
   },
 
   saveTopicRecoveryRecords(records: TopicRecoveryRecord[]): void {
     safeWriteJson(STORAGE_KEYS.TOPIC_RECOVERY, records);
+    notifyStorageSyncListeners();
   },
 
   upsertTopicRecoveryProgress(params: {
@@ -448,6 +451,9 @@ export const storageService = {
     currentAccuracy: number;
     masteryCheckScore?: number | null;
     passedMasteryCheck?: boolean;
+    promotedTier?: TopicMasteryTier;
+    lastPracticedAt?: string;
+    forceStatus?: TopicRecoveryStatus;
   }): TopicRecoveryRecord {
     const {
       classLevel,
@@ -457,13 +463,16 @@ export const storageService = {
       currentAccuracy,
       masteryCheckScore,
       passedMasteryCheck,
+      promotedTier,
+      lastPracticedAt,
+      forceStatus,
     } = params;
 
     const existingList = this.getTopicRecoveryRecords();
     const key = `${subject}::${topic}`;
     const prev = existingList.find((r) => r.key === key);
     const now = new Date();
-    const nowIso = now.toISOString();
+    const nowIso = lastPracticedAt || now.toISOString();
     const dateLabel = formatDateLabel(now);
     const shortTopic = topic.split(':')[0].split(',')[0].trim();
 
@@ -476,7 +485,10 @@ export const storageService = {
 
     let nextStatus: TopicRecoveryStatus = prev?.status || 'Recovering';
 
-    if (
+    if (forceStatus) {
+      nextStatus = forceStatus;
+    } else if (
+      promotedTier === 'Mastered' ||
       currentAccuracy >= 85 ||
       (passedMasteryCheck && checksDone >= 2 && currentAccuracy >= 80)
     ) {
@@ -501,6 +513,8 @@ export const storageService = {
           : prev?.lastMasteryCheckScore ?? null,
       masteryChecksCompleted: checksDone,
       status: nextStatus,
+      promotedTier: promotedTier ?? prev?.promotedTier,
+      lastPracticedAt: nowIso,
       updatedAtIso: nowIso,
       updatedDateLabel: dateLabel,
     };
@@ -558,6 +572,34 @@ export const storageService = {
     this.saveMistakeBank([]);
     cloudSyncBridge.onMistakesCleared?.();
     return [];
+  },
+
+  resolveTopicMistakes(subject: string, topic: string): number {
+    const normSub = (subject || '').trim().toLowerCase();
+    const normTopic = (topic || '').trim().toLowerCase();
+    const shortTopic = normTopic.split(':')[0].split(',')[0].trim();
+    if (!normSub || !normTopic) return 0;
+
+    const bank = this.getMistakeBank();
+    const matchingIds = bank
+      .filter((item: MistakeBankItem) => {
+        const itemSub = (item.subject || '').trim().toLowerCase();
+        if (itemSub !== normSub) return false;
+        const itemTopic = (item.topic || '').trim().toLowerCase();
+        const itemShort = itemTopic.split(':')[0].split(',')[0].trim();
+        return (
+          itemTopic === normTopic ||
+          (shortTopic.length >= 4 &&
+            (itemShort === shortTopic ||
+              itemTopic.includes(shortTopic) ||
+              normTopic.includes(itemShort)))
+        );
+      })
+      .map((item: MistakeBankItem) => item.questionId);
+
+    if (matchingIds.length === 0) return 0;
+    this.clearMistakesByIds(matchingIds);
+    return matchingIds.length;
   },
 
   captureExamMistakes(

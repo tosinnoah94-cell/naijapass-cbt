@@ -14,6 +14,7 @@ import {
   X,
   Sparkles,
   Loader2,
+  Crown,
 } from 'lucide-react';
 import {
   ActiveExamSessionDraft,
@@ -58,7 +59,9 @@ import CBTCalculator from '../components/cbt/CBTCalculator';
 import QuestionView from '../components/cbt/QuestionView';
 import QuestionPalette from '../components/cbt/QuestionPalette';
 import SubmitModal from '../components/cbt/SubmitModal';
-import ExamResults from '../components/cbt/ExamResults';
+import ExamResults, {
+  type AdaptiveDrillLaunchSpec,
+} from '../components/cbt/ExamResults';
 import SkeletonLoader from '../components/SkeletonLoader';
 import MathText from '../components/MathText';
 import BackButton from '../components/BackButton';
@@ -234,6 +237,7 @@ export default function ExamEngine() {
   const [savedOfflinePendingSync, setSavedOfflinePendingSync] =
     useState<boolean>(false);
   const autoLaunchedPackRef = useRef<string | null>(null);
+  const autoLaunchedDrillRef = useRef<string | null>(null);
   const [config, setConfig] = useState<ExamConfiguration>({
     classLevel: initialClassLevel,
     selectedSubjects: initialSelectedSubjects,
@@ -308,7 +312,8 @@ export default function ExamEngine() {
   const sessionQuestions = resumedQuestions || activeGeneratedQuestions;
 
   const currentQuestion = sessionQuestions[currentIndex] || sessionQuestions[0];
-  const totalExamSeconds = config.durationMinutes * 60;
+  const totalExamSeconds =
+    config.adaptiveDrill?.exactDurationSeconds ?? config.durationMinutes * 60;
 
   const subjectRanges = useMemo(() => {
     return config.selectedSubjects
@@ -679,6 +684,7 @@ export default function ExamEngine() {
       selectedSubjects: config.selectedSubjects,
       selectedTopics: config.selectedTopics,
       questionCount: config.questionCount,
+      difficultyFilter: config.adaptiveDrill?.targetDifficulty,
       onProgress: (msg) => {
         if (generationRunIdRef.current === runId) {
           setPreparingMessage(msg);
@@ -704,10 +710,144 @@ export default function ExamEngine() {
       setOfflineFallbackNotice(null);
     }
 
-    resetTimer(config.durationMinutes * 60);
+    resetTimer(
+      config.adaptiveDrill?.exactDurationSeconds ?? config.durationMinutes * 60
+    );
     setIsPreparingPaper(false);
     setStage('active');
   };
+
+  const handleLaunchAdaptiveDrill = useCallback(
+    async (spec: AdaptiveDrillLaunchSpec) => {
+      const runId = generationRunIdRef.current + 1;
+      generationRunIdRef.current = runId;
+
+      storageService.clearActiveExamSession();
+      setPendingRecoveryDraft(null);
+      setResumedQuestions(null);
+      setActiveOfflinePack(null);
+      setSavedOfflinePendingSync(false);
+      setOfflineFallbackNotice(null);
+      setSetupError(null);
+      setPracticeAiExplanations({});
+      setPracticeOfflineExplainIds({});
+      setExplainingQuestionId(null);
+      setExplainError(null);
+      setIsCalculatorOpen(false);
+
+      const classSubjects = getSubjectsForClass(spec.classLevel);
+      const matchedSubjectMeta = classSubjects.find(
+        (s) => s.id.toLowerCase() === spec.subject.toLowerCase()
+      );
+      const resolvedSubject =
+        matchedSubjectMeta?.id || spec.subject || getDefaultSubjectForClass(spec.classLevel);
+
+      const matchedTopics: string[] = [];
+      if (spec.targetTopics.length > 0 && matchedSubjectMeta) {
+        spec.targetTopics.forEach((rawTopic) => {
+          const norm = rawTopic.trim().toLowerCase();
+          const shortNorm = norm.split(':')[0].split(',')[0].trim();
+          const found = matchedSubjectMeta.topics.find((t) => {
+            const tl = t.toLowerCase();
+            return (
+              tl === norm ||
+              tl.includes(norm) ||
+              (shortNorm.length >= 4 && tl.includes(shortNorm))
+            );
+          });
+          if (found && !matchedTopics.includes(found)) {
+            matchedTopics.push(found);
+          }
+        });
+      }
+
+      const selectedTopicsRecord: Record<CBTSubjectId, string[]> =
+        matchedTopics.length > 0
+          ? { [resolvedSubject]: matchedTopics }
+          : spec.targetTopics.length > 0
+          ? { [resolvedSubject]: spec.targetTopics }
+          : {};
+
+      const durationSeconds =
+        spec.exactDurationSeconds ??
+        Math.max(5, spec.questionCount) * 60;
+      const durationMinutes = Math.max(1, Math.ceil(durationSeconds / 60));
+
+      const nextConfig: ExamConfiguration = {
+        classLevel: spec.classLevel,
+        selectedSubjects: [resolvedSubject],
+        selectedTopics: selectedTopicsRecord,
+        questionCount: spec.questionCount,
+        mode: spec.mode,
+        durationMinutes,
+        practiceSource: 'ai_infinite',
+        pastExamBoard: config.pastExamBoard || 'utme',
+        pastExamYear: config.pastExamYear || 'any',
+        isUtmeMock: false,
+        adaptiveDrill: {
+          type: spec.type,
+          label: spec.label,
+          allowHints: spec.allowHints,
+          exactDurationSeconds: spec.exactDurationSeconds,
+          targetDifficulty: spec.targetDifficulty,
+          targetTopics:
+            matchedTopics.length > 0 ? matchedTopics : spec.targetTopics,
+        },
+      };
+
+      setConfig(nextConfig);
+      setPreparingMessage(
+        spec.type === 'chief_examiner'
+          ? `Preparing your Chief Examiner Challenge — ${spec.questionCount} Hard ${resolvedSubject} questions (45s each)...`
+          : spec.type === 'foundation_builder'
+          ? `Building your ${spec.questionCount}-question Foundation Builder drill for ${resolvedSubject}...`
+          : spec.type === 'retention_check'
+          ? `Loading your Quick ${spec.questionCount}-Question Retention Check...`
+          : `Preparing your ${spec.questionCount}-question Targeted Gap Closer for ${resolvedSubject}...`
+      );
+      setIsPreparingPaper(true);
+      hasRecordedSessionRef.current = false;
+      setIsSubmitted(false);
+      setCurrentIndex(0);
+      setAnswers({});
+      setFlaggedIds([]);
+      setElapsedPracticeSeconds(0);
+      setIsSubmitModalOpen(false);
+      resetTimer(durationSeconds);
+
+      const result = await generateDynamicCBTExam({
+        classLevel: spec.classLevel,
+        selectedSubjects: [resolvedSubject],
+        selectedTopics: selectedTopicsRecord,
+        questionCount: spec.questionCount,
+        difficultyFilter: spec.targetDifficulty,
+        onProgress: (msg) => {
+          if (generationRunIdRef.current === runId) {
+            setPreparingMessage(msg);
+          }
+        },
+      });
+
+      if (generationRunIdRef.current !== runId) {
+        return;
+      }
+
+      setActiveGeneratedQuestions(result.questions);
+
+      if (result.source === 'offline_fallback') {
+        setOfflineFallbackNotice(
+          `Offline mode active — prepared your ${spec.label} from your local syllabus bank.`
+        );
+      } else {
+        setOfflineFallbackNotice(null);
+      }
+
+      resetTimer(durationSeconds);
+      setIsPreparingPaper(false);
+      setStage('active');
+    },
+    [config.pastExamBoard, config.pastExamYear, resetTimer]
+  );
 
   const handleLaunchOfflinePack = useCallback(
     (pack: OfflineQuestionPack) => {
@@ -785,6 +925,48 @@ export default function ExamEngine() {
       setSearchParams(nextParams, { replace: true });
     }
   }, [searchParams, handleLaunchOfflinePack, setSearchParams]);
+
+  // Auto-launch Quick 5-Question Retention Check when navigated from Dashboard spaced-repetition nudge
+  useEffect(() => {
+    const drillParam = searchParams.get('drill');
+    if (drillParam !== 'retention') return;
+    const subjectParam = searchParams.get('subject');
+    const topicParam = searchParams.get('topic');
+    const classParam = searchParams.get('class');
+    const countParam = Number(searchParams.get('count') || '5');
+    const drillKey = `${classParam || ''}|${subjectParam || ''}|${topicParam || ''}|${countParam}`;
+    if (!subjectParam || autoLaunchedDrillRef.current === drillKey) return;
+
+    autoLaunchedDrillRef.current = drillKey;
+    const targetClass: ClassLevelId = isValidClassLevel(classParam)
+      ? classParam
+      : config.classLevel;
+    const questionCount = Number.isFinite(countParam)
+      ? Math.min(10, Math.max(5, Math.round(countParam)))
+      : 5;
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('drill');
+    nextParams.delete('count');
+    setSearchParams(nextParams, { replace: true });
+
+    void handleLaunchAdaptiveDrill({
+      type: 'retention_check',
+      label: 'Quick 5-Question Retention Check',
+      subject: subjectParam,
+      classLevel: targetClass,
+      targetTopics: topicParam ? [topicParam] : [],
+      questionCount,
+      mode: 'practice',
+      allowHints: false,
+      targetDifficulty: 'mixed',
+    });
+  }, [
+    searchParams,
+    config.classLevel,
+    handleLaunchAdaptiveDrill,
+    setSearchParams,
+  ]);
 
   const handleSavePackForOffline = async () => {
     if (isSavingOfflinePack) return;
@@ -1323,6 +1505,20 @@ export default function ExamEngine() {
                 </div>
               )}
 
+              {config.adaptiveDrill?.type === 'chief_examiner' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-500/12 border border-amber-400/70 dark:border-amber-500/40 text-xs">
+                  <span className="inline-flex items-center gap-2 font-extrabold text-amber-900 dark:text-amber-300">
+                    <Crown className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>
+                      Chief Examiner Challenge • 100% Hard • 45s / Question • No Hints
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                    Score ≥ 80% for Gold Distinction Cleared Badge
+                  </span>
+                </div>
+              )}
+
               <QuestionView
                 question={currentQuestion}
                 classLevel={config.classLevel}
@@ -1332,6 +1528,20 @@ export default function ExamEngine() {
                 isFlagged={flaggedIds.includes(currentQuestion.id)}
                 showTopicLabel={
                   config.mode === 'practice' && showTopicInExam
+                }
+                allowHints={Boolean(config.adaptiveDrill?.allowHints)}
+                adaptiveDrillBadge={
+                  config.adaptiveDrill
+                    ? {
+                        label: config.adaptiveDrill.label,
+                        tone:
+                          config.adaptiveDrill.type === 'chief_examiner'
+                            ? 'gold'
+                            : config.adaptiveDrill.type === 'foundation_builder'
+                            ? 'amber'
+                            : 'emerald',
+                      }
+                    : null
                 }
                 onSelectOption={handleSelectOption}
                 onClearOption={handleClearOption}
@@ -1467,6 +1677,10 @@ export default function ExamEngine() {
             timeSpentSeconds={timeSpentSeconds}
             isUtmeMock={Boolean(config.isUtmeMock)}
             savedOfflinePendingSync={savedOfflinePendingSync}
+            adaptiveDrill={config.adaptiveDrill || null}
+            onLaunchAdaptiveDrill={(spec) => {
+              void handleLaunchAdaptiveDrill(spec);
+            }}
             onRetake={() => {
               if (activeOfflinePack) {
                 handleLaunchOfflinePack(activeOfflinePack);
@@ -1480,6 +1694,7 @@ export default function ExamEngine() {
               setResumedQuestions(null);
               setActiveOfflinePack(null);
               setSavedOfflinePendingSync(false);
+              setConfig((prev) => ({ ...prev, adaptiveDrill: null }));
               setIsSubmitted(false);
               setIsCalculatorOpen(false);
               setStage('setup');
