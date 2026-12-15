@@ -4,12 +4,14 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  analyzeStudyImagesWithGemini,
   formatGeminiError,
   generateActiveRecallFlashcards,
   generateCBTPracticeQuiz,
   generateLearningHierarchy,
   generateLessonDeepDive,
   generateTeacherLecture,
+  type StudyImageInput,
 } from './server/geminiStudyServer.js';
 import {
   explainPastQuestionWithGemini,
@@ -321,6 +323,127 @@ app.get('/api/study/health', (_req, res) => {
       });
 
       res.json({ lecture: sanitizeLatexFields(lecture) });
+    } catch (err: unknown) {
+      const formatted = formatGeminiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 2a. Gemini Multimodal Vision — Analyze Study Photos / Screenshots (up to 3 images)
+  const ALLOWED_STUDY_IMAGE_MIMES = new Set<StudyImageInput['mimeType']>([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+  ]);
+  const MAX_STUDY_IMAGE_COUNT = 3;
+  const MAX_SINGLE_IMAGE_BASE64_CHARS = 2_200_000;
+  const MAX_TOTAL_IMAGES_BASE64_CHARS = 5_000_000;
+  const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+
+  app.post('/api/study/analyze-images', geminiRateLimiter, async (req, res) => {
+    try {
+      const { images, subject, classLevel, topic } = req.body || {};
+
+      if (!Array.isArray(images) || images.length === 0) {
+        res.status(400).json({
+          error: 'Please attach at least 1 photo or screenshot to analyze.',
+        });
+        return;
+      }
+
+      if (images.length > MAX_STUDY_IMAGE_COUNT) {
+        res.status(400).json({
+          error: `You can analyze up to ${MAX_STUDY_IMAGE_COUNT} photos at a time.`,
+        });
+        return;
+      }
+
+      const validatedImages: StudyImageInput[] = [];
+      let totalBase64Chars = 0;
+
+      for (let i = 0; i < images.length; i += 1) {
+        const rawItem = images[i] as Record<string, unknown> | null;
+        if (!rawItem || typeof rawItem !== 'object') {
+          res.status(400).json({
+            error: `Image #${i + 1} is invalid. Please re-select your photo.`,
+          });
+          return;
+        }
+
+        const rawMime =
+          typeof rawItem.mimeType === 'string'
+            ? rawItem.mimeType.trim().toLowerCase()
+            : '';
+        if (
+          !ALLOWED_STUDY_IMAGE_MIMES.has(rawMime as StudyImageInput['mimeType'])
+        ) {
+          res.status(400).json({
+            error:
+              'Unsupported image format. Please upload JPG, PNG, or WEBP photos or screenshots.',
+          });
+          return;
+        }
+
+        const rawDataStr =
+          typeof rawItem.data === 'string' ? rawItem.data.trim() : '';
+        const cleanedBase64 = rawDataStr
+          .replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '')
+          .replace(/\s+/g, '');
+
+        if (!cleanedBase64 || !BASE64_PATTERN.test(cleanedBase64)) {
+          res.status(400).json({
+            error: `Image #${i + 1} could not be decoded. Please retake or re-upload the image.`,
+          });
+          return;
+        }
+
+        if (cleanedBase64.length > MAX_SINGLE_IMAGE_BASE64_CHARS) {
+          res.status(413).json({
+            error: `Image #${i + 1} is too large. Please try a smaller or cropped photo.`,
+          });
+          return;
+        }
+
+        totalBase64Chars += cleanedBase64.length;
+        if (totalBase64Chars > MAX_TOTAL_IMAGES_BASE64_CHARS) {
+          res.status(413).json({
+            error:
+              'Combined photo size is too large. Please upload fewer or smaller images.',
+          });
+          return;
+        }
+
+        validatedImages.push({
+          mimeType: rawMime as StudyImageInput['mimeType'],
+          data: cleanedBase64,
+        });
+      }
+
+      const safeSubject =
+        typeof subject === 'string' ? subject.trim().slice(0, 80) : undefined;
+      const safeClassLevel =
+        typeof classLevel === 'string'
+          ? classLevel.trim().slice(0, 20)
+          : undefined;
+      const safeTopic =
+        typeof topic === 'string' ? topic.trim().slice(0, 140) : undefined;
+
+      const result = await analyzeStudyImagesWithGemini({
+        images: validatedImages,
+        subject: safeSubject || undefined,
+        classLevel: safeClassLevel || undefined,
+        topic: safeTopic || undefined,
+      });
+
+      if (result.unreadable) {
+        res.status(422).json({
+          error: result.reason,
+          unreadable: true,
+        });
+        return;
+      }
+
+      res.json({ lecture: sanitizeLatexFields(result.lecture) });
     } catch (err: unknown) {
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });
@@ -1448,6 +1571,18 @@ app.use(
   ) => {
     console.error('[NaijaPass Server] Unhandled API error:', err);
     if (res.headersSent) {
+      return;
+    }
+    const isPayloadTooLarge =
+      typeof err === 'object' &&
+      err !== null &&
+      (('type' in err && (err as { type?: unknown }).type === 'entity.too.large') ||
+        ('status' in err && (err as { status?: unknown }).status === 413));
+    if (isPayloadTooLarge) {
+      res.status(413).json({
+        error:
+          'Your uploaded photo(s) exceed the server upload limit. Please attach up to 3 photos or try a clearer cropped shot.',
+      });
       return;
     }
     const status =

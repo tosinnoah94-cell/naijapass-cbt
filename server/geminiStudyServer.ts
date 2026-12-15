@@ -1183,3 +1183,295 @@ export async function generateCBTPracticeQuiz(
   );
   return parsed.questions || [];
 }
+
+export interface StudyImageInput {
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  data: string;
+}
+
+export interface AnalyzeStudyImagesPayload {
+  images: StudyImageInput[];
+  subject?: string;
+  classLevel?: string;
+  topic?: string;
+}
+
+interface GeminiImageLectureRaw extends GeminiLectureRaw {
+  unreadable: boolean;
+  unreadableReason?: string;
+  detectedSubject: string;
+  detectedTopic: string;
+}
+
+export type AnalyzeStudyImagesResult =
+  | {
+      unreadable: true;
+      reason: string;
+    }
+  | {
+      unreadable: false;
+      lecture: GeminiLectureRaw & {
+        scope: 'entire-document';
+        scopeLabel: string;
+        subject: string;
+        detectedSubject: string;
+        detectedTopic: string;
+      };
+    };
+
+export async function analyzeStudyImagesWithGemini(
+  payload: AnalyzeStudyImagesPayload
+): Promise<AnalyzeStudyImagesResult> {
+  const ai = getGeminiClient();
+
+  const subjectHint = payload.subject?.trim() || '';
+  const classLevelHint = payload.classLevel?.trim() || 'SS3';
+  const topicHint = payload.topic?.trim() || '';
+  const pageCount = payload.images.length;
+
+  const imageParts = payload.images.map((img) => ({
+    inlineData: {
+      mimeType: img.mimeType,
+      data: img.data,
+    },
+  }));
+
+  const promptText = [
+    `The student uploaded ${pageCount} study ${pageCount === 1 ? 'image' : 'images'} (photo of notebook/textbook/whiteboard or screenshot).`,
+    subjectHint
+      ? `Student Subject Hint: ${subjectHint}`
+      : 'Student Subject Hint: Auto-detect from the image(s).',
+    `Student Class Level: ${classLevelHint}`,
+    topicHint
+      ? `Student Topic Hint: ${topicHint}`
+      : 'Student Topic Hint: Auto-detect the main topic(s) from the image(s).',
+    '',
+    'STEP 1 — READABILITY CHECK:',
+    'Carefully inspect every attached image. Read all printed text, screenshots, diagrams, tables, chemical equations, mathematical formulas, or neat handwritten notes across all pages.',
+    'If the image(s) are too blurry, dark, blank, heavily obstructed, or contain no readable academic/study material, set `unreadable: true` and write a polite, specific `unreadableReason` telling the student how to retake a clearer photo (e.g., hold steady in brighter light, crop closer to the page).',
+    '',
+    'STEP 2 — FULL MASTER LECTURER LESSON + PRACTICE PACK (when readable):',
+    'Set `unreadable: false`, fill in accurate Nigerian WAEC/NECO/JAMB `detectedSubject` and `detectedTopic`, and build a complete, deeply engaging Study Assistant lesson covering everything shown across the image(s):',
+    '- 1 to 3 rich `lessons` (multi-paragraph human intuition, deep reasoning walkthrough, formal exam-ready explanation, key formulas, 1–2 brand-new original worked examples per lesson, misconceptions, examiner tricks, real-life applications, and study tips).',
+    '- `keyTakeaways`, `revisionChecklist`, and `examTips`.',
+    '- `quickFlashcards`: 5–6 high-retention active-recall flashcards.',
+    '- `masteryQuiz`: 5 targeted WAEC/JAMB objective questions (options A–D, unambiguous correctOption, step-by-step explanation).',
+  ].join('\n');
+
+  const response = await generateWithRetry(() =>
+    ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: [
+        {
+          role: 'user',
+          parts: [...imageParts, { text: promptText }],
+        },
+      ],
+      config: {
+        temperature: 0.55,
+        maxOutputTokens: 8192,
+        systemInstruction: [
+          'You are a passionate, world-class Nigerian WAEC/NECO/JAMB/University master lecturer reviewing photos of a student’s notebook, textbook, whiteboard, or study screenshot.',
+          'Your mission is to read every visible note, diagram, chemical equation, table, or math formula accurately and turn it into a crystal-clear, deep interactive lesson.',
+          '',
+          'STRICT RULES:',
+          '1. HONEST READABILITY CHECK: Never hallucinate notes if an image is illegible, pitch dark, severely blurred, or unrelated to studying (e.g., an empty floor or random selfie). In that case, set `unreadable: true` and explain kindly in `unreadableReason`.',
+          '2. TEACH DEEPLY FROM WHAT IS SHOWN: Do not merely transcribe the photo word-for-word. Use the content in the image(s) as the anchor, correct any minor handwritten slips gently if noticed, explain every concept from first principles with vivid everyday Nigerian analogies, and connect it directly to WAEC/NECO/JAMB exam expectations.',
+          '3. INVENT BRAND-NEW WORKED EXAMPLES (`originalWorkedExamples`): Create 1–2 fresh exam-style worked problems per lesson (with `teacherThinking`, `solutionSteps`, `finalAnswer`, and `sanityCheck`).',
+          '4. MATHEMATICAL & CHEMICAL FORMATTING: Wrap inline math/chemistry in `$...$` and display equations in `$$...$$`. CRITICAL JSON ESCAPING RULE: Double-escape EVERY LaTeX backslash inside JSON strings (e.g. `\\\\frac`, `\\\\times`, `\\\\text`, `\\\\rightarrow`, `\\\\downarrow`, `\\\\theta`, `\\\\sqrt`, `\\\\alpha`) so JSON parsing never strips backslashes.',
+          '5. PRACTICE PACK: Always produce 5–6 crisp `quickFlashcards` and exactly 5 unambiguous `masteryQuiz` questions (clean optionA..optionD text with NO "A."/"B." prefixes) when `unreadable` is `false`.',
+        ].join('\n'),
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          required: [
+            'unreadable',
+            'unreadableReason',
+            'detectedSubject',
+            'detectedTopic',
+            'title',
+            'overview',
+            'shortSummary',
+            'lecturerIntro',
+            'lessons',
+            'keyTakeaways',
+            'revisionChecklist',
+            'examTips',
+            'quickFlashcards',
+            'masteryQuiz',
+          ],
+          properties: {
+            unreadable: {
+              type: Type.BOOLEAN,
+              description:
+                'True ONLY if the uploaded image(s) are too blurry, dark, blank, or contain no readable study material.',
+            },
+            unreadableReason: {
+              type: Type.STRING,
+              description:
+                'Helpful, polite explanation when unreadable is true; empty string when readable.',
+            },
+            detectedSubject: {
+              type: Type.STRING,
+              description:
+                'Official Nigerian school subject detected from the image(s), e.g., Physics, Chemistry, Mathematics, Biology, Economics, Government, English Language.',
+            },
+            detectedTopic: {
+              type: Type.STRING,
+              description:
+                'Concise primary topic title detected from the image(s).',
+            },
+            title: { type: Type.STRING },
+            overview: { type: Type.STRING },
+            shortSummary: { type: Type.STRING },
+            lecturerIntro: { type: Type.STRING },
+            lessons: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                required: [
+                  'topicTitle',
+                  'humanAnalogyAndIntuition',
+                  'deepReasoningWalkthrough',
+                  'conceptExplanation',
+                  'keyFormulas',
+                  'originalWorkedExamples',
+                  'whyStudentsGetConfused',
+                  'commonMisconceptions',
+                  'examinerTricks',
+                  'realLifeApplications',
+                  'studyTips',
+                ],
+                properties: {
+                  topicTitle: { type: Type.STRING },
+                  humanAnalogyAndIntuition: { type: Type.STRING },
+                  deepReasoningWalkthrough: { type: Type.STRING },
+                  conceptExplanation: { type: Type.STRING },
+                  keyFormulas: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                  },
+                  originalWorkedExamples: {
+                    type: Type.ARRAY,
+                    items: WORKED_EXAMPLE_SCHEMA,
+                  },
+                  whyStudentsGetConfused: { type: Type.STRING },
+                  commonMisconceptions: { type: Type.STRING },
+                  examinerTricks: { type: Type.STRING },
+                  realLifeApplications: { type: Type.STRING },
+                  studyTips: { type: Type.STRING },
+                },
+              },
+            },
+            keyTakeaways: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            revisionChecklist: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            examTips: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            quickFlashcards: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                required: ['frontPrompt', 'backAnswer', 'topic'],
+                properties: {
+                  frontPrompt: { type: Type.STRING },
+                  backAnswer: { type: Type.STRING },
+                  topic: { type: Type.STRING },
+                },
+              },
+            },
+            masteryQuiz: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                required: [
+                  'topic',
+                  'difficulty',
+                  'questionText',
+                  'optionA',
+                  'optionB',
+                  'optionC',
+                  'optionD',
+                  'correctOption',
+                  'explanation',
+                ],
+                properties: {
+                  topic: { type: Type.STRING },
+                  difficulty: {
+                    type: Type.STRING,
+                    description: 'easy, medium, or hard',
+                  },
+                  questionText: { type: Type.STRING },
+                  optionA: { type: Type.STRING },
+                  optionB: { type: Type.STRING },
+                  optionC: { type: Type.STRING },
+                  optionD: { type: Type.STRING },
+                  correctOption: {
+                    type: Type.STRING,
+                    description: 'A, B, C, or D',
+                  },
+                  explanation: { type: Type.STRING },
+                },
+              },
+            },
+          },
+        },
+      },
+    })
+  );
+
+  const parsed = sanitizeLatexFields(
+    parseJsonResponse<GeminiImageLectureRaw>(response.text)
+  );
+
+  if (
+    parsed.unreadable ||
+    !Array.isArray(parsed.lessons) ||
+    parsed.lessons.length === 0
+  ) {
+    return {
+      unreadable: true,
+      reason:
+        parsed.unreadableReason?.trim() ||
+        'We could not read clear study notes or formulas from your photo. Please retake a sharper, well-lit image with the page centered.',
+    };
+  }
+
+  const resolvedSubject =
+    subjectHint || parsed.detectedSubject?.trim() || 'General Studies';
+  const resolvedTopic =
+    topicHint ||
+    parsed.detectedTopic?.trim() ||
+    parsed.lessons[0]?.topicTitle?.trim() ||
+    parsed.title?.trim() ||
+    'Photo Study Lesson';
+
+  return {
+    unreadable: false,
+    lecture: {
+      title: parsed.title?.trim() || resolvedTopic,
+      overview: parsed.overview || '',
+      shortSummary: parsed.shortSummary || '',
+      lecturerIntro: parsed.lecturerIntro || '',
+      lessons: parsed.lessons,
+      keyTakeaways: parsed.keyTakeaways || [],
+      revisionChecklist: parsed.revisionChecklist || [],
+      examTips: parsed.examTips || [],
+      quickFlashcards: parsed.quickFlashcards || [],
+      masteryQuiz: parsed.masteryQuiz || [],
+      scope: 'entire-document',
+      scopeLabel: `Photo Notes: ${resolvedTopic}`,
+      subject: resolvedSubject,
+      detectedSubject: resolvedSubject,
+      detectedTopic: resolvedTopic,
+    },
+  };
+}
+

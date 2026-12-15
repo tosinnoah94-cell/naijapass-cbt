@@ -40,6 +40,9 @@ import {
   Lock,
   Crown,
   Gift,
+  Camera,
+  Image as ImageIcon,
+  X,
 } from 'lucide-react';
 import {
   CBTQuestion,
@@ -64,6 +67,14 @@ import {
 } from '../services/progressStorage';
 import MathText from './MathText';
 import BackButton from './BackButton';
+import {
+  compressStudyImageFile,
+  formatImageSize,
+  isSupportedDocumentFile,
+  isSupportedImageFile,
+  MAX_STUDY_IMAGES,
+  type CompressedStudyImage,
+} from '../utils/imageCompression';
 
 interface StudyAssistantPanelProps {
   initialContext?: StudyAssistantContext | null;
@@ -193,6 +204,17 @@ export default function StudyAssistantPanel({
   const [showUploaderOverride, setShowUploaderOverride] =
     useState<boolean>(false);
 
+  // Multimodal photo / screenshot upload state (kept in memory only, never persisted to localStorage)
+  const [attachedImages, setAttachedImages] = useState<CompressedStudyImage[]>(
+    []
+  );
+  const [isCompressingImages, setIsCompressingImages] =
+    useState<boolean>(false);
+  const [imageSubjectHint, setImageSubjectHint] = useState<string>('');
+  const [imageTopicHint, setImageTopicHint] = useState<string>('');
+
+  const unifiedUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraCaptureInputRef = useRef<HTMLInputElement | null>(null);
   const errorAlertRef = useRef<HTMLDivElement | null>(null);
   const loadingBannerRef = useRef<HTMLDivElement | null>(null);
   const outputSectionRef = useRef<HTMLDivElement | null>(null);
@@ -359,11 +381,9 @@ export default function StudyAssistantPanel({
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const processDocumentFile = async (file: File) => {
     clearArtifacts();
+    setAttachedImages([]);
     setIsLoading(true);
     setActiveActionKey('upload');
     setLoadingMessage(`Extracting text from "${file.name}" with pdfjs-dist...`);
@@ -403,8 +423,166 @@ export default function StudyAssistantPanel({
       setIsLoading(false);
       setActiveActionKey('');
       setLoadingMessage('');
+    }
+  };
+
+  const appendCompressedImages = async (files: File[]) => {
+    if (files.length === 0) return;
+
+    const remainingSlots = MAX_STUDY_IMAGES - attachedImages.length;
+    if (remainingSlots <= 0) {
+      setErrorMessage(
+        `You can attach up to ${MAX_STUDY_IMAGES} photos at once. Remove one to add another.`
+      );
+      return;
+    }
+
+    const filesToProcess = files.slice(0, remainingSlots);
+    const skippedCount = files.length - filesToProcess.length;
+
+    setIsCompressingImages(true);
+    setErrorMessage(null);
+
+    try {
+      const compressed: CompressedStudyImage[] = [];
+      for (const file of filesToProcess) {
+        const item = await compressStudyImageFile(file, {
+          maxDimension: 1600,
+          quality: 0.82,
+        });
+        compressed.push(item);
+      }
+
+      setAttachedImages((prev) =>
+        [...prev, ...compressed].slice(0, MAX_STUDY_IMAGES)
+      );
+
+      if (skippedCount > 0) {
+        setErrorMessage(
+          `Attached the first ${filesToProcess.length} photo(s). Maximum is ${MAX_STUDY_IMAGES} images per lesson.`
+        );
+      }
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Could not prepare your image. Please try another JPG, PNG, or WEBP photo.'
+      );
     } finally {
-      e.target.value = '';
+      setIsCompressingImages(false);
+    }
+  };
+
+  const handleUnifiedFileSelect = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const fileList = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (fileList.length === 0) return;
+
+    const imageFiles = fileList.filter((f) => isSupportedImageFile(f));
+    const docFiles = fileList.filter((f) => isSupportedDocumentFile(f));
+
+    if (imageFiles.length > 0) {
+      await appendCompressedImages(imageFiles);
+      return;
+    }
+
+    if (docFiles.length > 0) {
+      await processDocumentFile(docFiles[0]);
+      return;
+    }
+
+    setErrorMessage(
+      'Unsupported file type. Upload a PDF, TXT, MD document or JPG, PNG, WEBP image.'
+    );
+  };
+
+  const handleCameraCapture = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const fileList = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (fileList.length === 0) return;
+    await appendCompressedImages(fileList);
+  };
+
+  const handleRemoveAttachedImage = (imageId: string) => {
+    setAttachedImages((prev) => prev.filter((img) => img.id !== imageId));
+    setErrorMessage(null);
+  };
+
+  const handleGenerateLessonFromImages = async () => {
+    if (attachedImages.length === 0 || isLoading || isCompressingImages) return;
+
+    const count = attachedImages.length;
+    const sourceLabel =
+      count === 1
+        ? attachedImages[0].fileName.replace(/\.[^.]+$/, '') ||
+          'Notebook Photo'
+        : `Photo Notes (${count} pages)`;
+
+    try {
+      setIsLoading(true);
+      setActiveActionKey('analyze-images');
+      setLoadingMessage(
+        count === 1
+          ? 'Reading your image & generating lesson...'
+          : `Reading your ${count} images & generating lesson...`
+      );
+      setErrorMessage(null);
+
+      const {
+        summaryRecord,
+        savedLibrary,
+        quickFlashcards,
+        masteryQuiz,
+      } = await studyGeminiClient.analyzeStudyImages({
+        images: attachedImages.map((img) => ({
+          mimeType: img.mimeType,
+          data: img.base64Data,
+        })),
+        subject: imageSubjectHint.trim() || undefined,
+        classLevel: studentClassLevel,
+        topic: imageTopicHint.trim() || undefined,
+        sourceLabel,
+      });
+
+      setActiveFile(null);
+      setDiagnostics(null);
+      setActiveSummary(summaryRecord);
+      setSavedSummaries(savedLibrary);
+      setLessonIndex(0);
+      setViewAllLessons(true);
+      setActiveTab('lecture');
+      setFlashcards(quickFlashcards);
+      setFlippedCardIds([]);
+      setQuizQuestions(masteryQuiz);
+      setQuizAnswers({});
+      setMistakeSyncedIds([]);
+      setMasteryCheckResult(null);
+      masteryRecordedRef.current = false;
+      setShowUploaderOverride(false);
+      setAttachedImages([]);
+      setImageSubjectHint('');
+      setImageTopicHint('');
+
+      setTimeout(() => {
+        outputSectionRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 60);
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Could not read your image. Please retake a clearer, well-lit photo and try again.'
+      );
+    } finally {
+      setIsLoading(false);
+      setActiveActionKey('');
+      setLoadingMessage('');
     }
   };
 
@@ -558,6 +736,21 @@ export default function StudyAssistantPanel({
         subtopicTitle: undefined,
         focusQuestionText: initialContext.questionText,
         focusCorrectAnswer: initialContext.correctAnswer,
+        includePracticePack: Boolean(override?.includePracticePack),
+      };
+    }
+
+    if (activeSummary) {
+      return {
+        sourceFile: null,
+        subject:
+          activeSummary.subject ||
+          activeSummary.detectedSubject ||
+          'General Studies',
+        classLevel: activeSummary.classLevel || studentClassLevel,
+        scope: 'specific-topic' as StudyScopeType,
+        topicTitle: activeSummary.topic || activeSummary.title,
+        subtopicTitle: undefined,
         includePracticePack: Boolean(override?.includePracticePack),
       };
     }
@@ -1308,54 +1501,246 @@ export default function StudyAssistantPanel({
         )}
       </section>
 
-      {/* 2. STEP 1: UPLOAD DOCUMENT & EXTRACT TEXT (Hidden while reviewing a focused missed topic unless toggled) */}
+      {/* 2. STEP 1: UPLOAD DOCUMENT OR SNAP PHOTOS (Hidden while reviewing a focused missed topic unless toggled) */}
       {(!initialContext || showUploaderOverride) && (
-      <section className="liquid-glass rounded-3xl p-6 space-y-5">
+      <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="space-y-1">
-          <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
-            Step 1: Upload Study Document (PDF, TXT, or Markdown)
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-extrabold text-zinc-950 dark:text-white">
+              Step 1: Upload Study Notes, PDF, or Photos
+            </h2>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+              <Camera className="w-3 h-3" />
+              <span>Vision Ready</span>
+            </span>
+          </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/10 text-emerald-700 dark:text-emerald-300 font-mono text-[11px]">
-              pdfjs-dist
-            </code>{' '}
-            extracts your document locally, then{' '}
-            <strong className="text-zinc-800 dark:text-zinc-200">Gemini 3.5 Flash Lite</strong>{' '}
-            structures it into a clean{' '}
-            <strong className="text-zinc-800 dark:text-zinc-200">
-              Subject → Topic → Subtopic
-            </strong>{' '}
-            learning tree.
+            Upload a <strong className="text-zinc-800 dark:text-zinc-200">PDF, TXT, or Markdown</strong> document OR snap/upload up to{' '}
+            <strong className="text-zinc-800 dark:text-zinc-200">{MAX_STUDY_IMAGES} photos & screenshots</strong> (JPG, PNG, WEBP) of your notebook, textbook, or whiteboard.
           </p>
         </div>
 
-        <label className="block border-2 border-dashed border-emerald-300 dark:border-emerald-500/40 hover:border-emerald-400 dark:hover:border-emerald-500/75 rounded-3xl p-6 text-center cursor-pointer bg-emerald-50 dark:bg-emerald-500/[0.06] hover:bg-emerald-100 dark:hover:bg-emerald-500/[0.1] transition-colors space-y-2.5">
-          <div className="w-11 h-11 rounded-2xl bg-emerald-600 dark:bg-emerald-500 text-white flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/25">
-            {isLoading &&
-            (activeActionKey === 'upload' || activeActionKey === 'hierarchy') ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
-            ) : (
-              <FileUp className="w-5 h-5" />
-            )}
+        {/* Hidden File Inputs */}
+        <input
+          ref={unifiedUploadInputRef}
+          type="file"
+          accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown,image/png,image/jpeg,image/webp"
+          multiple
+          onChange={handleUnifiedFileSelect}
+          disabled={isLoading || isCompressingImages}
+          className="hidden"
+        />
+        <input
+          ref={cameraCaptureInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleCameraCapture}
+          disabled={isLoading || isCompressingImages}
+          className="hidden"
+        />
+
+        {/* Dual Action Upload Zone */}
+        <div className="border-2 border-dashed border-emerald-300 dark:border-emerald-500/40 rounded-3xl p-5 sm:p-6 bg-emerald-50/70 dark:bg-emerald-500/[0.06] space-y-4">
+          <div className="flex flex-col items-center text-center space-y-2">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-600 dark:bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-500/25">
+              {(isLoading &&
+                (activeActionKey === 'upload' ||
+                  activeActionKey === 'hierarchy' ||
+                  activeActionKey === 'analyze-images')) ||
+              isCompressingImages ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <FileUp className="w-5 h-5" />
+              )}
+            </div>
+            <p className="text-sm font-extrabold text-zinc-950 dark:text-white">
+              {isCompressingImages
+                ? 'Optimizing photo quality for fast upload...'
+                : isLoading && activeActionKey === 'analyze-images'
+                ? loadingMessage || 'Reading your image & generating lesson...'
+                : isLoading &&
+                  (activeActionKey === 'upload' ||
+                    activeActionKey === 'hierarchy')
+                ? loadingMessage || 'Extracting & structuring document...'
+                : 'Upload Study Documents or Snap Your Notebook'}
+            </p>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-xl">
+              Supports printed notes, handwritten pages, past-question screenshots, diagrams, math equations, and chemical formulas.
+            </p>
           </div>
-          <p className="text-sm font-extrabold text-zinc-950 dark:text-white">
-            {isLoading &&
-            (activeActionKey === 'upload' || activeActionKey === 'hierarchy')
-              ? loadingMessage || 'Extracting & structuring document...'
-              : 'Click to upload a PDF, TXT, or Markdown study note'}
+
+          <div className="grid sm:grid-cols-2 gap-3 max-w-xl mx-auto">
+            <button
+              type="button"
+              disabled={isLoading || isCompressingImages}
+              onClick={() => unifiedUploadInputRef.current?.click()}
+              className="liquid-btn-primary inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-xs sm:text-sm font-extrabold disabled:opacity-50"
+            >
+              <FileUp className="w-4 h-4 shrink-0" />
+              <span>Upload PDF / Screenshot / Image</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={
+                isLoading ||
+                isCompressingImages ||
+                attachedImages.length >= MAX_STUDY_IMAGES
+              }
+              onClick={() => cameraCaptureInputRef.current?.click()}
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-amber-400/60 dark:border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-extrabold transition-colors disabled:opacity-50"
+            >
+              <Camera className="w-4 h-4 shrink-0" />
+              <span>Snap Notebook / Textbook</span>
+            </button>
+          </div>
+
+          <p className="text-[11px] text-center text-zinc-500 dark:text-zinc-400">
+            Select up to <strong className="text-zinc-800 dark:text-zinc-200">{MAX_STUDY_IMAGES} photos</strong> at once • Auto-compressed in your browser for low-data Nigerian networks
           </p>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Works with multi-page Physics, Chemistry, Biology, Mathematics, and
-            Arts/Commercial notes
-          </p>
-          <input
-            type="file"
-            accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
-            onChange={handleFileUpload}
-            disabled={isLoading}
-            className="hidden"
-          />
-        </label>
+        </div>
+
+        {/* Attached Photo / Screenshot Preview Strip */}
+        {attachedImages.length > 0 && (
+          <div className="rounded-2xl border border-emerald-300/80 dark:border-emerald-500/35 bg-white dark:bg-[#121216] p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <p className="text-xs sm:text-sm font-extrabold text-zinc-950 dark:text-white">
+                  Attached Study {attachedImages.length === 1 ? 'Photo' : 'Photos'} ({attachedImages.length}/{MAX_STUDY_IMAGES})
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {attachedImages.length < MAX_STUDY_IMAGES && (
+                  <button
+                    type="button"
+                    disabled={isLoading || isCompressingImages}
+                    onClick={() => unifiedUploadInputRef.current?.click()}
+                    className="liquid-btn-ghost inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold disabled:opacity-50"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>Add Photo</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => setAttachedImages([])}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-200 dark:border-white/10 text-[11px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {attachedImages.map((img, idx) => (
+                <div
+                  key={img.id}
+                  className="group relative rounded-2xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#09090B]"
+                >
+                  <div className="aspect-[4/3] w-full overflow-hidden bg-zinc-100 dark:bg-black/60">
+                    <img
+                      src={img.previewDataUrl}
+                      alt={`Attached study page ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => handleRemoveAttachedImage(img.id)}
+                    aria-label={`Remove ${img.fileName}`}
+                    className="absolute top-2 right-2 w-7 h-7 rounded-full bg-zinc-950/80 hover:bg-red-600 text-white flex items-center justify-center border border-white/15 shadow-md transition-colors disabled:opacity-50"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                  <div className="px-3 py-2 flex items-center justify-between gap-2 border-t border-zinc-200 dark:border-white/10">
+                    <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 truncate">
+                      Page {idx + 1}: {img.fileName}
+                    </span>
+                    <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-400 shrink-0 tabular-nums">
+                      {formatImageSize(img.sizeBytes)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Optional Subject / Topic Hints */}
+            <div className="grid sm:grid-cols-2 gap-3 pt-1">
+              <div className="space-y-1">
+                <label
+                  htmlFor="study-img-subject-hint"
+                  className="block text-[11px] font-extrabold text-zinc-700 dark:text-zinc-300"
+                >
+                  Subject (Optional — auto-detected if blank)
+                </label>
+                <input
+                  id="study-img-subject-hint"
+                  type="text"
+                  value={imageSubjectHint}
+                  onChange={(e) => setImageSubjectHint(e.target.value)}
+                  disabled={isLoading}
+                  placeholder="e.g. Physics, Chemistry, Mathematics..."
+                  className="liquid-input w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="study-img-topic-hint"
+                  className="block text-[11px] font-extrabold text-zinc-700 dark:text-zinc-300"
+                >
+                  Topic Focus (Optional)
+                </label>
+                <input
+                  id="study-img-topic-hint"
+                  type="text"
+                  value={imageTopicHint}
+                  onChange={(e) => setImageTopicHint(e.target.value)}
+                  disabled={isLoading}
+                  placeholder="e.g. Electrolysis, Quadratic Equations..."
+                  className="liquid-input w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Generates full Teacher Lecture, worked examples, Flashcards & 5-Question Mastery Check.
+              </p>
+              <button
+                type="button"
+                disabled={isLoading || isCompressingImages}
+                onClick={() => void handleGenerateLessonFromImages()}
+                className="liquid-btn-primary inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-xs sm:text-sm font-extrabold disabled:opacity-50 w-full sm:w-auto"
+              >
+                {isLoading && activeActionKey === 'analyze-images' ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>
+                      {attachedImages.length === 1
+                        ? 'Reading your image & generating lesson...'
+                        : `Reading your ${attachedImages.length} images & generating lesson...`}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>
+                      Generate Lesson from{' '}
+                      {attachedImages.length === 1
+                        ? 'Image'
+                        : `${attachedImages.length} Images`}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="space-y-2">
           <label

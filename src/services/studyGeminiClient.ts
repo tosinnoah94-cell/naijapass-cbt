@@ -31,6 +31,11 @@ async function postStudyApi<T>(
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
+      if (response.status === 413) {
+        throw new Error(
+          'Your uploaded photo(s) exceed the server upload limit. Please attach up to 3 photos or retake a clearer shot.'
+        );
+      }
       if (response.status === 429) {
         throw new Error(
           'Too many requests. Please wait a moment before trying again.'
@@ -321,6 +326,167 @@ export const studyGeminiClient = {
 
     const savedLibrary = storageService.saveStudySummary(summaryRecord);
     return { summaryRecord, savedLibrary, quickFlashcards, masteryQuiz };
+  },
+
+  async analyzeStudyImages(params: {
+    images: Array<{
+      mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+      data: string;
+    }>;
+    subject?: string;
+    classLevel?: ClassLevelId;
+    topic?: string;
+    sourceLabel?: string;
+  }): Promise<{
+    summaryRecord: StudySummaryRecord;
+    savedLibrary: StudySummaryRecord[];
+    quickFlashcards: StudyFlashcard[];
+    masteryQuiz: CBTQuestion[];
+    detectedSubject: string;
+    detectedTopic: string;
+  }> {
+    const data = await postStudyApi<{
+      lecture: StudyTeacherLecture & {
+        title: string;
+        overview: string;
+        shortSummary: string;
+        keyTakeaways: string[];
+        revisionChecklist: string[];
+        examTips: string[];
+        detectedSubject?: string;
+        detectedTopic?: string;
+        quickFlashcards?: {
+          frontPrompt: string;
+          backAnswer: string;
+          topic: string;
+        }[];
+        masteryQuiz?: {
+          topic: string;
+          difficulty: string;
+          questionText: string;
+          optionA: string;
+          optionB: string;
+          optionC: string;
+          optionD: string;
+          correctOption: string;
+          explanation: string;
+        }[];
+      };
+    }>('/api/study/analyze-images', {
+      images: params.images,
+      subject: params.subject?.trim() || undefined,
+      classLevel: params.classLevel || 'SS3',
+      topic: params.topic?.trim() || undefined,
+    });
+
+    const lecture = data.lecture;
+    const nowIso = new Date().toISOString();
+    const classLevel: ClassLevelId = params.classLevel || 'SS3';
+    const resolvedSubject =
+      lecture.detectedSubject?.trim() ||
+      lecture.subject?.trim() ||
+      params.subject?.trim() ||
+      'General Studies';
+    const resolvedTopic =
+      lecture.detectedTopic?.trim() ||
+      params.topic?.trim() ||
+      lecture.lessons?.[0]?.topicTitle?.trim() ||
+      lecture.title?.trim() ||
+      'Photo Study Notes';
+    const sourceTitle =
+      params.sourceLabel?.trim() ||
+      (params.images.length === 1
+        ? 'Photo / Screenshot Notes (1 image)'
+        : `Photo / Screenshot Notes (${params.images.length} images)`);
+
+    // Save strictly text-based lesson summary — never store raw base64 images in localStorage
+    const summaryRecord: StudySummaryRecord = {
+      id: `study-img-lec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      mode: 'note-summary',
+      studyMode: 'document',
+      classLevel,
+      subject: resolvedSubject,
+      topic: resolvedTopic,
+      detectedSubject: resolvedSubject,
+      detectedTopics: (lecture.lessons || []).map((l) => l.topicTitle),
+      sourceFileTitle: sourceTitle,
+      title: lecture.title || `${resolvedSubject}: ${resolvedTopic}`,
+      overview: lecture.overview || lecture.shortSummary || '',
+      shortSummary: lecture.shortSummary || lecture.overview || '',
+      teacherLecture: {
+        scope: 'entire-document',
+        scopeLabel: lecture.scopeLabel || `Photo Notes: ${resolvedTopic}`,
+        subject: resolvedSubject,
+        lecturerIntro: lecture.lecturerIntro || '',
+        lessons: lecture.lessons || [],
+      },
+      keyTakeaways: Array.isArray(lecture.keyTakeaways)
+        ? lecture.keyTakeaways
+        : [],
+      detailedSections: (lecture.lessons || []).map((lesson) => ({
+        heading: lesson.topicTitle,
+        body: lesson.conceptExplanation,
+      })),
+      revisionChecklist: Array.isArray(lecture.revisionChecklist)
+        ? lecture.revisionChecklist
+        : [],
+      examTips: Array.isArray(lecture.examTips) ? lecture.examTips : [],
+      createdAtIso: nowIso,
+    };
+
+    const quickFlashcards: StudyFlashcard[] = (
+      lecture.quickFlashcards || []
+    ).map((card, idx) => ({
+      id: `ai-img-card-${Date.now()}-${idx}`,
+      studyMode: 'document',
+      classLevel,
+      subject: resolvedSubject,
+      topic: card.topic || resolvedTopic,
+      detectedSubject: resolvedSubject,
+      sourceFileTitle: sourceTitle,
+      frontPrompt: card.frontPrompt,
+      backAnswer: card.backAnswer,
+      confidenceLevel: 'learning',
+      createdAtIso: nowIso,
+    }));
+
+    const masteryQuiz: CBTQuestion[] = (lecture.masteryQuiz || []).map(
+      (raw) => {
+        const topic = raw.topic?.trim() || resolvedTopic;
+        const correctOption = normalizeOptionKey(raw.correctOption);
+        const id = `study-img-cbt-${stableHash(
+          `${classLevel}|${resolvedSubject}|${topic}|${raw.questionText}`
+        )}`;
+        return {
+          id,
+          classLevel,
+          subject: resolvedSubject,
+          topic,
+          difficulty: normalizeDifficulty(raw.difficulty),
+          estimatedTime: 45,
+          questionText: raw.questionText.trim(),
+          options: {
+            A: raw.optionA.trim(),
+            B: raw.optionB.trim(),
+            C: raw.optionC.trim(),
+            D: raw.optionD.trim(),
+          },
+          correctOption,
+          correctAnswer: correctOption,
+          explanation: raw.explanation.trim(),
+        };
+      }
+    );
+
+    const savedLibrary = storageService.saveStudySummary(summaryRecord);
+    return {
+      summaryRecord,
+      savedLibrary,
+      quickFlashcards,
+      masteryQuiz,
+      detectedSubject: resolvedSubject,
+      detectedTopic: resolvedTopic,
+    };
   },
 
   async explainLessonDeeper(params: {
