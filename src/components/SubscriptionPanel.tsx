@@ -1,9 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
+  AlertCircle,
   Check,
+  CheckCircle2,
   ChevronDown,
   Crown,
+  Loader2,
   Unlock,
   MessageCircle,
   ShieldCheck,
@@ -25,11 +28,14 @@ interface SubscriptionPanelProps {
   tier: SubscriptionTier;
   planName?: string | null;
   expiresAt?: string | null;
+  isAdmin?: boolean;
+  userId?: string | null;
   studentProfile: StudentOnboardingProfile;
   userEmail?: string | null;
   isSignedIn: boolean;
   onBackToDashboard: () => void;
   onOpenAuthModal?: (tab?: 'login' | 'signup') => void;
+  onRefreshProfile?: () => Promise<unknown> | void;
 }
 
 interface PlanCardConfig {
@@ -90,7 +96,7 @@ const PLAN_CARDS: PlanCardConfig[] = [
     features: [
       'Everything in Pro for the full exam season (save ₦1,000)',
       'Unlimited 4-Subject UTME Mocks & AI Teacher',
-      'Offline Low-Data Packs (coming soon)',
+      'Offline Low-Data Practice Packs',
       'Early Access to new exam tools',
       'Priority WhatsApp Activation & Support',
     ],
@@ -107,9 +113,9 @@ const FAQ_ITEMS: { id: string; question: string; answer: string }[] = [
   },
   {
     id: 'how-to-pay',
-    question: 'How do I pay when Pro launches?',
+    question: 'How do I pay for NaijaPass Pro?',
     answer:
-      'You can pay seamlessly with Direct Bank Transfer, Debit Card, USSD, or OPay via Paystack once automated checkout goes live — or activate instantly anytime through our official WhatsApp support.',
+      'Pay instantly online with Paystack (Debit Card, Direct Bank Transfer, USSD, or OPay) for automatic Pro activation — or message our official WhatsApp support for quick manual transfer activation.',
   },
   {
     id: 'keep-history',
@@ -130,21 +136,117 @@ function formatExpiryDate(iso: string | null | undefined): string | null {
   });
 }
 
+function formatPlanDisplayName(planId: string | null | undefined): string {
+  if (planId === 'utme_season') return 'UTME Season Pass (90 Days)';
+  if (planId === 'pro_monthly') return 'NaijaPass Pro Monthly (30 Days)';
+  return planId || 'NaijaPass Pro';
+}
+
 export default function SubscriptionPanel({
   tier,
   planName,
   expiresAt,
+  isAdmin = false,
+  userId,
   studentProfile,
   userEmail,
   isSignedIn,
   onBackToDashboard,
   onOpenAuthModal,
+  onRefreshProfile,
 }: SubscriptionPanelProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [openFaqId, setOpenFaqId] = useState<string | null>(FAQ_ITEMS[0].id);
+  const [initializingPlan, setInitializingPlan] = useState<
+    'pro_monthly' | 'utme_season' | null
+  >(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [verifyingPaystack, setVerifyingPaystack] = useState<boolean>(false);
+  const [verifiedBanner, setVerifiedBanner] = useState<{
+    plan: string;
+    amountNgn: number;
+    expiresAt: string | null;
+  } | null>(null);
+
   const plansSectionRef = useRef<HTMLDivElement | null>(null);
+  const verifiedRefSet = useRef<Set<string>>(new Set());
 
   const support = useMemo(() => getSupportContacts(), []);
   const formattedExpiry = useMemo(() => formatExpiryDate(expiresAt), [expiresAt]);
+
+  // Automatically verify Paystack payment when redirected back with ?reference=... or ?trxref=...
+  useEffect(() => {
+    const refParam = (
+      searchParams.get('reference') ||
+      searchParams.get('trxref') ||
+      ''
+    ).trim();
+
+    if (!refParam || verifiedRefSet.current.has(refParam)) {
+      return;
+    }
+
+    verifiedRefSet.current.add(refParam);
+    let cancelled = false;
+    setVerifyingPaystack(true);
+    setCheckoutError(null);
+
+    const runVerification = async () => {
+      try {
+        const res = await fetch(
+          `/api/paystack/verify/${encodeURIComponent(refParam)}`
+        );
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          plan?: string;
+          amount_ngn?: number;
+          expires_at?: string;
+          error?: string;
+        };
+
+        if (cancelled) return;
+
+        if (!res.ok || !data.ok) {
+          setCheckoutError(
+            data.error ||
+              'We could not confirm this Paystack reference automatically. Contact WhatsApp support with your receipt.'
+          );
+        } else {
+          setVerifiedBanner({
+            plan: formatPlanDisplayName(data.plan),
+            amountNgn: Number(data.amount_ngn || 0),
+            expiresAt: data.expires_at ?? null,
+          });
+          if (onRefreshProfile) {
+            await onRefreshProfile();
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setCheckoutError(
+            'Network error while confirming your Paystack payment. Please refresh or message WhatsApp support.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setVerifyingPaystack(false);
+          // Clean Paystack query parameters while preserving subscription tab
+          const nextParams = new URLSearchParams(searchParams);
+          nextParams.delete('reference');
+          nextParams.delete('trxref');
+          nextParams.delete('paystack_ref');
+          nextParams.set('tab', 'subscription');
+          setSearchParams(nextParams, { replace: true });
+        }
+      }
+    };
+
+    void runVerification();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, setSearchParams, onRefreshProfile]);
 
   const buildPlanWhatsAppUrl = (chosenPlanLabel: string): string => {
     const cleanName = (studentProfile.studentName || 'Student').trim();
@@ -154,6 +256,65 @@ export default function SubscriptionPanel({
       : `${cleanName} (${cleanClass} · Guest Account)`;
     const message = `Hi NaijaPass Support, I'm ${identity}. I'd like to activate the ${chosenPlanLabel}.`;
     return support.buildWhatsAppUrl(message);
+  };
+
+  const handlePaystackCheckout = async (planId: 'pro_monthly' | 'utme_season') => {
+    setCheckoutError(null);
+
+    if (!isSignedIn || !userId || !userEmail) {
+      if (onOpenAuthModal) {
+        onOpenAuthModal('login');
+      } else {
+        setCheckoutError(
+          'Please sign in to your student account before starting Paystack checkout.'
+        );
+      }
+      return;
+    }
+
+    setInitializingPlan(planId);
+    try {
+      const response = await fetch('/api/paystack/initialize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: userEmail,
+          userId,
+          plan: planId,
+        }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        authorization_url?: string;
+        reference?: string;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.authorization_url) {
+        setCheckoutError(
+          payload.error ||
+            'Could not launch Paystack checkout. Please use WhatsApp activation below.'
+        );
+        setInitializingPlan(null);
+        return;
+      }
+
+      // Security check: only redirect to validated https:// Paystack checkout URL
+      if (!payload.authorization_url.startsWith('https://')) {
+        setCheckoutError(
+          'Invalid checkout URL returned. Please try again or use WhatsApp activation.'
+        );
+        setInitializingPlan(null);
+        return;
+      }
+
+      window.location.assign(payload.authorization_url);
+    } catch {
+      setCheckoutError(
+        'Unable to reach Paystack right now. Check your internet connection or use WhatsApp activation below.'
+      );
+      setInitializingPlan(null);
+    }
   };
 
   const scrollToPlans = () => {
@@ -197,10 +358,104 @@ export default function SubscriptionPanel({
         </div>
       </div>
 
+      {/* Paystack Verification Loading Banner */}
+      {verifyingPaystack && (
+        <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/12 border border-emerald-500/45 px-5 py-4 flex items-center gap-3 text-sm font-bold text-emerald-800 dark:text-emerald-200">
+          <Loader2 className="w-5 h-5 animate-spin text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span>Confirming your Paystack payment and activating NaijaPass Pro...</span>
+        </div>
+      )}
+
+      {/* Celebratory Payment Confirmed Banner */}
+      {verifiedBanner && (
+        <div className="rounded-3xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-500/55 px-5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-[#02130C] flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-base sm:text-lg font-extrabold text-emerald-950 dark:text-white">
+                Payment Confirmed — NaijaPass Pro Activated!
+              </h2>
+              <p className="text-xs sm:text-sm text-emerald-900/90 dark:text-emerald-200 leading-relaxed tabular-nums">
+                {verifiedBanner.plan}
+                {verifiedBanner.amountNgn > 0
+                  ? ` · ₦${verifiedBanner.amountNgn.toLocaleString()} received`
+                  : ''}
+                {verifiedBanner.expiresAt
+                  ? ` · Active until ${formatExpiryDate(verifiedBanner.expiresAt)}`
+                  : ''}
+                . All unlimited CBT, UTME Mock &amp; AI Teacher features are unlocked!
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setVerifiedBanner(null)}
+            className="px-3.5 py-2 rounded-xl bg-emerald-600/15 dark:bg-white/10 hover:bg-emerald-600/25 text-emerald-900 dark:text-white text-xs font-extrabold shrink-0 self-start sm:self-center"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Checkout Error Alert */}
+      {checkoutError && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-amber-50 dark:bg-amber-500/12 border border-amber-400/60 dark:border-amber-500/40 px-4 sm:px-5 py-3.5 flex items-start gap-3 text-xs sm:text-sm font-semibold text-amber-900 dark:text-amber-200"
+        >
+          <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <span className="flex-1">{checkoutError}</span>
+        </div>
+      )}
+
       {/* =========================================================
           1. ACTIVE STATUS HERO BANNER
       ========================================================= */}
-      {tier === 'beta' && (
+      {isAdmin ? (
+        <section className="relative overflow-hidden rounded-3xl bg-white dark:bg-[#121216] border border-amber-500/65 dark:border-amber-500/55 p-6 sm:p-8 shadow-sm">
+          <div
+            className="pointer-events-none absolute -top-24 -right-16 w-72 h-72 rounded-full bg-amber-500/[0.12] dark:bg-amber-500/[0.18] blur-3xl"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-3 max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-500/18 border border-amber-400 dark:border-amber-500/50 text-amber-900 dark:text-amber-300 text-xs font-extrabold">
+                <Crown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Admin — Unlimited Pro Plus</span>
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950 dark:text-white text-balance">
+                Admin — Unlimited Pro Plus Active
+              </h1>
+
+              <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                Signed in with administrator privileges. You automatically have{' '}
+                <strong className="text-zinc-950 dark:text-white">
+                  100% unlimited Pro Plus access
+                </strong>{' '}
+                across every CBT exam, 4-Subject UTME Mock (/400), Gemini AI
+                Teacher breakdown, Study Assistant, Offline Practice Pack, and
+                Adaptive Drill — with zero paywalls or limits.
+              </p>
+            </div>
+
+            <div className="px-5 py-4 rounded-2xl bg-amber-50/90 dark:bg-amber-500/12 border border-amber-400/70 dark:border-amber-500/40 text-left lg:text-right shrink-0 space-y-1">
+              <p className="text-[11px] font-extrabold text-amber-800 dark:text-amber-300 flex items-center lg:justify-end gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Unrestricted Access</span>
+              </p>
+              <p className="text-lg font-extrabold text-zinc-950 dark:text-white">
+                Pro Plus · Permanent
+              </p>
+              <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                Zero billing limits applied
+              </p>
+            </div>
+          </div>
+        </section>
+      ) : tier === 'beta' ? (
         <section className="relative overflow-hidden rounded-3xl bg-white dark:bg-[#121216] border border-amber-400/60 dark:border-amber-500/40 p-6 sm:p-8 shadow-sm">
           <div
             className="pointer-events-none absolute -top-24 -right-16 w-72 h-72 rounded-full bg-amber-500/[0.08] dark:bg-amber-500/[0.14] blur-3xl"
@@ -264,9 +519,7 @@ export default function SubscriptionPanel({
             </div>
           </div>
         </section>
-      )}
-
-      {tier === 'pro' && (
+      ) : tier === 'pro' ? (
         <section className="relative overflow-hidden rounded-3xl bg-white dark:bg-[#121216] border border-emerald-500/60 dark:border-emerald-500/50 p-6 sm:p-8 shadow-sm">
           <div
             className="pointer-events-none absolute -top-24 -right-16 w-72 h-72 rounded-full bg-emerald-500/[0.08] dark:bg-emerald-500/[0.16] blur-3xl"
@@ -297,7 +550,7 @@ export default function SubscriptionPanel({
                 Active Plan
               </p>
               <p className="text-base font-extrabold text-zinc-950 dark:text-white">
-                {planName || 'NaijaPass Pro'}
+                {formatPlanDisplayName(planName)}
               </p>
               {formattedExpiry && (
                 <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5 pt-1 tabular-nums">
@@ -308,9 +561,7 @@ export default function SubscriptionPanel({
             </div>
           </div>
         </section>
-      )}
-
-      {tier === 'free' && (
+      ) : (
         <section className="relative overflow-hidden rounded-3xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/15 p-6 sm:p-8 shadow-sm">
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-3 max-w-2xl">
@@ -326,9 +577,9 @@ export default function SubscriptionPanel({
               </h1>
 
               <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
-                You have full access to NaijaPass CBT during our open beta period.
-                Ready to lock in uninterrupted access for exam season? Compare our
-                affordable Pro Monthly and UTME Season Pass plans below.
+                Upgrade anytime via instant Paystack checkout (Card, Transfer, USSD
+                or OPay) or WhatsApp activation to unlock uninterrupted Pro access
+                all exam season.
               </p>
             </div>
 
@@ -361,7 +612,7 @@ export default function SubscriptionPanel({
             </p>
           </div>
           <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-            All features unlocked free during beta
+            Instant Paystack activation · Card, Transfer, USSD &amp; OPay
           </span>
         </div>
 
@@ -369,6 +620,9 @@ export default function SubscriptionPanel({
           {PLAN_CARDS.map((plan) => {
             const isEmerald = plan.accent === 'emerald';
             const isGold = plan.accent === 'gold';
+            const isPaidPlan =
+              plan.id === 'pro_monthly' || plan.id === 'utme_season';
+            const isLaunchingThisPlan = initializingPlan === plan.id;
 
             const cardBorderClass = isEmerald
               ? 'border-emerald-500/70 dark:border-emerald-500/60 ring-1 ring-emerald-500/20 dark:ring-emerald-500/25'
@@ -433,7 +687,7 @@ export default function SubscriptionPanel({
                       <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mt-1.5">
                         {plan.id === 'free'
                           ? 'No credit card required'
-                          : 'Cancel or renew anytime'}
+                          : 'One-time pass · Renew anytime'}
                       </p>
                     )}
                   </div>
@@ -457,26 +711,54 @@ export default function SubscriptionPanel({
                 </div>
 
                 {/* Action Footer */}
-                <div className="pt-6 mt-6 border-t border-zinc-200 dark:border-white/10">
-                  {whatsappUrl ? (
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap ${
-                        isEmerald
-                          ? 'bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#02130C] shadow-emerald-glow'
-                          : 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
-                      }`}
-                    >
-                      <MessageCircle className="w-4 h-4 shrink-0" />
-                      <span>Upgrade via WhatsApp (Fast Activation)</span>
-                    </a>
+                <div className="pt-6 mt-6 border-t border-zinc-200 dark:border-white/10 space-y-2.5">
+                  {isPaidPlan ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={Boolean(initializingPlan) || verifyingPaystack}
+                        onClick={() =>
+                          void handlePaystackCheckout(
+                            plan.id as 'pro_monthly' | 'utme_season'
+                          )
+                        }
+                        className={`w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-xs font-extrabold transition-all disabled:opacity-60 ${
+                          isEmerald
+                            ? 'bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#02130C] shadow-emerald-glow'
+                            : 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
+                        }`}
+                      >
+                        {isLaunchingThisPlan ? (
+                          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        ) : (
+                          <CreditCard className="w-4 h-4 shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {isLaunchingThisPlan
+                            ? 'Connecting to Paystack...'
+                            : 'Pay with Paystack (Card / Transfer / USSD / OPay)'}
+                        </span>
+                      </button>
+
+                      {whatsappUrl && (
+                        <a
+                          href={whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold border border-zinc-300 dark:border-white/15 bg-zinc-50 hover:bg-zinc-100 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] text-zinc-700 dark:text-zinc-200 transition-colors"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span>Upgrade via WhatsApp</span>
+                        </a>
+                      )}
+                    </>
                   ) : (
                     <div className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-xs font-extrabold bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300">
                       <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>
-                        {tier === 'free'
+                        {isAdmin
+                          ? 'Included in Admin Pro Plus'
+                          : tier === 'free'
                           ? 'Your Current Plan'
                           : 'Included in Your Active Pass'}
                       </span>
@@ -488,14 +770,18 @@ export default function SubscriptionPanel({
           })}
         </div>
 
-        {/* Subtle Paystack Coming Soon Note */}
+        {/* Secure Paystack Checkout Assurance Note */}
         <div className="rounded-2xl bg-zinc-50 dark:bg-[#121216] border border-zinc-200 dark:border-white/10 px-4 sm:px-5 py-3.5 flex items-start sm:items-center gap-3">
           <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
           <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
-            Automated <strong className="text-zinc-950 dark:text-white">Paystack</strong>{' '}
-            (Card, Bank Transfer, USSD &amp; OPay) checkout is launching right
-            after beta. Founding Beta testers keep free full access while
-            testing!
+            Payments are securely processed by{' '}
+            <strong className="text-zinc-950 dark:text-white">Paystack</strong>{' '}
+            (Card, Bank Transfer, USSD &amp; OPay) with instant automatic Pro
+            activation. Prefer direct bank transfer with human help? Tap{' '}
+            <strong className="text-zinc-950 dark:text-white">
+              Upgrade via WhatsApp
+            </strong>{' '}
+            above.
           </p>
         </div>
       </section>

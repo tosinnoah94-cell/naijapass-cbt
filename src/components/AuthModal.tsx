@@ -58,9 +58,18 @@ export default function AuthModal({
   const [pendingRefCode, setPendingRefCode] = useState<string | null>(() =>
     getPendingReferralCode()
   );
+  const [referralCodeInput, setReferralCodeInput] = useState<string>(
+    () => getPendingReferralCode() || ''
+  );
 
   useEffect(() => {
-    const syncPendingRef = () => setPendingRefCode(getPendingReferralCode());
+    const syncPendingRef = () => {
+      const code = getPendingReferralCode();
+      setPendingRefCode(code);
+      if (code) {
+        setReferralCodeInput((prev) => prev || code);
+      }
+    };
     syncPendingRef();
     window.addEventListener(PENDING_REF_UPDATED_EVENT, syncPendingRef);
     return () =>
@@ -73,7 +82,9 @@ export default function AuthModal({
       setErrorMessage(null);
       setSuccessMessage(null);
       setSubmitting(false);
-      setPendingRefCode(getPendingReferralCode());
+      const pending = getPendingReferralCode();
+      setPendingRefCode(pending);
+      setReferralCodeInput(pending || '');
     }
   }, [isOpen, initialTab]);
 
@@ -132,7 +143,14 @@ export default function AuthModal({
       return;
     }
 
-    const result = await signUp(email, password, fullName, classLevel, department);
+    const result = await signUp(
+      email,
+      password,
+      fullName,
+      classLevel,
+      department,
+      referralCodeInput.trim() || undefined
+    );
     setSubmitting(false);
 
     if (result.error) {
@@ -234,7 +252,7 @@ export default function AuthModal({
           onSubmit={handleSubmit}
           className="p-6 space-y-4"
         >
-          {pendingRefCode && (
+          {pendingRefCode && activeTab === 'signup' && (
             <div
               role="status"
               className="px-3.5 py-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/[0.14] border border-emerald-500/40 flex items-center gap-2 text-xs font-extrabold text-emerald-800 dark:text-emerald-300"
@@ -417,6 +435,33 @@ export default function AuthModal({
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div className="sm:col-span-2 space-y-1.5">
+                <label
+                  htmlFor="auth-referral-code"
+                  className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+                >
+                  Referral Code (Optional)
+                </label>
+                <div className="relative">
+                  <Gift className="w-4 h-4 text-emerald-600 dark:text-emerald-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="auth-referral-code"
+                    type="text"
+                    maxLength={32}
+                    value={referralCodeInput}
+                    onChange={(e) =>
+                      setReferralCodeInput(e.target.value.toUpperCase())
+                    }
+                    placeholder="e.g., NP-4A9F2C"
+                    className="liquid-input w-full pl-10 pr-4 py-2.5 rounded-xl text-xs sm:text-sm font-mono font-bold tracking-wider uppercase"
+                  />
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Have a friend&rsquo;s invite code? Enter it here when creating
+                  your new account.
+                </p>
               </div>
             </div>
           )}

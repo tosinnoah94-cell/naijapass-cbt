@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Bell,
   CheckCircle2,
+  CreditCard,
   Crown,
   Download,
   FileText,
@@ -17,7 +18,9 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  TrendingUp,
   Users,
+  Wallet,
   X,
   Zap,
 } from 'lucide-react';
@@ -29,19 +32,23 @@ import {
   checkIsNaijapassAdmin,
   fetchAdminFeedback,
   fetchAdminOverview,
+  fetchAdminPayments,
   fetchAdminRecentExams,
+  fetchAdminRevenueStats,
   fetchAdminUsers,
   replyToAdminFeedback,
   sendDirectAdminNotification,
   updateAdminUserTier,
   type AdminFeedbackRecord,
   type AdminOverviewStats,
+  type AdminPaymentRecord,
   type AdminRecentExamRecord,
+  type AdminRevenueStats,
   type AdminUserRecord,
 } from '../services/adminService';
 import type { SubscriptionTier } from '../types';
 
-type AdminTabId = 'students' | 'feedback' | 'broadcast' | 'activity';
+type AdminTabId = 'students' | 'revenue' | 'feedback' | 'broadcast' | 'activity';
 type TierFilter = 'all' | SubscriptionTier;
 type FeedbackFilter = 'all' | 'open' | 'replied';
 
@@ -52,6 +59,7 @@ interface TierActionPreset {
   tier: SubscriptionTier;
   plan: string;
   days: number;
+  defaultAmountNgn?: number;
   tone: 'emerald' | 'gold' | 'neutral';
 }
 
@@ -63,6 +71,7 @@ const TIER_ACTION_PRESETS: TierActionPreset[] = [
     tier: 'pro',
     plan: 'pro_monthly',
     days: 30,
+    defaultAmountNgn: 1500,
     tone: 'emerald',
   },
   {
@@ -72,6 +81,7 @@ const TIER_ACTION_PRESETS: TierActionPreset[] = [
     tier: 'pro',
     plan: 'utme_season',
     days: 90,
+    defaultAmountNgn: 3500,
     tone: 'gold',
   },
   {
@@ -237,6 +247,37 @@ function escapeCsvCell(value: string | number | null | undefined): string {
   return str;
 }
 
+function formatNaira(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  return `₦${safe.toLocaleString('en-NG')}`;
+}
+
+function formatPaymentPlanLabel(plan: string): string {
+  const clean = plan.trim().toLowerCase();
+  if (clean === 'utme_season') return 'UTME Season Pass';
+  if (clean === 'pro_monthly') return 'Pro Monthly';
+  if (clean === 'founding_beta') return 'Founding Beta';
+  if (!clean) return 'Pro Plan';
+  return plan
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function isPaystackChannel(channel: string): boolean {
+  return channel.trim().toLowerCase().includes('paystack');
+}
+
+function formatChannelLabel(channel: string): string {
+  if (isPaystackChannel(channel)) return 'Paystack';
+  const clean = channel.trim().toLowerCase();
+  if (clean.includes('whatsapp') || clean.includes('manual') || clean.includes('transfer')) {
+    return 'Manual WhatsApp';
+  }
+  return channel
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export default function AdminDashboard() {
   const { user, loading: authLoading } = useAuth();
 
@@ -254,12 +295,21 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [feedbackList, setFeedbackList] = useState<AdminFeedbackRecord[]>([]);
   const [recentExams, setRecentExams] = useState<AdminRecentExamRecord[]>([]);
+  const [revenueStats, setRevenueStats] = useState<AdminRevenueStats | null>(
+    null
+  );
+  const [payments, setPayments] = useState<AdminPaymentRecord[]>([]);
+  const [paymentSearch, setPaymentSearch] = useState<string>('');
 
   // Students tab filters & loading
   const [userSearch, setUserSearch] = useState<string>('');
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [updatingActionId, setUpdatingActionId] = useState<string | null>(null);
+  const [pendingTierUpgrade, setPendingTierUpgrade] = useState<{
+    student: AdminUserRecord;
+    preset: TierActionPreset;
+  } | null>(null);
 
   // 1-on-1 Direct Notification modal state
   const [notifyTarget, setNotifyTarget] = useState<AdminUserRecord | null>(
@@ -312,11 +362,20 @@ export default function AdminDashboard() {
       }
       setLoadError(null);
 
-      const [overviewRes, usersRes, feedbackRes, examsRes] = await Promise.all([
+      const [
+        overviewRes,
+        usersRes,
+        feedbackRes,
+        examsRes,
+        revenueRes,
+        paymentsRes,
+      ] = await Promise.all([
         fetchAdminOverview(),
         fetchAdminUsers(),
         fetchAdminFeedback(),
         fetchAdminRecentExams(50),
+        fetchAdminRevenueStats(),
+        fetchAdminPayments(50),
       ]);
 
       const errors = [
@@ -337,6 +396,12 @@ export default function AdminDashboard() {
       }
       if (!examsRes.error) {
         setRecentExams(examsRes.items);
+      }
+      if (revenueRes.data) {
+        setRevenueStats(revenueRes.data);
+      }
+      if (!paymentsRes.error) {
+        setPayments(paymentsRes.items);
       }
 
       if (errors.length > 0) {
@@ -437,6 +502,182 @@ export default function AdminDashboard() {
       );
     });
   }, [recentExams, examSearch, examModeFilter]);
+
+  const filteredPayments = useMemo(() => {
+    const q = paymentSearch.trim().toLowerCase();
+    if (!q) return payments;
+    return payments.filter((p) => {
+      const planLabel = formatPaymentPlanLabel(p.plan).toLowerCase();
+      const channelLabel = formatChannelLabel(p.channel).toLowerCase();
+      return (
+        p.studentName.toLowerCase().includes(q) ||
+        p.studentEmail.toLowerCase().includes(q) ||
+        p.reference.toLowerCase().includes(q) ||
+        planLabel.includes(q) ||
+        channelLabel.includes(q) ||
+        p.status.toLowerCase().includes(q)
+      );
+    });
+  }, [payments, paymentSearch]);
+
+  // Compute plan & channel breakdown with fallback from payments if RPC omits breakdown fields
+  const revenueBreakdown = useMemo(() => {
+    const successfulPayments = payments.filter(
+      (p) => p.status === 'success' || p.status === 'completed' || p.status === 'paid'
+    );
+
+    const calcMonthlyNgn = successfulPayments
+      .filter((p) => p.plan.toLowerCase().includes('monthly'))
+      .reduce((sum, p) => sum + p.amountNgn, 0);
+    const calcMonthlyCount = successfulPayments.filter((p) =>
+      p.plan.toLowerCase().includes('monthly')
+    ).length;
+
+    const calcSeasonNgn = successfulPayments
+      .filter((p) => p.plan.toLowerCase().includes('season'))
+      .reduce((sum, p) => sum + p.amountNgn, 0);
+    const calcSeasonCount = successfulPayments.filter((p) =>
+      p.plan.toLowerCase().includes('season')
+    ).length;
+
+    const calcPaystackNgn = successfulPayments
+      .filter((p) => isPaystackChannel(p.channel))
+      .reduce((sum, p) => sum + p.amountNgn, 0);
+    const calcPaystackCount = successfulPayments.filter((p) =>
+      isPaystackChannel(p.channel)
+    ).length;
+
+    const calcWhatsappNgn = successfulPayments
+      .filter((p) => !isPaystackChannel(p.channel))
+      .reduce((sum, p) => sum + p.amountNgn, 0);
+    const calcWhatsappCount = successfulPayments.filter(
+      (p) => !isPaystackChannel(p.channel)
+    ).length;
+
+    const rpcHasPlans =
+      (revenueStats?.proMonthlyNgn ?? 0) + (revenueStats?.utmeSeasonNgn ?? 0) > 0;
+    const rpcHasChannels =
+      (revenueStats?.paystackNgn ?? 0) + (revenueStats?.whatsappNgn ?? 0) > 0;
+
+    const proMonthlyNgn = rpcHasPlans
+      ? revenueStats!.proMonthlyNgn
+      : calcMonthlyNgn;
+    const proMonthlyCount = rpcHasPlans
+      ? revenueStats!.proMonthlyCount || calcMonthlyCount
+      : calcMonthlyCount;
+
+    const utmeSeasonNgn = rpcHasPlans
+      ? revenueStats!.utmeSeasonNgn
+      : calcSeasonNgn;
+    const utmeSeasonCount = rpcHasPlans
+      ? revenueStats!.utmeSeasonCount || calcSeasonCount
+      : calcSeasonCount;
+
+    const paystackNgn = rpcHasChannels
+      ? revenueStats!.paystackNgn
+      : calcPaystackNgn;
+    const paystackCount = rpcHasChannels
+      ? revenueStats!.paystackCount || calcPaystackCount
+      : calcPaystackCount;
+
+    const whatsappNgn = rpcHasChannels
+      ? revenueStats!.whatsappNgn
+      : calcWhatsappNgn;
+    const whatsappCount = rpcHasChannels
+      ? revenueStats!.whatsappCount || calcWhatsappCount
+      : calcWhatsappCount;
+
+    const planTotal = Math.max(1, proMonthlyNgn + utmeSeasonNgn);
+    const channelTotal = Math.max(1, paystackNgn + whatsappNgn);
+
+    return {
+      proMonthlyNgn,
+      proMonthlyCount,
+      proMonthlyPct:
+        proMonthlyNgn + utmeSeasonNgn > 0
+          ? Math.round((proMonthlyNgn / planTotal) * 100)
+          : 0,
+      utmeSeasonNgn,
+      utmeSeasonCount,
+      utmeSeasonPct:
+        proMonthlyNgn + utmeSeasonNgn > 0
+          ? Math.round((utmeSeasonNgn / planTotal) * 100)
+          : 0,
+      paystackNgn,
+      paystackCount,
+      paystackPct:
+        paystackNgn + whatsappNgn > 0
+          ? Math.round((paystackNgn / channelTotal) * 100)
+          : 0,
+      whatsappNgn,
+      whatsappCount,
+      whatsappPct:
+        paystackNgn + whatsappNgn > 0
+          ? Math.round((whatsappNgn / channelTotal) * 100)
+          : 0,
+    };
+  }, [revenueStats, payments]);
+
+  // Action: Export Revenue Transactions as CSV
+  const handleExportRevenueCsv = () => {
+    const rowsToExport =
+      filteredPayments.length > 0 ? filteredPayments : payments;
+    if (rowsToExport.length === 0) {
+      showToast('error', 'No transactions available to export.');
+      return;
+    }
+
+    const header = [
+      'Student Name',
+      'Email',
+      'Plan',
+      'Amount (NGN)',
+      'Channel',
+      'Reference',
+      'Status',
+      'Date',
+    ];
+
+    const lines = [
+      header.map(escapeCsvCell).join(','),
+      ...rowsToExport.map((tx) =>
+        [
+          tx.studentName,
+          tx.studentEmail,
+          formatPaymentPlanLabel(tx.plan),
+          tx.amountNgn,
+          formatChannelLabel(tx.channel),
+          tx.reference,
+          tx.status,
+          formatDateTimeShort(tx.createdAt),
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      ),
+    ];
+
+    const csvContent = '\uFEFF' + lines.join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    const filename = `naijapass-revenue-${yyyy}-${mm}-${dd}.csv`;
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    showToast(
+      'success',
+      `Exported ${rowsToExport.length.toLocaleString()} transactions to ${filename}.`
+    );
+  };
 
   // Action: Export currently loaded students as CSV
   const handleExportStudentsCsv = () => {
@@ -550,20 +791,23 @@ export default function AdminDashboard() {
     );
   };
 
-  // Action: Update student subscription tier
-  const handleUpdateUserTier = async (
+  // Action: Update student subscription tier (with optional manual revenue recording)
+  const executeTierUpdate = async (
     student: AdminUserRecord,
-    preset: TierActionPreset
+    preset: TierActionPreset,
+    amountNgn?: number
   ) => {
     if (updatingUserId) return;
     setUpdatingUserId(student.id);
     setUpdatingActionId(`${student.id}:${preset.id}`);
+    setPendingTierUpgrade(null);
 
     const res = await updateAdminUserTier({
       userId: student.id,
       tier: preset.tier,
       plan: preset.plan,
       days: preset.days,
+      amountNgn,
     });
 
     setUpdatingUserId(null);
@@ -577,11 +821,28 @@ export default function AdminDashboard() {
       return;
     }
 
+    const paymentSuffix =
+      typeof amountNgn === 'number' && amountNgn > 0
+        ? ` & recorded ${formatNaira(amountNgn)} manual payment`
+        : '';
+
     showToast(
       'success',
-      `Updated ${student.fullName} to ${preset.label}.`
+      `Updated ${student.fullName} to ${preset.label}${paymentSuffix}.`
     );
     await loadAllAdminData({ silent: true });
+  };
+
+  const handleUpdateUserTier = (
+    student: AdminUserRecord,
+    preset: TierActionPreset
+  ) => {
+    if (updatingUserId) return;
+    if (preset.defaultAmountNgn && preset.defaultAmountNgn > 0) {
+      setPendingTierUpgrade({ student, preset });
+      return;
+    }
+    void executeTierUpdate(student, preset, 0);
   };
 
   // Action: Reply to student feedback
@@ -979,6 +1240,26 @@ export default function AdminDashboard() {
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'revenue'}
+            onClick={() => setActiveTab('revenue')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition-all ${
+              activeTab === 'revenue'
+                ? 'bg-white dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/45 shadow-sm'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+            }`}
+          >
+            <Wallet className="w-4 h-4 shrink-0" />
+            <span>Revenue &amp; Money</span>
+            {revenueStats && revenueStats.allTimeNgn > 0 && (
+              <span className="text-[11px] font-bold opacity-85 tabular-nums">
+                ({formatNaira(revenueStats.allTimeNgn)})
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'feedback'}
             onClick={() => setActiveTab('feedback')}
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition-all ${
@@ -1344,7 +1625,435 @@ export default function AdminDashboard() {
         )}
 
         {/* =========================================================
-            TAB 2: FEEDBACK INBOX
+            TAB 2: REVENUE & MONEY ANALYTICS
+        ========================================================= */}
+        {activeTab === 'revenue' && (
+          <div className="space-y-6">
+            {/* 4 Revenue KPI Cards */}
+            <section
+              aria-label="Revenue performance metrics"
+              className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+            >
+              <div className="rounded-2xl bg-white dark:bg-[#121216] border border-emerald-500/40 p-5 flex items-start justify-between gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
+                    Earned Today
+                  </p>
+                  {loadingData && !revenueStats ? (
+                    <div className="h-8 w-28 rounded-lg bg-zinc-200 dark:bg-white/10 animate-pulse" />
+                  ) : (
+                    <p className="text-2xl sm:text-3xl font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums tracking-tight">
+                      {formatNaira(revenueStats?.todayNgn ?? 0)}
+                    </p>
+                  )}
+                  <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    Today&rsquo;s verified inflows
+                  </p>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-5 h-5" />
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 p-5 flex items-start justify-between gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
+                    Earned This Week
+                  </p>
+                  {loadingData && !revenueStats ? (
+                    <div className="h-8 w-28 rounded-lg bg-zinc-200 dark:bg-white/10 animate-pulse" />
+                  ) : (
+                    <p className="text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-white tabular-nums tracking-tight">
+                      {formatNaira(revenueStats?.weekNgn ?? 0)}
+                    </p>
+                  )}
+                  <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    Last 7 days revenue
+                  </p>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Wallet className="w-5 h-5" />
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 p-5 flex items-start justify-between gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
+                    Earned This Month
+                  </p>
+                  {loadingData && !revenueStats ? (
+                    <div className="h-8 w-28 rounded-lg bg-zinc-200 dark:bg-white/10 animate-pulse" />
+                  ) : (
+                    <p className="text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-white tabular-nums tracking-tight">
+                      {formatNaira(revenueStats?.monthNgn ?? 0)}
+                    </p>
+                  )}
+                  <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    Current calendar month
+                  </p>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/35 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <CreditCard className="w-5 h-5" />
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-white dark:bg-[#121216] border border-amber-500/45 p-5 flex items-start justify-between gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                    All-Time Revenue
+                  </p>
+                  {loadingData && !revenueStats ? (
+                    <div className="h-8 w-28 rounded-lg bg-zinc-200 dark:bg-white/10 animate-pulse" />
+                  ) : (
+                    <p className="text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-white tabular-nums tracking-tight">
+                      {formatNaira(revenueStats?.allTimeNgn ?? 0)}
+                    </p>
+                  )}
+                  <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 tabular-nums">
+                    {(
+                      revenueStats?.totalTransactions ?? payments.length
+                    ).toLocaleString()}{' '}
+                    total transactions
+                  </p>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-400/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Crown className="w-5 h-5" />
+                </div>
+              </div>
+            </section>
+
+            {/* "How We Make Money" Breakdown Panel */}
+            <section className="rounded-3xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 p-5 sm:p-6 space-y-5">
+              <div>
+                <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white">
+                  How We Make Money
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Revenue split across student plans and payment channels
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* Breakdown 1: By Plan */}
+                <div className="rounded-2xl bg-zinc-50 dark:bg-[#09090B]/80 border border-zinc-200 dark:border-white/10 p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-zinc-950 dark:text-white">
+                      Revenue by Plan
+                    </h3>
+                    <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
+                      Pro Monthly vs UTME Season
+                    </span>
+                  </div>
+
+                  {/* Pro Monthly */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-extrabold text-zinc-900 dark:text-white">
+                        Pro Monthly (₦1,500)
+                      </span>
+                      <span className="font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        {formatNaira(revenueBreakdown.proMonthlyNgn)}{' '}
+                        <span className="font-semibold text-zinc-500 dark:text-zinc-400">
+                          ({revenueBreakdown.proMonthlyPct}% ·{' '}
+                          {revenueBreakdown.proMonthlyCount})
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                        style={{ width: `${revenueBreakdown.proMonthlyPct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* UTME Season Pass */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-extrabold text-zinc-900 dark:text-white">
+                        UTME Season Pass (₦3,500)
+                      </span>
+                      <span className="font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">
+                        {formatNaira(revenueBreakdown.utmeSeasonNgn)}{' '}
+                        <span className="font-semibold text-zinc-500 dark:text-zinc-400">
+                          ({revenueBreakdown.utmeSeasonPct}% ·{' '}
+                          {revenueBreakdown.utmeSeasonCount})
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-amber-500 transition-all duration-500"
+                        style={{ width: `${revenueBreakdown.utmeSeasonPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Breakdown 2: By Channel */}
+                <div className="rounded-2xl bg-zinc-50 dark:bg-[#09090B]/80 border border-zinc-200 dark:border-white/10 p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-zinc-950 dark:text-white">
+                      Revenue by Channel
+                    </h3>
+                    <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
+                      Automated vs Manual
+                    </span>
+                  </div>
+
+                  {/* Paystack Automated */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-extrabold text-zinc-900 dark:text-white">
+                        Paystack Automated
+                      </span>
+                      <span className="font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        {formatNaira(revenueBreakdown.paystackNgn)}{' '}
+                        <span className="font-semibold text-zinc-500 dark:text-zinc-400">
+                          ({revenueBreakdown.paystackPct}% ·{' '}
+                          {revenueBreakdown.paystackCount})
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                        style={{ width: `${revenueBreakdown.paystackPct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Manual WhatsApp Transfers */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-extrabold text-zinc-900 dark:text-white">
+                        Manual WhatsApp Transfers
+                      </span>
+                      <span className="font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">
+                        {formatNaira(revenueBreakdown.whatsappNgn)}{' '}
+                        <span className="font-semibold text-zinc-500 dark:text-zinc-400">
+                          ({revenueBreakdown.whatsappPct}% ·{' '}
+                          {revenueBreakdown.whatsappCount})
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-amber-500 transition-all duration-500"
+                        style={{ width: `${revenueBreakdown.whatsappPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Recent Transactions Table */}
+            <section className="rounded-3xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 p-5 sm:p-6 space-y-5">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-extrabold text-zinc-950 dark:text-white">
+                    Recent Transactions
+                  </h2>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Latest 50 verified Paystack checkouts &amp; manual WhatsApp
+                    upgrades
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 sm:w-64">
+                    <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={paymentSearch}
+                      onChange={(e) => setPaymentSearch(e.target.value)}
+                      placeholder="Search student, ref, plan..."
+                      className="liquid-input w-full pl-10 pr-8 py-2 rounded-xl text-xs font-medium"
+                    />
+                    {paymentSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setPaymentSearch('')}
+                        aria-label="Clear transactions search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-white"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={payments.length === 0}
+                    onClick={handleExportRevenueCsv}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold border border-zinc-300 dark:border-white/15 bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors whitespace-nowrap disabled:opacity-45"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>Export Revenue CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              {loadingData && payments.length === 0 ? (
+                <div className="space-y-3">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-14 rounded-2xl bg-zinc-100 dark:bg-white/[0.04] animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : filteredPayments.length === 0 ? (
+                <div className="py-12 px-4 text-center space-y-2 border border-dashed border-zinc-200 dark:border-white/10 rounded-2xl">
+                  <Wallet className="w-7 h-7 text-zinc-400 mx-auto" />
+                  <p className="text-sm font-extrabold text-zinc-950 dark:text-white">
+                    {payments.length === 0
+                      ? 'No payments recorded yet'
+                      : 'No matching transactions found'}
+                  </p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {payments.length === 0
+                      ? 'Paystack checkouts and manual WhatsApp upgrades recorded from Students & Subscriptions will appear here.'
+                      : 'Try clearing your search filter to see all transactions.'}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden lg:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-zinc-200 dark:border-white/10 text-[11px] font-extrabold text-zinc-500 dark:text-zinc-400">
+                          <th className="py-3 pr-4">Student</th>
+                          <th className="py-3 px-3">Plan</th>
+                          <th className="py-3 px-3 text-right">Amount</th>
+                          <th className="py-3 px-3">Channel</th>
+                          <th className="py-3 px-3">Reference</th>
+                          <th className="py-3 px-3">Status</th>
+                          <th className="py-3 pl-3 text-right">Date</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-200 dark:divide-white/10 text-xs">
+                        {filteredPayments.map((tx) => {
+                          const isPaystack = isPaystackChannel(tx.channel);
+                          const isSuccess =
+                            tx.status === 'success' || tx.status === 'completed';
+                          return (
+                            <tr
+                              key={tx.id}
+                              className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors"
+                            >
+                              <td className="py-3.5 pr-4">
+                                <p className="font-extrabold text-zinc-950 dark:text-white">
+                                  {tx.studentName}
+                                </p>
+                                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                  {tx.studentEmail || 'No email'}
+                                </p>
+                              </td>
+                              <td className="py-3.5 px-3 font-bold text-zinc-800 dark:text-zinc-200 whitespace-nowrap">
+                                {formatPaymentPlanLabel(tx.plan)}
+                              </td>
+                              <td className="py-3.5 px-3 text-right font-extrabold text-zinc-950 dark:text-white tabular-nums whitespace-nowrap">
+                                {formatNaira(tx.amountNgn)}
+                              </td>
+                              <td className="py-3.5 px-3 whitespace-nowrap">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                                    isPaystack
+                                      ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                                      : 'bg-amber-50 dark:bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300'
+                                  }`}
+                                >
+                                  {formatChannelLabel(tx.channel)}
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-3 font-mono text-[11px] text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
+                                {tx.reference}
+                              </td>
+                              <td className="py-3.5 px-3 whitespace-nowrap">
+                                <span
+                                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${
+                                    isSuccess
+                                      ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                                      : 'bg-zinc-100 dark:bg-white/[0.06] border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-300'
+                                  }`}
+                                >
+                                  {tx.status}
+                                </span>
+                              </td>
+                              <td className="py-3.5 pl-3 text-right text-zinc-600 dark:text-zinc-400 font-medium tabular-nums whitespace-nowrap">
+                                {formatDateTimeShort(tx.createdAt)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile & Tablet Cards */}
+                  <div className="lg:hidden space-y-3">
+                    {filteredPayments.map((tx) => {
+                      const isPaystack = isPaystackChannel(tx.channel);
+                      return (
+                        <div
+                          key={tx.id}
+                          className="rounded-2xl bg-zinc-50 dark:bg-[#09090B]/70 border border-zinc-200 dark:border-white/10 p-4 space-y-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-extrabold text-zinc-950 dark:text-white truncate">
+                                {tx.studentName}
+                              </p>
+                              <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                                {tx.studentEmail || 'No email'}
+                              </p>
+                            </div>
+                            <p className="text-base font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
+                              {formatNaira(tx.amountNgn)}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                              {formatPaymentPlanLabel(tx.plan)}
+                            </span>
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                isPaystack
+                                  ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-amber-50 dark:bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300'
+                              }`}
+                            >
+                              {formatChannelLabel(tx.channel)}
+                            </span>
+                            <span className="text-[10px] font-extrabold uppercase text-emerald-700 dark:text-emerald-400">
+                              {tx.status}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400 pt-1.5 border-t border-zinc-200 dark:border-white/10">
+                            <span className="font-mono truncate max-w-[160px]">
+                              {tx.reference}
+                            </span>
+                            <span className="tabular-nums shrink-0">
+                              {formatDateTimeShort(tx.createdAt)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* =========================================================
+            TAB 3: FEEDBACK INBOX
         ========================================================= */}
         {activeTab === 'feedback' && (
           <section className="rounded-3xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 p-5 sm:p-6 space-y-5">
@@ -1905,6 +2614,119 @@ export default function AdminDashboard() {
           </section>
         )}
       </main>
+
+      {/* =========================================================
+          MANUAL PAYMENT REVENUE CONFIRMATION MODAL (PRO 30D / SEASON 90D)
+      ========================================================= */}
+      {pendingTierUpgrade && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-tier-payment-heading"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/15 p-6 space-y-5 shadow-2xl animate-modal-in">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-400/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Wallet className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3
+                    id="confirm-tier-payment-heading"
+                    className="text-base font-extrabold text-zinc-950 dark:text-white leading-snug"
+                  >
+                    Record Manual WhatsApp Payment?
+                  </h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                    {pendingTierUpgrade.student.fullName} ·{' '}
+                    {pendingTierUpgrade.preset.label}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={Boolean(updatingUserId)}
+                onClick={() => setPendingTierUpgrade(null)}
+                aria-label="Close upgrade confirmation"
+                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-zinc-50 dark:bg-[#09090B] border border-zinc-200 dark:border-white/10 p-4 space-y-2 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+              <p>
+                Upgrading{' '}
+                <strong className="text-zinc-950 dark:text-white">
+                  {pendingTierUpgrade.student.fullName}
+                </strong>{' '}
+                to{' '}
+                <strong className="text-emerald-700 dark:text-emerald-400">
+                  {pendingTierUpgrade.preset.label}
+                </strong>{' '}
+                ({pendingTierUpgrade.preset.days} days).
+              </p>
+              <p>
+                Should this also log a{' '}
+                <strong className="text-amber-700 dark:text-amber-400 tabular-nums">
+                  {formatNaira(pendingTierUpgrade.preset.defaultAmountNgn ?? 0)}
+                </strong>{' '}
+                manual WhatsApp transfer inside your Daily / Weekly / Monthly
+                Revenue dashboard?
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={Boolean(updatingUserId)}
+                onClick={() =>
+                  void executeTierUpdate(
+                    pendingTierUpgrade.student,
+                    pendingTierUpgrade.preset,
+                    pendingTierUpgrade.preset.defaultAmountNgn ?? 0
+                  )
+                }
+                className="liquid-btn-primary w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold tabular-nums disabled:opacity-60"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  Upgrade &amp; Record{' '}
+                  {formatNaira(pendingTierUpgrade.preset.defaultAmountNgn ?? 0)}{' '}
+                  Payment
+                </span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(updatingUserId)}
+                  onClick={() =>
+                    void executeTierUpdate(
+                      pendingTierUpgrade.student,
+                      pendingTierUpgrade.preset,
+                      0
+                    )
+                  }
+                  className="liquid-btn-ghost px-3 py-2 rounded-xl text-xs font-extrabold"
+                >
+                  Upgrade Only (₦0 Comp)
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(updatingUserId)}
+                  onClick={() => setPendingTierUpgrade(null)}
+                  className="px-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white text-xs font-bold transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* =========================================================
           1-ON-1 DIRECT NOTIFICATION MODAL

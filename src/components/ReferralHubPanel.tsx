@@ -20,7 +20,9 @@ import { useAuth } from '../context/AuthContext';
 import {
   buildReferralLink,
   buildWhatsAppInviteUrl,
+  calculateReferralBonusHours,
   fetchReferralLeaderboard,
+  MAX_REFERRAL_INVITES,
   type ReferralLeaderboardEntry,
 } from '../services/referralService';
 
@@ -35,8 +37,7 @@ interface ReferralMiniCardProps {
   onOpenAuthModal: (tab?: 'login' | 'signup') => void;
 }
 
-const AMBASSADOR_TARGET = 3;
-const LEGEND_TARGET = 10;
+const MAX_INVITES = MAX_REFERRAL_INVITES;
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -84,6 +85,9 @@ export default function ReferralHubPanel({
 
   const referralCode = profile?.referral_code ?? null;
   const referralCount = Math.max(0, profile?.referral_count ?? 0);
+  const cappedCount = Math.min(referralCount, MAX_INVITES);
+  const limitReached = referralCount >= MAX_INVITES;
+  const earnedHours = calculateReferralBonusHours(referralCount);
 
   const personalLink = useMemo(
     () => (referralCode ? buildReferralLink(referralCode) : ''),
@@ -134,10 +138,8 @@ export default function ReferralHubPanel({
 
   const progressPercent = Math.min(
     100,
-    Math.round((referralCount / LEGEND_TARGET) * 100)
+    Math.round((cappedCount / MAX_INVITES) * 100)
   );
-  const ambassadorUnlocked = referralCount >= AMBASSADOR_TARGET;
-  const legendUnlocked = referralCount >= LEGEND_TARGET;
 
   const currentRankEntry = useMemo(
     () => entries.find((e) => e.isCurrentUser) ?? null,
@@ -164,16 +166,17 @@ export default function ReferralHubPanel({
             <div className="space-y-2 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/[0.15] border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold uppercase tracking-wider">
                 <Gift className="w-3.5 h-3.5 shrink-0" />
-                <span>Invite Friends &amp; Earn Free Pro</span>
+                <span>Invite Friends &amp; Earn Free Pro Hours</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950 dark:text-white">
-                Share NaijaPass CBT With Your Classmates
+                Earn Up to 14 Hours of Free Pro
               </h2>
               <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                Help your friends prepare for JAMB, WAEC, NECO &amp; Post-UTME
-                with real past questions and AI Teacher explanations. Unlock
-                ambassador badges and bonus Pro access as classmates join with
-                your link.
+                Get <strong className="text-emerald-700 dark:text-emerald-300">+1 Hour of Pro</strong> for every classmate who registers (invites 1–9), plus a massive{' '}
+                <strong className="text-amber-700 dark:text-amber-300">+5 Hours of Pro Bonus</strong> on your 10th invite (capped at 10 invites per account).
+              </p>
+              <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 bg-zinc-100/90 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2 inline-block">
+                Your friend must register as a new account using your referral link or code.
               </p>
             </div>
 
@@ -188,20 +191,31 @@ export default function ReferralHubPanel({
                   </p>
                   <div className="flex items-baseline gap-2">
                     <span className="text-2xl font-black text-zinc-950 dark:text-white tabular-nums leading-none">
-                      {referralCount}
+                      {cappedCount} / {MAX_INVITES}
                     </span>
-                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                      {legendUnlocked
-                        ? 'UTME Legend'
-                        : ambassadorUnlocked
-                        ? 'Campus Ambassador'
-                        : `${AMBASSADOR_TARGET - referralCount} to Ambassador`}
+                    <span
+                      className={`text-xs font-bold tabular-nums ${
+                        limitReached
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-emerald-700 dark:text-emerald-400'
+                      }`}
+                    >
+                      {earnedHours}h Pro earned
                     </span>
                   </div>
                 </div>
               </div>
             )}
           </div>
+
+          {user && limitReached && (
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/12 border border-amber-400/60 dark:border-amber-500/40 px-4 py-3 flex items-center gap-3 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
+              <Crown className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>
+                Max referral limit reached (10/10) — you&rsquo;ve unlocked all 14 hours of referral Pro rewards!
+              </span>
+            </div>
+          )}
 
           {!user ? (
             <div className="rounded-2xl bg-zinc-50 dark:bg-[#09090B]/85 border border-zinc-200 dark:border-white/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -211,7 +225,7 @@ export default function ReferralHubPanel({
                 </h3>
                 <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
                   Create a free NaijaPass account in 20 seconds to unlock your
-                  unique invite link, track milestones, and climb the Top
+                  unique invite link, earn up to 14 hours of Pro, and climb the Top
                   Inviters board.
                 </p>
               </div>
@@ -256,7 +270,7 @@ export default function ReferralHubPanel({
                   {referralCode || 'Generating...'}
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Automatically applied when friends open your invite link.
+                  Friends can enter this code when registering or open your invite link directly.
                 </p>
               </div>
 
@@ -321,22 +335,29 @@ export default function ReferralHubPanel({
       </section>
 
       {/* =========================================================
-          2. REFERRAL MILESTONES PROGRESS BAR
+          2. REFERRAL MILESTONES PROGRESS BAR (MAX CAP: 10 INVITES)
       ========================================================= */}
       <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-base sm:text-lg font-extrabold text-zinc-950 dark:text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
-              <span>Referral Milestones &amp; Rewards</span>
+              <span>Referral Rewards &amp; Progress</span>
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Every verified classmate who signs up via your link pushes you
-              closer to free Pro access.
+              Your friend must register as a new account using your referral link or code. Maximum 10 rewarded invites per user.
             </p>
           </div>
-          <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
-            {Math.min(referralCount, LEGEND_TARGET)} / {LEGEND_TARGET} Invites
+          <span
+            className={`text-xs font-extrabold tabular-nums shrink-0 ${
+              limitReached
+                ? 'text-amber-600 dark:text-amber-400'
+                : 'text-emerald-700 dark:text-emerald-400'
+            }`}
+          >
+            {limitReached
+              ? 'Max referral limit reached (10/10)'
+              : `${cappedCount} / ${MAX_INVITES} Invites`}
           </span>
         </div>
 
@@ -345,38 +366,38 @@ export default function ReferralHubPanel({
           <div className="relative h-3 w-full rounded-full bg-zinc-200 dark:bg-[#09090B] border border-zinc-300/70 dark:border-white/10 overflow-hidden">
             <div
               className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-amber-400 transition-all duration-500"
-              style={{ width: `${Math.max(referralCount > 0 ? 6 : 0, progressPercent)}%` }}
+              style={{ width: `${Math.max(cappedCount > 0 ? 6 : 0, progressPercent)}%` }}
             />
           </div>
           <div className="flex items-center justify-between text-[11px] font-bold text-zinc-500 dark:text-zinc-400 tabular-nums">
             <span>0 Invites</span>
             <span
               className={
-                ambassadorUnlocked
+                cappedCount >= 1
                   ? 'text-emerald-700 dark:text-emerald-400 font-extrabold'
                   : ''
               }
             >
-              3 Invites · Ambassador
+              Invites 1–9 · +1 Hour Pro Each
             </span>
             <span
               className={
-                legendUnlocked
+                limitReached
                   ? 'text-amber-600 dark:text-amber-400 font-extrabold'
                   : ''
               }
             >
-              10 Invites · UTME Legend
+              10th Invite · +5 Hours Bonus
             </span>
           </div>
         </div>
 
         {/* Milestone Cards */}
         <div className="grid md:grid-cols-2 gap-4">
-          {/* Tier 1: 3 Invites */}
+          {/* Tier 1: Invites 1 to 9 */}
           <div
             className={`rounded-2xl p-4 sm:p-5 border transition-colors ${
-              ambassadorUnlocked
+              cappedCount >= 1
                 ? 'bg-emerald-50/80 dark:bg-emerald-500/[0.12] border-emerald-500/45'
                 : 'bg-zinc-50 dark:bg-white/[0.03] border-zinc-200 dark:border-white/10'
             }`}
@@ -385,7 +406,7 @@ export default function ReferralHubPanel({
               <div className="flex items-center gap-3">
                 <div
                   className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-                    ambassadorUnlocked
+                    cappedCount >= 1
                       ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-400/50 text-white dark:text-[#02130C]'
                       : 'bg-emerald-50 dark:bg-emerald-500/[0.12] border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
                   }`}
@@ -394,38 +415,36 @@ export default function ReferralHubPanel({
                 </div>
                 <div>
                   <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 tabular-nums">
-                    3 Invites
+                    Invites 1 – 9
                   </p>
                   <h4 className="text-sm sm:text-base font-extrabold text-zinc-950 dark:text-white">
-                    Campus Ambassador Badge
+                    1 Invite = +1 Hour of Pro
                   </h4>
                 </div>
               </div>
               <span
                 className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 border tabular-nums ${
-                  ambassadorUnlocked
+                  cappedCount >= 9
                     ? 'bg-emerald-600 text-white border-emerald-500'
                     : 'bg-zinc-100 dark:bg-white/[0.06] border-zinc-300 dark:border-white/10 text-zinc-600 dark:text-zinc-300'
                 }`}
               >
-                {ambassadorUnlocked
-                  ? 'Unlocked'
-                  : `${Math.max(0, AMBASSADOR_TARGET - referralCount)} left`}
+                {Math.min(cappedCount, 9)} / 9 claimed
               </span>
             </div>
             <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-3 leading-relaxed">
-              Earn the verified <strong className="text-zinc-950 dark:text-white">Campus Ambassador</strong> title plus{' '}
+              Every verified friend who signs up as a new account with your code instantly credits{' '}
               <strong className="text-emerald-700 dark:text-emerald-300">
-                +7 Days Bonus Pro
+                +1 Hour of NaijaPass Pro
               </strong>{' '}
-              when Pro billing launches.
+              to your account (up to 9 hours across your first 9 invites).
             </p>
           </div>
 
-          {/* Tier 2: 10 Invites */}
+          {/* Tier 2: 10th Invite Grand Bonus */}
           <div
             className={`rounded-2xl p-4 sm:p-5 border transition-colors ${
-              legendUnlocked
+              limitReached
                 ? 'bg-amber-50/80 dark:bg-amber-500/[0.12] border-amber-500/50'
                 : 'bg-zinc-50 dark:bg-white/[0.03] border-zinc-200 dark:border-white/10'
             }`}
@@ -434,7 +453,7 @@ export default function ReferralHubPanel({
               <div className="flex items-center gap-3">
                 <div
                   className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-                    legendUnlocked
+                    limitReached
                       ? 'bg-amber-500 border-amber-400 text-zinc-950'
                       : 'bg-amber-50 dark:bg-amber-500/[0.14] border-amber-500/35 text-amber-700 dark:text-amber-400'
                   }`}
@@ -443,31 +462,31 @@ export default function ReferralHubPanel({
                 </div>
                 <div>
                   <p className="text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400 tabular-nums">
-                    10 Invites
+                    10th Invite (Max Cap)
                   </p>
                   <h4 className="text-sm sm:text-base font-extrabold text-zinc-950 dark:text-white">
-                    UTME Legend Badge
+                    +5 Hours of Pro Bonus
                   </h4>
                 </div>
               </div>
               <span
                 className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 border tabular-nums ${
-                  legendUnlocked
+                  limitReached
                     ? 'bg-amber-500 text-zinc-950 border-amber-400'
                     : 'bg-zinc-100 dark:bg-white/[0.06] border-zinc-300 dark:border-white/10 text-zinc-600 dark:text-zinc-300'
                 }`}
               >
-                {legendUnlocked
-                  ? 'Unlocked'
-                  : `${Math.max(0, LEGEND_TARGET - referralCount)} left`}
+                {limitReached
+                  ? 'Maxed (10/10)'
+                  : `${Math.max(0, MAX_INVITES - cappedCount)} left`}
               </span>
             </div>
             <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-3 leading-relaxed">
-              Unlock the prestigious <strong className="text-zinc-950 dark:text-white">UTME Legend</strong> crown and{' '}
+              Hit your 10th new-account invite to unlock the{' '}
               <strong className="text-amber-700 dark:text-amber-300">
-                1 Month Free NaijaPass Pro
+                +5 Hours of Pro Bonus
               </strong>{' '}
-              (worth ₦1,500) credited to your student account.
+              (14 total hours of free Pro earned) plus the UTME Legend badge. Capped at 10 invites per user.
             </p>
           </div>
         </div>
@@ -575,10 +594,10 @@ export default function ReferralHubPanel({
           <div className="divide-y divide-zinc-200/80 dark:divide-white/[0.07]">
             {entries.map((entry) => {
               const badgeLabel =
-                entry.referralCount >= LEGEND_TARGET
-                  ? 'UTME Legend'
-                  : entry.referralCount >= AMBASSADOR_TARGET
-                  ? 'Ambassador'
+                entry.referralCount >= MAX_INVITES
+                  ? 'UTME Legend (10/10)'
+                  : entry.referralCount >= 5
+                  ? 'Top Inviter'
                   : null;
               return (
                 <div
@@ -637,7 +656,7 @@ export default function ReferralHubPanel({
                         {badgeLabel && (
                           <span
                             className={`hidden sm:inline-flex px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 border ${
-                              entry.referralCount >= LEGEND_TARGET
+                              entry.referralCount >= MAX_INVITES
                                 ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300'
                                 : 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
                             }`}
@@ -681,19 +700,18 @@ export function ReferralMiniCard({
 
   const referralCode = profile?.referral_code ?? null;
   const referralCount = Math.max(0, profile?.referral_count ?? 0);
+  const cappedCount = Math.min(referralCount, MAX_INVITES);
+  const limitReached = referralCount >= MAX_INVITES;
   const personalLink = referralCode ? buildReferralLink(referralCode) : '';
   const whatsappUrl = referralCode
     ? buildWhatsAppInviteUrl(referralCode, studentName || profile?.full_name)
     : '';
 
-  const nextTarget =
-    referralCount < AMBASSADOR_TARGET ? AMBASSADOR_TARGET : LEGEND_TARGET;
-  const nextReward =
-    referralCount < AMBASSADOR_TARGET
-      ? 'Campus Ambassador (+7 Days Pro)'
-      : referralCount < LEGEND_TARGET
-      ? 'UTME Legend (1 Month Free Pro)'
-      : 'UTME Legend Unlocked!';
+  const nextReward = limitReached
+    ? 'Max referral limit reached (10/10)'
+    : cappedCount === MAX_INVITES - 1
+    ? '+5 Hours Pro Bonus on 10th invite!'
+    : '+1 Hour of Pro per new signup';
 
   const handleCopy = async () => {
     if (!personalLink) return;
@@ -713,11 +731,13 @@ export function ReferralMiniCard({
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm sm:text-base font-extrabold text-zinc-950 dark:text-white">
-              Invite Friends &amp; Earn Free Pro
+              Invite Friends &amp; Earn Free Pro Hours
             </h3>
             {user && (
               <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold tabular-nums">
-                {referralCount} / {nextTarget} Invites
+                {limitReached
+                  ? 'Maxed (10/10)'
+                  : `${cappedCount} / ${MAX_INVITES} Invites`}
               </span>
             )}
           </div>
@@ -728,13 +748,13 @@ export function ReferralMiniCard({
                 <strong className="font-mono text-emerald-700 dark:text-emerald-300">
                   {referralCode}
                 </strong>{' '}
-                · Next reward:{' '}
+                ·{' '}
                 <strong className="text-zinc-950 dark:text-white">
                   {nextReward}
                 </strong>
               </>
             ) : (
-              'Invite 3 classmates for Campus Ambassador (+7 Days Pro) or 10 for 1 Month Free Pro.'
+              'Get +1 Hour of Pro per friend who registers (1–9) & +5 Hours bonus on your 10th invite (max 10).'
             )}
           </p>
         </div>

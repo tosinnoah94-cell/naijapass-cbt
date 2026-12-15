@@ -31,8 +31,12 @@ import {
 import { notifyAdminSignup } from '../services/adminNotifyClient';
 import { checkIsNaijapassAdmin } from '../services/adminService';
 import {
-  claimPendingReferralCode,
+  claimReferralCode,
+  clearPendingReferralCode,
   getPendingReferralCode,
+  getPendingSignupReferralForEmail,
+  normalizeReferralCode,
+  savePendingSignupReferral,
 } from '../services/referralService';
 import { isValidClassLevel } from '../data/curriculumData';
 import type {
@@ -112,18 +116,21 @@ interface AuthContextValue {
   profile: SupabaseStudentProfile | null;
   loading: boolean;
   isAdmin: boolean;
+  hasProAccess: boolean;
   syncStatus: CloudSyncStatus;
   lastSyncError: string | null;
   sessionExpiredNotice: string | null;
   isSupabaseConfigured: boolean;
   dismissSessionExpiredNotice: () => void;
   retrySync: () => Promise<void>;
+  refreshProfile: () => Promise<SupabaseStudentProfile | null>;
   signUp: (
     email: string,
     password: string,
     fullName: string,
     classLevel: ClassLevelId,
-    department: string
+    department: string,
+    referralCode?: string
   ) => Promise<AuthActionResult>;
   signIn: (email: string, password: string) => Promise<AuthActionResult>;
   signOut: () => Promise<AuthActionResult>;
@@ -958,7 +965,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: string,
       fullName: string,
       classLevel: ClassLevelId,
-      department: string
+      department: string,
+      referralCode?: string
     ): Promise<AuthActionResult> => {
       if (!isSupabaseConfigured) {
         return {
@@ -969,6 +977,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const trimmedEmail = email.trim().toLowerCase();
       const trimmedName = fullName.trim();
+      const effectiveRefCode =
+        normalizeReferralCode(referralCode) || getPendingReferralCode();
 
       if (!trimmedName || trimmedName.length < 2) {
         return { error: 'Please enter your full name.' };
@@ -1045,7 +1055,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (isMountedRef.current && createdProfile) {
             setProfile(createdProfile);
           }
+
+          // Registration-only referral claim: only triggered right after a brand-new registration completes
+          if (effectiveRefCode) {
+            const claimRes = await claimReferralCode(effectiveRefCode);
+            clearPendingReferralCode();
+            if (claimRes.claimed && isMountedRef.current) {
+              const refreshed = await ensureAndLoadProfile(data.user);
+              if (isMountedRef.current && refreshed) {
+                setProfile(refreshed);
+              }
+            }
+          }
+
           return { error: null, requiresEmailConfirmation: false };
+        }
+
+        // Email confirmation flow: remember registration referral code for this email so it claims once confirmed
+        if (effectiveRefCode) {
+          savePendingSignupReferral(trimmedEmail, effectiveRefCode);
         }
 
         // Save locally right away so even before confirming email, student has their chosen setup
@@ -1359,32 +1387,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [profile, user]
   );
 
-  // Automatically claim any pending `?ref=CODE` right after a signed-in session loads
-  const claimedReferralForUserRef = useRef<string | null>(null);
+  const refreshProfile = useCallback(async (): Promise<SupabaseStudentProfile | null> => {
+    if (!isSupabaseConfigured || !user) return null;
+    const loaded = await ensureAndLoadProfile(user);
+    if (isMountedRef.current && loaded) {
+      setProfile(loaded);
+    }
+    return loaded;
+  }, [user, ensureAndLoadProfile]);
+
+  // Registration-only deferred claim: only claims if the user registered with email confirmation enabled
+  const claimedSignupReferralRef = useRef<string | null>(null);
   useEffect(() => {
     if (!isSupabaseConfigured || loading || !user) {
       if (!user) {
-        claimedReferralForUserRef.current = null;
+        claimedSignupReferralRef.current = null;
       }
       return;
     }
 
-    const pendingCode = getPendingReferralCode();
-    if (!pendingCode) return;
+    const pendingSignupCode = getPendingSignupReferralForEmail(user.email);
+    if (!pendingSignupCode) return;
 
-    const claimKey = `${user.id}:${pendingCode}`;
-    if (claimedReferralForUserRef.current === claimKey) return;
-    claimedReferralForUserRef.current = claimKey;
+    const claimKey = `${user.id}:${pendingSignupCode}`;
+    if (claimedSignupReferralRef.current === claimKey) return;
+    claimedSignupReferralRef.current = claimKey;
 
     let cancelled = false;
     void (async () => {
-      const result = await claimPendingReferralCode();
+      const result = await claimReferralCode(pendingSignupCode);
       if (cancelled || !isMountedRef.current) return;
       if (!result.attempted) {
-        // Offline or transient pre-check skip — allow retry next time online
-        claimedReferralForUserRef.current = null;
+        claimedSignupReferralRef.current = null;
         return;
       }
+      clearPendingReferralCode();
       if (result.claimed) {
         const refreshed = await ensureAndLoadProfile(user);
         if (!cancelled && isMountedRef.current && refreshed) {
@@ -1398,6 +1435,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user, loading, ensureAndLoadProfile]);
 
+  // Admin always receives 100% unlimited Pro Plus access everywhere with zero paywalls
+  const hasProAccess = useMemo<boolean>(() => {
+    if (isAdmin) return true;
+    const localProfile = storageService.getStudentProfile();
+    const tier: SubscriptionTier =
+      profile?.subscription_tier ?? localProfile.subscriptionTier ?? 'beta';
+    if (tier === 'beta') return true;
+    if (tier === 'pro') {
+      const expiresAt =
+        profile?.subscription_expires_at ?? localProfile.subscriptionExpiresAt;
+      if (!expiresAt) return true;
+      const expiryMs = Date.parse(expiresAt);
+      return Number.isNaN(expiryMs) ? true : expiryMs > Date.now();
+    }
+    return false;
+  }, [isAdmin, profile]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -1405,12 +1459,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile,
       loading,
       isAdmin,
+      hasProAccess,
       syncStatus,
       lastSyncError,
       sessionExpiredNotice,
       isSupabaseConfigured,
       dismissSessionExpiredNotice,
       retrySync,
+      refreshProfile,
       signUp,
       signIn,
       signOut,
@@ -1422,11 +1478,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile,
       loading,
       isAdmin,
+      hasProAccess,
       syncStatus,
       lastSyncError,
       sessionExpiredNotice,
       dismissSessionExpiredNotice,
       retrySync,
+      refreshProfile,
       signUp,
       signIn,
       signOut,

@@ -5,8 +5,10 @@ import {
 } from './supabase';
 
 export const PENDING_REF_STORAGE_KEY = 'naijapass_pending_ref';
+export const PENDING_SIGNUP_REF_STORAGE_KEY = 'naijapass_pending_signup_ref';
 export const PENDING_REF_UPDATED_EVENT = 'naijapass:pending-ref-updated';
 export const NAIJAPASS_PUBLIC_URL = 'https://naijapass-cbt.vercel.app';
+export const MAX_REFERRAL_INVITES = 10;
 
 export interface ReferralLeaderboardEntry {
   rank: number;
@@ -26,7 +28,9 @@ export interface ClaimReferralResult {
   error: string | null;
 }
 
-export function normalizeReferralCode(raw: string | null | undefined): string | null {
+export function normalizeReferralCode(
+  raw: string | null | undefined
+): string | null {
   if (!raw || typeof raw !== 'string') return null;
   const cleaned = raw
     .trim()
@@ -48,7 +52,9 @@ function notifyPendingRefChanged(): void {
 export function getPendingReferralCode(): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    return normalizeReferralCode(window.localStorage.getItem(PENDING_REF_STORAGE_KEY));
+    return normalizeReferralCode(
+      window.localStorage.getItem(PENDING_REF_STORAGE_KEY)
+    );
   } catch {
     return null;
   }
@@ -70,9 +76,50 @@ export function clearPendingReferralCode(): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.removeItem(PENDING_REF_STORAGE_KEY);
+    window.localStorage.removeItem(PENDING_SIGNUP_REF_STORAGE_KEY);
     notifyPendingRefChanged();
   } catch {
     // Ignore storage errors
+  }
+}
+
+/**
+ * Persists a referral code submitted during registration when email confirmation
+ * is required so it can be claimed once the newly registered account confirms.
+ */
+export function savePendingSignupReferral(email: string, code: string): void {
+  const normalized = normalizeReferralCode(code);
+  const cleanEmail = email.trim().toLowerCase();
+  if (!normalized || !cleanEmail || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      PENDING_SIGNUP_REF_STORAGE_KEY,
+      JSON.stringify({ email: cleanEmail, code: normalized })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getPendingSignupReferralForEmail(
+  email: string | null | undefined
+): string | null {
+  if (!email || typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PENDING_SIGNUP_REF_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { email?: unknown; code?: unknown };
+    if (
+      typeof parsed.email === 'string' &&
+      parsed.email.trim().toLowerCase() === email.trim().toLowerCase()
+    ) {
+      return normalizeReferralCode(
+        typeof parsed.code === 'string' ? parsed.code : null
+      );
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 
@@ -110,11 +157,12 @@ export function buildWhatsAppInviteUrl(
   code: string,
   studentName?: string | null
 ): string {
-  const link = buildReferralLink(code);
+  const normalized = normalizeReferralCode(code) || code.trim().toUpperCase();
+  const link = buildReferralLink(normalized);
   const intro = studentName?.trim()
     ? `Hey! ${studentName.trim()} invited you to NaijaPass CBT`
     : `Hey! Join me on NaijaPass CBT`;
-  const message = `${intro} — practise real JAMB, WAEC, NECO & Post-UTME past questions, take timed 4-subject UTME mocks (/400), study offline & get instant AI Teacher explanations.\n\nSign up free with my invite link:\n${link}`;
+  const message = `${intro} — practise real JAMB, WAEC, NECO & Post-UTME past questions, take timed 4-subject UTME mocks (/400), study offline & get instant AI Teacher explanations.\n\nRegister a new free account with my invite link or code (${normalized}):\n${link}`;
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }
 
@@ -130,13 +178,16 @@ function isOfflineOrNetworkError(errorMessage: string | null | undefined): boole
 }
 
 /**
- * Claims any pending `?ref=CODE` saved in localStorage right after sign-in.
- * Removes `naijapass_pending_ref` once the RPC resolves (claimed, already claimed, or self-referral).
- * Preserves the pending code if the user is currently offline so it retries when reconnected.
+ * Claims a referral code right after a new student registration completes.
+ * Clears `naijapass_pending_ref` once the RPC settles (claimed, already claimed,
+ * self-referral, cap reached, or invalid code).
  */
-export async function claimPendingReferralCode(): Promise<ClaimReferralResult> {
-  const pendingCode = getPendingReferralCode();
-  if (!pendingCode) {
+export async function claimReferralCode(
+  explicitCode?: string | null
+): Promise<ClaimReferralResult> {
+  const targetCode =
+    normalizeReferralCode(explicitCode) || getPendingReferralCode();
+  if (!targetCode) {
     return {
       attempted: false,
       claimed: false,
@@ -149,7 +200,7 @@ export async function claimPendingReferralCode(): Promise<ClaimReferralResult> {
     return {
       attempted: false,
       claimed: false,
-      code: pendingCode,
+      code: targetCode,
       error: null,
     };
   }
@@ -158,21 +209,21 @@ export async function claimPendingReferralCode(): Promise<ClaimReferralResult> {
     return {
       attempted: false,
       claimed: false,
-      code: pendingCode,
+      code: targetCode,
       error: null,
     };
   }
 
   try {
     const { response, sessionExpired, offline } = await executeWithJwtRetry(
-      () => supabase.rpc('claim_referral_code', { p_code: pendingCode })
+      () => supabase.rpc('claim_referral_code', { p_code: targetCode })
     );
 
     if (offline || sessionExpired || !response) {
       return {
         attempted: false,
         claimed: false,
-        code: pendingCode,
+        code: targetCode,
         error: null,
       };
     }
@@ -186,12 +237,11 @@ export async function claimPendingReferralCode(): Promise<ClaimReferralResult> {
       return {
         attempted: true,
         claimed: false,
-        code: pendingCode,
+        code: targetCode,
         error: error.message || 'Could not claim referral code.',
       };
     }
 
-    // RPC resolved cleanly (claimed, already_claimed, self_referral, or invalid_code)
     clearPendingReferralCode();
 
     let claimed = false;
@@ -221,7 +271,7 @@ export async function claimPendingReferralCode(): Promise<ClaimReferralResult> {
     return {
       attempted: true,
       claimed,
-      code: pendingCode,
+      code: targetCode,
       statusMessage,
       error: null,
     };
@@ -234,10 +284,23 @@ export async function claimPendingReferralCode(): Promise<ClaimReferralResult> {
     return {
       attempted: true,
       claimed: false,
-      code: pendingCode,
+      code: targetCode,
       error: msg,
     };
   }
+}
+
+export async function claimPendingReferralCode(): Promise<ClaimReferralResult> {
+  return claimReferralCode();
+}
+
+export function calculateReferralBonusHours(referralCount: number): number {
+  const capped = Math.max(0, Math.min(MAX_REFERRAL_INVITES, Math.floor(referralCount)));
+  if (capped >= MAX_REFERRAL_INVITES) {
+    // Invites 1..9 = 9 hours + 10th invite bonus = +5 hours -> 14 total hours
+    return 9 + 5;
+  }
+  return capped;
 }
 
 export async function fetchReferralLeaderboard(
@@ -256,7 +319,8 @@ export async function fetchReferralLeaderboard(
     if (offline || !response) {
       return {
         entries: [],
-        error: 'You appear to be offline. Reconnect to view the Top Inviters board.',
+        error:
+          'You appear to be offline. Reconnect to view the Top Inviters board.',
       };
     }
 

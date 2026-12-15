@@ -244,6 +244,8 @@ export default function Dashboard() {
     user,
     profile: authProfile,
     loading: authLoading,
+    isAdmin,
+    refreshProfile,
     updateProfile,
   } = useAuth();
 
@@ -315,7 +317,14 @@ export default function Dashboard() {
 
   useEffect(() => {
     const tab = searchParams.get('tab');
-    if (tab === 'study-assistant') {
+    const hasPaystackReturn = Boolean(
+      searchParams.get('reference') ||
+        searchParams.get('trxref') ||
+        searchParams.get('paystack_ref')
+    );
+    if (tab === 'subscription' || hasPaystackReturn) {
+      setActiveNav('subscription');
+    } else if (tab === 'study-assistant') {
       setActiveNav('study-assistant');
     } else if (tab === 'mistake-bank') {
       setActiveNav('mistake-bank');
@@ -323,8 +332,6 @@ export default function Dashboard() {
       setActiveNav('compete');
     } else if (tab === 'invite-earn' || tab === 'invite') {
       setActiveNav('invite-earn');
-    } else if (tab === 'subscription') {
-      setActiveNav('subscription');
     }
   }, [searchParams]);
 
@@ -2522,6 +2529,8 @@ export default function Dashboard() {
             tier={activeSubscriptionTier}
             planName={activeSubscriptionPlan}
             expiresAt={activeSubscriptionExpiresAt}
+            isAdmin={isAdmin}
+            userId={user?.id ?? null}
             studentProfile={studentProfile}
             userEmail={user?.email ?? null}
             isSignedIn={Boolean(user)}
@@ -2531,6 +2540,7 @@ export default function Dashboard() {
               setActiveNav('dashboard');
             }}
             onOpenAuthModal={handleOpenAuthModal}
+            onRefreshProfile={refreshProfile}
           />
         )}
 

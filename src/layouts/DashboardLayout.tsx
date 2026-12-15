@@ -377,32 +377,44 @@ export default function DashboardLayout({
                   <p className="text-sm font-extrabold text-zinc-950 dark:text-white leading-none truncate max-w-[140px]">
                     {student.displayName}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => onSelectTab('subscription')}
-                    title="View Subscription Plan"
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 border transition-colors cursor-pointer whitespace-nowrap ${
-                      subscriptionTier === 'pro'
-                        ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25'
-                        : subscriptionTier === 'beta'
-                        ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/25'
-                        : 'bg-zinc-100 dark:bg-white/[0.07] border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-white/15'
-                    }`}
-                  >
-                    {subscriptionTier === 'pro' ? (
-                      <>
-                        <Zap className="w-2.5 h-2.5 shrink-0" />
-                        <span>Pro</span>
-                      </>
-                    ) : subscriptionTier === 'beta' ? (
-                      <>
-                        <Crown className="w-2.5 h-2.5 shrink-0" />
-                        <span>Founding Beta</span>
-                      </>
-                    ) : (
-                      <span>Free</span>
-                    )}
-                  </button>
+                  {isAdmin ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectTab('subscription')}
+                      title="Admin — Unlimited Pro Plus Access Active"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 border bg-amber-50 dark:bg-amber-500/15 border-amber-500/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/25 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Crown className="w-2.5 h-2.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span>Admin — Unlimited Pro Plus</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSelectTab('subscription')}
+                      title="View Subscription Plan"
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 border transition-colors cursor-pointer whitespace-nowrap ${
+                        subscriptionTier === 'pro'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25'
+                          : subscriptionTier === 'beta'
+                          ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/25'
+                          : 'bg-zinc-100 dark:bg-white/[0.07] border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-white/15'
+                      }`}
+                    >
+                      {subscriptionTier === 'pro' ? (
+                        <>
+                          <Zap className="w-2.5 h-2.5 shrink-0" />
+                          <span>Pro</span>
+                        </>
+                      ) : subscriptionTier === 'beta' ? (
+                        <>
+                          <Crown className="w-2.5 h-2.5 shrink-0" />
+                          <span>Founding Beta</span>
+                        </>
+                      ) : (
+                        <span>Free</span>
+                      )}
+                    </button>
+                  )}
                   {syncStatus === 'syncing' ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-white/10 border border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-200 text-[10px] font-extrabold shrink-0">
                       <Loader2 className="w-2.5 h-2.5 animate-spin text-emerald-500" />

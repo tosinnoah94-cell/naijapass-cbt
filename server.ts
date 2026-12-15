@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,8 +27,19 @@ import { sanitizeLatexFields } from './server/latexSanitizer.js';
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
+interface RawBodyRequest extends express.Request {
+  rawBody?: Buffer;
+}
+
 export const app = express();
-app.use(express.json({ limit: '8mb' }));
+app.use(
+  express.json({
+    limit: '8mb',
+    verify: (req, _res, buf) => {
+      (req as RawBodyRequest).rawBody = buf;
+    },
+  })
+);
 
 // ============================================================================
 // ZERO-DEPENDENCY IN-MEMORY SLIDING-WINDOW RATE LIMITER
@@ -116,6 +128,12 @@ const alocRateLimiter = createSlidingWindowRateLimiter({
 const notifyRateLimiter = createSlidingWindowRateLimiter({
   bucketName: 'admin-notify',
   maxRequests: 10,
+  windowMs: TEN_MINUTES_MS,
+});
+
+const paystackRateLimiter = createSlidingWindowRateLimiter({
+  bucketName: 'paystack',
+  maxRequests: 25,
   windowMs: TEN_MINUTES_MS,
 });
 
@@ -802,6 +820,598 @@ app.get('/api/study/health', (_req, res) => {
     } catch (err) {
       console.error('[NaijaPass Notify] /api/notify/feedback error:', err);
       res.status(500).json({ ok: false, error: 'Could not process feedback alert.' });
+    }
+  });
+
+  // ==========================================================================
+  // AUTOMATED PAYSTACK CHECKOUT & WEBHOOKS (Zero Extra Dependencies)
+  // ==========================================================================
+  const PAYSTACK_PLANS = {
+    pro_monthly: {
+      plan: 'pro_monthly',
+      label: 'NaijaPass Pro Monthly',
+      amountKobo: 150000,
+      amountNgn: 1500,
+      days: 30,
+    },
+    utme_season: {
+      plan: 'utme_season',
+      label: 'UTME Season Pass',
+      amountKobo: 350000,
+      amountNgn: 3500,
+      days: 90,
+    },
+  } as const;
+
+  type PaystackPlanId = keyof typeof PAYSTACK_PLANS;
+
+  function resolvePaystackPlan(raw: unknown): PaystackPlanId | null {
+    if (raw === 'pro_monthly' || raw === 'utme_season') {
+      return raw;
+    }
+    return null;
+  }
+
+  function isSafeUserId(value: string): boolean {
+    return /^[0-9a-fA-F-]{8,80}$/.test(value);
+  }
+
+  function isSafePaystackReference(value: string): boolean {
+    return /^[A-Za-z0-9._-]{4,120}$/.test(value);
+  }
+
+  function resolveSafeOrigin(req: express.Request): string {
+    const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    if (rawOrigin) {
+      try {
+        const parsed = new URL(rawOrigin);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          return parsed.origin;
+        }
+      } catch {
+        // Ignore invalid origin header
+      }
+    }
+
+    const forwardedProto =
+      typeof req.headers['x-forwarded-proto'] === 'string'
+        ? req.headers['x-forwarded-proto'].split(',')[0]?.trim()
+        : '';
+    const protocol = forwardedProto === 'http' || forwardedProto === 'https'
+      ? forwardedProto
+      : req.protocol || 'https';
+    const host =
+      (typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0]?.trim()
+        : '') ||
+      (typeof req.headers.host === 'string' ? req.headers.host.trim() : '');
+
+    if (host) {
+      return `${protocol}://${host}`;
+    }
+    return 'https://naijapass-cbt.vercel.app';
+  }
+
+  async function grantProAccessFromPaystack(params: {
+    reference: string;
+    userId: string;
+    plan: PaystackPlanId;
+    amountNgn: number;
+    days: number;
+  }): Promise<{
+    ok: boolean;
+    alreadyProcessed: boolean;
+    expiresAt: string;
+    error?: string;
+  }> {
+    const supabaseUrl = (
+      process.env.SUPABASE_URL ||
+      process.env.VITE_SUPABASE_URL ||
+      ''
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error(
+        '[NaijaPass Paystack] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.'
+      );
+      return {
+        ok: false,
+        alreadyProcessed: false,
+        expiresAt: new Date(Date.now() + params.days * 86400000).toISOString(),
+        error:
+          'Payment succeeded, but server database sync is not configured yet. Please contact WhatsApp support with your reference.',
+      };
+    }
+
+    const headers: Record<string, string> = {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      'Content-Type': 'application/json',
+    };
+
+    try {
+      // 1. Check if this Paystack reference was already processed (idempotency)
+      let alreadyProcessed = false;
+      const existingCheckRes = await fetch(
+        `${supabaseUrl}/rest/v1/payments?reference=eq.${encodeURIComponent(
+          params.reference
+        )}&select=reference,status&limit=1`,
+        { method: 'GET', headers }
+      );
+      if (existingCheckRes.ok) {
+        const existingRows = (await existingCheckRes.json()) as Array<{
+          reference?: string;
+          status?: string;
+        }>;
+        if (
+          Array.isArray(existingRows) &&
+          existingRows.length > 0 &&
+          String(existingRows[0]?.status || '').toLowerCase() === 'success'
+        ) {
+          alreadyProcessed = true;
+        }
+      }
+
+      // 2. Upsert into public.payments
+      const paymentUpsertRes = await fetch(
+        `${supabaseUrl}/rest/v1/payments?on_conflict=reference`,
+        {
+          method: 'POST',
+          headers: {
+            ...headers,
+            Prefer: 'resolution=merge-duplicates,return=minimal',
+          },
+          body: JSON.stringify({
+            reference: params.reference,
+            user_id: params.userId,
+            plan: params.plan,
+            amount_ngn: params.amountNgn,
+            channel: 'paystack',
+            status: 'success',
+          }),
+        }
+      );
+
+      if (!paymentUpsertRes.ok) {
+        const errBody = await paymentUpsertRes.text().catch(() => '');
+        console.error(
+          `[NaijaPass Paystack] Failed to upsert payments (${paymentUpsertRes.status}):`,
+          errBody.slice(0, 300)
+        );
+      }
+
+      // 3. Read current profile expiry so repeat renewals extend cleanly
+      let currentExpiresAtIso: string | null = null;
+      const profileReadRes = await fetch(
+        `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(
+          params.userId
+        )}&select=subscription_expires_at&limit=1`,
+        { method: 'GET', headers }
+      );
+      if (profileReadRes.ok) {
+        const rows = (await profileReadRes.json()) as Array<{
+          subscription_expires_at?: string | null;
+        }>;
+        currentExpiresAtIso = rows[0]?.subscription_expires_at ?? null;
+      }
+
+      const nowMs = Date.now();
+      const existingExpiryMs = currentExpiresAtIso
+        ? Date.parse(currentExpiresAtIso)
+        : Number.NaN;
+
+      if (alreadyProcessed && Number.isFinite(existingExpiryMs) && existingExpiryMs > nowMs) {
+        return {
+          ok: true,
+          alreadyProcessed: true,
+          expiresAt: new Date(existingExpiryMs).toISOString(),
+        };
+      }
+
+      const baseMs =
+        Number.isFinite(existingExpiryMs) && existingExpiryMs > nowMs
+          ? existingExpiryMs
+          : nowMs;
+      const newExpiresAtIso = new Date(
+        baseMs + params.days * 24 * 60 * 60 * 1000
+      ).toISOString();
+
+      // 4. Upgrade public.profiles to Pro
+      const profileUpdateRes = await fetch(
+        `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(
+          params.userId
+        )}`,
+        {
+          method: 'PATCH',
+          headers: {
+            ...headers,
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify({
+            subscription_tier: 'pro',
+            subscription_plan: params.plan,
+            subscription_expires_at: newExpiresAtIso,
+          }),
+        }
+      );
+
+      if (!profileUpdateRes.ok) {
+        const errBody = await profileUpdateRes.text().catch(() => '');
+        console.error(
+          `[NaijaPass Paystack] Failed to update profile (${profileUpdateRes.status}):`,
+          errBody.slice(0, 300)
+        );
+        return {
+          ok: false,
+          alreadyProcessed: false,
+          expiresAt: newExpiresAtIso,
+          error:
+            'Payment received, but could not activate your Pro profile automatically. Contact WhatsApp support with your reference.',
+        };
+      }
+
+      // 5. Insert welcome Notification Bell alert (skip duplicate on repeat callback/webhook)
+      if (!alreadyProcessed) {
+        const planMeta = PAYSTACK_PLANS[params.plan];
+        const formattedExpiry = new Date(newExpiresAtIso).toLocaleDateString(
+          'en-NG',
+          {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          }
+        );
+
+        await fetch(`${supabaseUrl}/rest/v1/notifications`, {
+          method: 'POST',
+          headers: {
+            ...headers,
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify({
+            user_id: params.userId,
+            title: `${planMeta.label} Activated!`,
+            message: `Your ₦${params.amountNgn.toLocaleString()} Paystack payment (${params.reference}) was confirmed. Unlimited Past Questions, 4-Subject UTME Mocks, AI Teacher & Study Assistant are active until ${formattedExpiry}.`,
+            is_read: false,
+          }),
+        }).catch((notifyErr) => {
+          console.error(
+            '[NaijaPass Paystack] Welcome notification insert failed:',
+            notifyErr
+          );
+        });
+      }
+
+      return {
+        ok: true,
+        alreadyProcessed,
+        expiresAt: newExpiresAtIso,
+      };
+    } catch (err) {
+      console.error('[NaijaPass Paystack] Supabase sync error:', err);
+      return {
+        ok: false,
+        alreadyProcessed: false,
+        expiresAt: new Date(Date.now() + params.days * 86400000).toISOString(),
+        error: 'Could not reach NaijaPass Cloud to finish Pro activation.',
+      };
+    }
+  }
+
+  // Route 1: Initialize Paystack transaction
+  app.post('/api/paystack/initialize', paystackRateLimiter, async (req, res) => {
+    try {
+      const secretKey = (process.env.PAYSTACK_SECRET_KEY || '').trim();
+      if (!secretKey) {
+        res.status(503).json({
+          error:
+            'Paystack is not configured yet. Please use WhatsApp activation.',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as Record<string, unknown>;
+      const email = sanitizeField(body.email, 160).toLowerCase();
+      const userId = sanitizeField(body.userId, 80);
+      const planId = resolvePaystackPlan(body.plan);
+
+      if (!email || !isSafeEmail(email)) {
+        res.status(400).json({ error: 'A valid student email is required.' });
+        return;
+      }
+      if (!userId || !isSafeUserId(userId)) {
+        res.status(400).json({
+          error: 'Please sign in to your student account before checking out.',
+        });
+        return;
+      }
+      if (!planId) {
+        res.status(400).json({
+          error: 'Invalid plan selected. Choose Pro Monthly or UTME Season Pass.',
+        });
+        return;
+      }
+
+      const planConfig = PAYSTACK_PLANS[planId];
+      const origin = resolveSafeOrigin(req);
+      const callbackUrl = `${origin}/dashboard?tab=subscription&paystack_ref=VERIFY`;
+
+      const paystackRes = await fetch(
+        'https://api.paystack.co/transaction/initialize',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${secretKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            email,
+            amount: planConfig.amountKobo,
+            currency: 'NGN',
+            callback_url: callbackUrl,
+            metadata: {
+              userId,
+              plan: planConfig.plan,
+              days: planConfig.days,
+            },
+          }),
+        }
+      );
+
+      const paystackJson = (await paystackRes.json().catch(() => ({}))) as {
+        status?: boolean;
+        message?: string;
+        data?: {
+          authorization_url?: string;
+          reference?: string;
+        };
+      };
+
+      const authUrl = paystackJson?.data?.authorization_url || '';
+      const reference = paystackJson?.data?.reference || '';
+
+      if (
+        !paystackRes.ok ||
+        !paystackJson.status ||
+        !authUrl.startsWith('https://') ||
+        !reference
+      ) {
+        console.error(
+          '[NaijaPass Paystack] Initialize failed:',
+          paystackRes.status,
+          paystackJson?.message
+        );
+        res.status(502).json({
+          error:
+            paystackJson?.message ||
+            'Could not initialize Paystack checkout. Please try again or use WhatsApp activation.',
+        });
+        return;
+      }
+
+      res.json({
+        authorization_url: authUrl,
+        reference,
+      });
+    } catch (err) {
+      console.error('[NaijaPass Paystack] /api/paystack/initialize error:', err);
+      res.status(500).json({
+        error: 'Unable to start Paystack checkout right now. Please try again.',
+      });
+    }
+  });
+
+  // Route 2: Verify Paystack transaction and activate Pro
+  app.get(
+    '/api/paystack/verify/:reference',
+    paystackRateLimiter,
+    async (req, res) => {
+      try {
+        const secretKey = (process.env.PAYSTACK_SECRET_KEY || '').trim();
+        if (!secretKey) {
+          res.status(503).json({
+            error:
+              'Paystack is not configured yet. Please use WhatsApp activation.',
+          });
+          return;
+        }
+
+        const reference = sanitizeField(req.params.reference, 120);
+        if (!reference || !isSafePaystackReference(reference)) {
+          res.status(400).json({ error: 'Invalid Paystack payment reference.' });
+          return;
+        }
+
+        const verifyRes = await fetch(
+          `https://api.paystack.co/transaction/verify/${encodeURIComponent(
+            reference
+          )}`,
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${secretKey}`,
+            },
+          }
+        );
+
+        const verifyJson = (await verifyRes.json().catch(() => ({}))) as {
+          status?: boolean;
+          message?: string;
+          data?: {
+            status?: string;
+            amount?: number;
+            reference?: string;
+            metadata?: {
+              userId?: string;
+              plan?: string;
+              days?: number;
+            };
+          };
+        };
+
+        const txData = verifyJson?.data;
+        if (!verifyRes.ok || !verifyJson.status || !txData) {
+          res.status(400).json({
+            error:
+              verifyJson?.message ||
+              'Could not verify this Paystack transaction reference.',
+          });
+          return;
+        }
+
+        if (txData.status !== 'success') {
+          res.status(402).json({
+            error: `Payment status is "${txData.status || 'incomplete'}". Complete payment to activate Pro.`,
+          });
+          return;
+        }
+
+        const amountKobo = Number(txData.amount ?? 0);
+        const amountNgn = Math.round(amountKobo / 100);
+        const meta = txData.metadata || {};
+        const userId = sanitizeField(meta.userId, 80);
+        const resolvedPlan: PaystackPlanId =
+          resolvePaystackPlan(meta.plan) ||
+          (amountKobo >= PAYSTACK_PLANS.utme_season.amountKobo
+            ? 'utme_season'
+            : 'pro_monthly');
+        const planConfig = PAYSTACK_PLANS[resolvedPlan];
+
+        // Server-side verification that amount paid covers selected plan
+        if (amountKobo < planConfig.amountKobo) {
+          res.status(400).json({
+            error: 'Verified payment amount does not match the selected plan.',
+          });
+          return;
+        }
+
+        if (!userId || !isSafeUserId(userId)) {
+          res.status(400).json({
+            error:
+              'Payment verified, but student account metadata was missing. Contact WhatsApp support with your reference.',
+          });
+          return;
+        }
+
+        const upgradeResult = await grantProAccessFromPaystack({
+          reference: txData.reference || reference,
+          userId,
+          plan: resolvedPlan,
+          amountNgn,
+          days: planConfig.days,
+        });
+
+        if (!upgradeResult.ok) {
+          res.status(500).json({
+            error:
+              upgradeResult.error ||
+              'Payment confirmed, but Pro activation failed. Contact support.',
+          });
+          return;
+        }
+
+        res.json({
+          ok: true,
+          plan: resolvedPlan,
+          amount_ngn: amountNgn,
+          expires_at: upgradeResult.expiresAt,
+        });
+      } catch (err) {
+        console.error('[NaijaPass Paystack] /api/paystack/verify error:', err);
+        res.status(500).json({
+          error: 'Could not verify Paystack payment right now.',
+        });
+      }
+    }
+  );
+
+  // Route 3: Paystack Webhook (HMAC-SHA512 verified against raw body)
+  app.post('/api/paystack/webhook', async (req, res) => {
+    try {
+      const secretKey = (process.env.PAYSTACK_SECRET_KEY || '').trim();
+      if (!secretKey) {
+        res.status(503).json({ error: 'Paystack webhook not configured.' });
+        return;
+      }
+
+      const rawSig = req.headers['x-paystack-signature'];
+      const signature =
+        typeof rawSig === 'string' ? rawSig.trim().toLowerCase() : '';
+      const rawBody = (req as RawBodyRequest).rawBody;
+
+      if (!signature || !rawBody || !/^[a-f0-9]{128}$/.test(signature)) {
+        res.status(401).json({ error: 'Invalid Paystack signature.' });
+        return;
+      }
+
+      const expectedHex = crypto
+        .createHmac('sha512', secretKey)
+        .update(rawBody)
+        .digest('hex');
+
+      const sigBuf = Buffer.from(signature, 'hex');
+      const expectedBuf = Buffer.from(expectedHex, 'hex');
+
+      if (
+        sigBuf.length !== expectedBuf.length ||
+        !crypto.timingSafeEqual(sigBuf, expectedBuf)
+      ) {
+        res.status(401).json({ error: 'Paystack signature mismatch.' });
+        return;
+      }
+
+      const eventPayload = (req.body || {}) as {
+        event?: string;
+        data?: {
+          status?: string;
+          reference?: string;
+          amount?: number;
+          metadata?: {
+            userId?: string;
+            plan?: string;
+            days?: number;
+          };
+        };
+      };
+
+      if (eventPayload.event === 'charge.success' && eventPayload.data) {
+        const tx = eventPayload.data;
+        const reference = sanitizeField(tx.reference, 120);
+        const amountKobo = Number(tx.amount ?? 0);
+        const amountNgn = Math.round(amountKobo / 100);
+        const meta = tx.metadata || {};
+        const userId = sanitizeField(meta.userId, 80);
+        const resolvedPlan: PaystackPlanId =
+          resolvePaystackPlan(meta.plan) ||
+          (amountKobo >= PAYSTACK_PLANS.utme_season.amountKobo
+            ? 'utme_season'
+            : 'pro_monthly');
+        const planConfig = PAYSTACK_PLANS[resolvedPlan];
+
+        if (
+          reference &&
+          isSafePaystackReference(reference) &&
+          userId &&
+          isSafeUserId(userId) &&
+          amountKobo >= planConfig.amountKobo
+        ) {
+          await grantProAccessFromPaystack({
+            reference,
+            userId,
+            plan: resolvedPlan,
+            amountNgn,
+            days: planConfig.days,
+          });
+        }
+      }
+
+      res.status(200).json({ received: true });
+    } catch (err) {
+      console.error('[NaijaPass Paystack] /api/paystack/webhook error:', err);
+      res.status(500).json({ error: 'Webhook processing failed.' });
     }
   });
 

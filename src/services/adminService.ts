@@ -230,19 +230,29 @@ export async function updateAdminUserTier(params: {
   tier: SubscriptionTier;
   plan: string;
   days: number;
+  amountNgn?: number;
 }): Promise<{ ok: boolean; error: string | null }> {
   if (!isSupabaseConfigured) {
     return { ok: false, error: 'Supabase is not configured.' };
   }
 
   try {
+    const rpcPayload: Record<string, unknown> = {
+      p_user_id: params.userId,
+      p_tier: params.tier,
+      p_plan: params.plan,
+      p_days: params.days,
+    };
+    if (
+      typeof params.amountNgn === 'number' &&
+      Number.isFinite(params.amountNgn) &&
+      params.amountNgn >= 0
+    ) {
+      rpcPayload.p_amount_ngn = Math.round(params.amountNgn);
+    }
+
     const { response, sessionExpired, offline } = await executeWithJwtRetry(() =>
-      supabase.rpc('admin_update_user_tier', {
-        p_user_id: params.userId,
-        p_tier: params.tier,
-        p_plan: params.plan,
-        p_days: params.days,
-      })
+      supabase.rpc('admin_update_user_tier', rpcPayload)
     );
 
     if (sessionExpired) {
@@ -636,4 +646,207 @@ export async function fetchAdminRecentExams(limit = 50): Promise<{
     };
   }
 }
+
+export interface AdminRevenueStats {
+  todayNgn: number;
+  weekNgn: number;
+  monthNgn: number;
+  allTimeNgn: number;
+  totalTransactions: number;
+  proMonthlyNgn: number;
+  proMonthlyCount: number;
+  utmeSeasonNgn: number;
+  utmeSeasonCount: number;
+  paystackNgn: number;
+  paystackCount: number;
+  whatsappNgn: number;
+  whatsappCount: number;
+}
+
+export interface AdminPaymentRecord {
+  id: string;
+  reference: string;
+  userId: string | null;
+  studentName: string;
+  studentEmail: string;
+  plan: string;
+  amountNgn: number;
+  channel: string;
+  status: string;
+  createdAt: string;
+}
+
+export async function fetchAdminRevenueStats(): Promise<{
+  data: AdminRevenueStats | null;
+  error: string | null;
+}> {
+  if (!isSupabaseConfigured) {
+    return { data: null, error: 'Supabase is not configured.' };
+  }
+
+  try {
+    const { response, sessionExpired, offline } = await executeWithJwtRetry(() =>
+      supabase.rpc('admin_get_revenue_stats')
+    );
+
+    if (sessionExpired) {
+      return { data: null, error: 'Session expired. Please sign in again.' };
+    }
+    if (offline || !response) {
+      return {
+        data: null,
+        error: 'Unable to load revenue stats while offline.',
+      };
+    }
+    if (response.error) {
+      return {
+        data: null,
+        error: extractErrorMessage(
+          response.error,
+          'Could not load revenue metrics.'
+        ),
+      };
+    }
+
+    const raw = Array.isArray(response.data)
+      ? (response.data[0] as Record<string, unknown> | undefined)
+      : (response.data as Record<string, unknown> | null);
+
+    if (!raw || typeof raw !== 'object') {
+      return {
+        data: {
+          todayNgn: 0,
+          weekNgn: 0,
+          monthNgn: 0,
+          allTimeNgn: 0,
+          totalTransactions: 0,
+          proMonthlyNgn: 0,
+          proMonthlyCount: 0,
+          utmeSeasonNgn: 0,
+          utmeSeasonCount: 0,
+          paystackNgn: 0,
+          paystackCount: 0,
+          whatsappNgn: 0,
+          whatsappCount: 0,
+        },
+        error: null,
+      };
+    }
+
+    return {
+      data: {
+        todayNgn: toSafeNumber(raw.today_ngn ?? raw.earned_today_ngn),
+        weekNgn: toSafeNumber(raw.week_ngn ?? raw.earned_week_ngn),
+        monthNgn: toSafeNumber(raw.month_ngn ?? raw.earned_month_ngn),
+        allTimeNgn: toSafeNumber(
+          raw.all_time_ngn ?? raw.total_ngn ?? raw.total_revenue_ngn
+        ),
+        totalTransactions: toSafeNumber(
+          raw.total_transactions ??
+            raw.transactions_count ??
+            raw.payments_count ??
+            raw.total_payments
+        ),
+        proMonthlyNgn: toSafeNumber(
+          raw.pro_monthly_ngn ?? raw.monthly_plan_ngn
+        ),
+        proMonthlyCount: toSafeNumber(
+          raw.pro_monthly_count ?? raw.monthly_plan_count
+        ),
+        utmeSeasonNgn: toSafeNumber(
+          raw.utme_season_ngn ?? raw.season_plan_ngn
+        ),
+        utmeSeasonCount: toSafeNumber(
+          raw.utme_season_count ?? raw.season_plan_count
+        ),
+        paystackNgn: toSafeNumber(raw.paystack_ngn ?? raw.channel_paystack_ngn),
+        paystackCount: toSafeNumber(
+          raw.paystack_count ?? raw.channel_paystack_count
+        ),
+        whatsappNgn: toSafeNumber(
+          raw.whatsapp_ngn ??
+            raw.manual_whatsapp_ngn ??
+            raw.manual_ngn ??
+            raw.channel_whatsapp_ngn
+        ),
+        whatsappCount: toSafeNumber(
+          raw.whatsapp_count ??
+            raw.manual_whatsapp_count ??
+            raw.manual_count ??
+            raw.channel_whatsapp_count
+        ),
+      },
+      error: null,
+    };
+  } catch (err) {
+    return {
+      data: null,
+      error: extractErrorMessage(err, 'Could not load revenue metrics.'),
+    };
+  }
+}
+
+export async function fetchAdminPayments(limit = 50): Promise<{
+  items: AdminPaymentRecord[];
+  error: string | null;
+}> {
+  if (!isSupabaseConfigured) {
+    return { items: [], error: 'Supabase is not configured.' };
+  }
+
+  try {
+    const { response, sessionExpired, offline } = await executeWithJwtRetry(() =>
+      supabase.rpc('admin_list_payments', {
+        p_limit: limit,
+      })
+    );
+
+    if (sessionExpired) {
+      return { items: [], error: 'Session expired. Please sign in again.' };
+    }
+    if (offline || !response) {
+      return {
+        items: [],
+        error: 'Unable to load payment transactions while offline.',
+      };
+    }
+    if (response.error) {
+      return {
+        items: [],
+        error: extractErrorMessage(
+          response.error,
+          'Could not load recent payments.'
+        ),
+      };
+    }
+
+    const rows = Array.isArray(response.data) ? response.data : [];
+    const items: AdminPaymentRecord[] = rows.map((rawRow, idx) => {
+      const r = (rawRow || {}) as Record<string, unknown>;
+      return {
+        id: toSafeString(r.id ?? r.payment_id ?? r.reference, `pay-${idx}`),
+        reference: toSafeString(r.reference, '—'),
+        userId: toNullableString(r.user_id),
+        studentName: toSafeString(
+          r.student_name ?? r.full_name ?? r.name,
+          'Student'
+        ),
+        studentEmail: toSafeString(r.student_email ?? r.email),
+        plan: toSafeString(r.plan, 'pro_monthly'),
+        amountNgn: toSafeNumber(r.amount_ngn ?? r.amount),
+        channel: toSafeString(r.channel, 'paystack').toLowerCase(),
+        status: toSafeString(r.status, 'success').toLowerCase(),
+        createdAt: toSafeString(r.created_at ?? r.paid_at),
+      };
+    });
+
+    return { items, error: null };
+  } catch (err) {
+    return {
+      items: [],
+      error: extractErrorMessage(err, 'Could not load recent payments.'),
+    };
+  }
+}
+
 
