@@ -447,8 +447,8 @@ export default function StudyAssistantPanel({
       const compressed: CompressedStudyImage[] = [];
       for (const file of filesToProcess) {
         const item = await compressStudyImageFile(file, {
-          maxDimension: 1600,
-          quality: 0.82,
+          maxDimension: 1024,
+          quality: 0.78,
         });
         compressed.push(item);
       }

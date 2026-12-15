@@ -1237,52 +1237,51 @@ export async function analyzeStudyImagesWithGemini(
   }));
 
   const promptText = [
-    `The student uploaded ${pageCount} study ${pageCount === 1 ? 'image' : 'images'} (photo of notebook/textbook/whiteboard or screenshot).`,
-    subjectHint
-      ? `Student Subject Hint: ${subjectHint}`
-      : 'Student Subject Hint: Auto-detect from the image(s).',
-    `Student Class Level: ${classLevelHint}`,
-    topicHint
-      ? `Student Topic Hint: ${topicHint}`
-      : 'Student Topic Hint: Auto-detect the main topic(s) from the image(s).',
+    `Analyze ${pageCount} uploaded study ${pageCount === 1 ? 'image' : 'images'} (notebook, textbook, whiteboard, or screenshot).`,
+    subjectHint ? `Subject Hint: ${subjectHint}` : 'Subject Hint: Auto-detect.',
+    `Class Level: ${classLevelHint}`,
+    topicHint ? `Topic Hint: ${topicHint}` : 'Topic Hint: Auto-detect.',
     '',
     'STEP 1 — READABILITY CHECK:',
-    'Carefully inspect every attached image. Read all printed text, screenshots, diagrams, tables, chemical equations, mathematical formulas, or neat handwritten notes across all pages.',
-    'If the image(s) are too blurry, dark, blank, heavily obstructed, or contain no readable academic/study material, set `unreadable: true` and write a polite, specific `unreadableReason` telling the student how to retake a clearer photo (e.g., hold steady in brighter light, crop closer to the page).',
+    'Read all printed/handwritten notes, diagrams, tables, chemical equations, and math formulas.',
+    'If blurry, dark, blank, or non-academic, set `unreadable: true` and give a short polite `unreadableReason`.',
     '',
-    'STEP 2 — FULL MASTER LECTURER LESSON + PRACTICE PACK (when readable):',
-    'Set `unreadable: false`, fill in accurate Nigerian WAEC/NECO/JAMB `detectedSubject` and `detectedTopic`, and build a complete, deeply engaging Study Assistant lesson covering everything shown across the image(s):',
-    '- 1 to 3 rich `lessons` (multi-paragraph human intuition, deep reasoning walkthrough, formal exam-ready explanation, key formulas, 1–2 brand-new original worked examples per lesson, misconceptions, examiner tricks, real-life applications, and study tips).',
-    '- `keyTakeaways`, `revisionChecklist`, and `examTips`.',
-    '- `quickFlashcards`: 5–6 high-retention active-recall flashcards.',
-    '- `masteryQuiz`: 5 targeted WAEC/JAMB objective questions (options A–D, unambiguous correctOption, step-by-step explanation).',
+    'STEP 2 — CONCISE, HIGH-IMPACT LESSON + PRACTICE PACK (when readable):',
+    'Set `unreadable: false`, fill `detectedSubject` and `detectedTopic`, and return crisp, zero-fluff exam content:',
+    '- `lessons`: 1 comprehensive lesson (or 2 concise lessons only if clearly distinct topics) with clear intuition, tight exam-ready explanation, key formulas, 2 original worked examples total, misconceptions, examiner tricks, real-life link, and study tips.',
+    '- `keyTakeaways` (3–4 bullets), `revisionChecklist` (3–4 bullets), `examTips` (2–3 bullets).',
+    '- `quickFlashcards`: 4–6 concise active-recall flashcards.',
+    '- `masteryQuiz`: exactly 5 targeted WAEC/JAMB objective questions (options A–D, unambiguous `correctOption`, crisp 1–2 sentence explanation).',
   ].join('\n');
 
-  const response = await generateWithRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: [
-        {
-          role: 'user',
-          parts: [...imageParts, { text: promptText }],
-        },
-      ],
-      config: {
-        temperature: 0.55,
-        maxOutputTokens: 8192,
-        systemInstruction: [
-          'You are a passionate, world-class Nigerian WAEC/NECO/JAMB/University master lecturer reviewing photos of a student’s notebook, textbook, whiteboard, or study screenshot.',
-          'Your mission is to read every visible note, diagram, chemical equation, table, or math formula accurately and turn it into a crystal-clear, deep interactive lesson.',
-          '',
-          'STRICT RULES:',
-          '1. HONEST READABILITY CHECK: Never hallucinate notes if an image is illegible, pitch dark, severely blurred, or unrelated to studying (e.g., an empty floor or random selfie). In that case, set `unreadable: true` and explain kindly in `unreadableReason`.',
-          '2. TEACH DEEPLY FROM WHAT IS SHOWN: Do not merely transcribe the photo word-for-word. Use the content in the image(s) as the anchor, correct any minor handwritten slips gently if noticed, explain every concept from first principles with vivid everyday Nigerian analogies, and connect it directly to WAEC/NECO/JAMB exam expectations.',
-          '3. INVENT BRAND-NEW WORKED EXAMPLES (`originalWorkedExamples`): Create 1–2 fresh exam-style worked problems per lesson (with `teacherThinking`, `solutionSteps`, `finalAnswer`, and `sanityCheck`).',
-          '4. MATHEMATICAL & CHEMICAL FORMATTING: Wrap inline math/chemistry in `$...$` and display equations in `$$...$$`. CRITICAL JSON ESCAPING RULE: Double-escape EVERY LaTeX backslash inside JSON strings (e.g. `\\\\frac`, `\\\\times`, `\\\\text`, `\\\\rightarrow`, `\\\\downarrow`, `\\\\theta`, `\\\\sqrt`, `\\\\alpha`) so JSON parsing never strips backslashes.',
-          '5. PRACTICE PACK: Always produce 5–6 crisp `quickFlashcards` and exactly 5 unambiguous `masteryQuiz` questions (clean optionA..optionD text with NO "A."/"B." prefixes) when `unreadable` is `false`.',
-        ].join('\n'),
-        responseMimeType: 'application/json',
-        responseSchema: {
+  const response = await generateWithRetry(
+    () =>
+      ai.models.generateContent({
+        model: GEMINI_MODEL,
+        contents: [
+          {
+            role: 'user',
+            parts: [...imageParts, { text: promptText }],
+          },
+        ],
+        config: {
+          temperature: 0.45,
+          maxOutputTokens: 3200,
+          ...(GEMINI_MODEL.includes('2.5')
+            ? { thinkingConfig: { thinkingBudget: 0 } }
+            : {}),
+          systemInstruction: [
+            'You are a sharp, engaging Nigerian WAEC/NECO/JAMB master lecturer turning photos of a student’s notes, textbook, or screenshots into a clear, fast-loading interactive lesson.',
+            '',
+            'STRICT RULES:',
+            '1. READABILITY: Never invent notes if the image is blurry, dark, or unrelated to studying — set `unreadable: true` with a polite `unreadableReason`.',
+            '2. CRISP & EXAM-FOCUSED (NO BLOAT): Keep every explanation sharp, direct, and high-yield (2–4 sentences per text field, concise worked-example steps) so the entire JSON response completes cleanly well within the token budget.',
+            '3. WORKED EXAMPLES: Provide exactly 2 original exam-style worked examples total across the lesson(s) with concise `teacherThinking`, `solutionSteps`, `finalAnswer`, and `sanityCheck`.',
+            '4. MATH & CHEMISTRY LATEX: Wrap inline math/chemistry in `$...$` and display equations in `$$...$$`. Double-escape EVERY LaTeX backslash inside JSON strings (`\\\\frac`, `\\\\times`, `\\\\text`, `\\\\rightarrow`, `\\\\theta`, `\\\\sqrt`).',
+            '5. PRACTICE PACK: Return 4–6 crisp `quickFlashcards` and exactly 5 unambiguous `masteryQuiz` questions (clean optionA..optionD with NO "A."/"B." prefixes) when readable.',
+          ].join('\n'),
+          responseMimeType: 'application/json',
+          responseSchema: {
           type: Type.OBJECT,
           required: [
             'unreadable',
@@ -1424,7 +1423,8 @@ export async function analyzeStudyImagesWithGemini(
           },
         },
       },
-    })
+    }),
+    2
   );
 
   const parsed = sanitizeLatexFields(

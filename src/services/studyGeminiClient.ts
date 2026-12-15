@@ -31,6 +31,11 @@ async function postStudyApi<T>(
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
+      if (response.status === 504 || response.status === 408) {
+        throw new Error(
+          'The AI Teacher took a little too long reading that image. Please tap Generate again or upload a tighter crop of the notes.'
+        );
+      }
       if (response.status === 413) {
         throw new Error(
           'Your uploaded photo(s) exceed the server upload limit. Please attach up to 3 photos or retake a clearer shot.'
@@ -50,6 +55,12 @@ async function postStudyApi<T>(
         'Study server returned an unexpected non-JSON response. Please refresh and try again.'
       );
     }
+  }
+
+  if (response.status === 504 || response.status === 408) {
+    throw new Error(
+      'The AI Teacher took a little too long reading that image. Please tap Generate again or upload a tighter crop of the notes.'
+    );
   }
 
   if (response.status === 429) {

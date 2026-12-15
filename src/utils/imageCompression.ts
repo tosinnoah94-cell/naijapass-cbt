@@ -75,8 +75,8 @@ export async function compressStudyImageFile(
     );
   }
 
-  const maxDimension = options?.maxDimension ?? 1600;
-  const quality = options?.quality ?? 0.82;
+  const maxDimension = options?.maxDimension ?? 1024;
+  const quality = options?.quality ?? 0.78;
   const objectUrl = URL.createObjectURL(file);
 
   try {
@@ -113,9 +113,9 @@ export async function compressStudyImageFile(
     let base64Data = dataUrl.replace(/^data:image\/jpeg;base64,/, '');
     let sizeBytes = Math.round((base64Data.length * 3) / 4);
 
-    // If an ultra-dense screenshot is still > 950 KB, re-encode once at 0.72 quality
-    if (sizeBytes > 950 * 1024 && quality > 0.72) {
-      dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+    // If an ultra-dense screenshot is still > 550 KB, re-encode once at 0.68 quality
+    if (sizeBytes > 550 * 1024 && quality > 0.68) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.68);
       base64Data = dataUrl.replace(/^data:image\/jpeg;base64,/, '');
       sizeBytes = Math.round((base64Data.length * 3) / 4);
     }
