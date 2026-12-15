@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Trophy,
   X,
+  Lock,
 } from 'lucide-react';
 import { DashboardNavId, SubscriptionTier } from '../types';
 import { getSupportContacts } from '../utils/supportConfig';
@@ -32,6 +33,7 @@ interface SidebarProps {
   classLevel?: string;
   subscriptionTier?: SubscriptionTier;
   isAdmin?: boolean;
+  hasProAccess?: boolean;
 }
 
 interface NavItemConfig {
@@ -89,6 +91,7 @@ export default function Sidebar({
   classLevel,
   subscriptionTier = 'beta',
   isAdmin = false,
+  hasProAccess = true,
 }: SidebarProps) {
   const handleNavClick = (id: DashboardNavId) => {
     onSelectTab(id);
@@ -213,6 +216,11 @@ export default function Sidebar({
                       : subscriptionTier === 'beta'
                       ? 'Beta'
                       : 'Free'}
+                  </span>
+                ) : item.id === 'study-assistant' && !hasProAccess ? (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 border bg-amber-50 dark:bg-amber-500/15 border-amber-400/60 dark:border-amber-500/40 text-amber-800 dark:text-amber-300">
+                    <Lock className="w-2.5 h-2.5 shrink-0" />
+                    <span>PRO</span>
                   </span>
                 ) : (
                   item.badge && (

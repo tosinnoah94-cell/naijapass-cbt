@@ -827,18 +827,25 @@ app.get('/api/study/health', (_req, res) => {
   // AUTOMATED PAYSTACK CHECKOUT & WEBHOOKS (Zero Extra Dependencies)
   // ==========================================================================
   const PAYSTACK_PLANS = {
+    pro_weekly: {
+      plan: 'pro_weekly',
+      label: 'Weekly Pro',
+      amountKobo: 100000,
+      amountNgn: 1000,
+      days: 7,
+    },
     pro_monthly: {
       plan: 'pro_monthly',
-      label: 'NaijaPass Pro Monthly',
-      amountKobo: 150000,
-      amountNgn: 1500,
+      label: 'Monthly Pro',
+      amountKobo: 250000,
+      amountNgn: 2500,
       days: 30,
     },
     utme_season: {
       plan: 'utme_season',
-      label: 'UTME Season Pass',
-      amountKobo: 350000,
-      amountNgn: 3500,
+      label: '3-Month UTME Season Pass',
+      amountKobo: 600000,
+      amountNgn: 6000,
       days: 90,
     },
   } as const;
@@ -846,10 +853,24 @@ app.get('/api/study/health', (_req, res) => {
   type PaystackPlanId = keyof typeof PAYSTACK_PLANS;
 
   function resolvePaystackPlan(raw: unknown): PaystackPlanId | null {
-    if (raw === 'pro_monthly' || raw === 'utme_season') {
+    if (
+      raw === 'pro_weekly' ||
+      raw === 'pro_monthly' ||
+      raw === 'utme_season'
+    ) {
       return raw;
     }
     return null;
+  }
+
+  function resolvePaystackPlanByAmount(amountKobo: number): PaystackPlanId {
+    if (amountKobo >= PAYSTACK_PLANS.utme_season.amountKobo) {
+      return 'utme_season';
+    }
+    if (amountKobo >= PAYSTACK_PLANS.pro_monthly.amountKobo) {
+      return 'pro_monthly';
+    }
+    return 'pro_weekly';
   }
 
   function isSafeUserId(value: string): boolean {
@@ -1130,7 +1151,8 @@ app.get('/api/study/health', (_req, res) => {
       }
       if (!planId) {
         res.status(400).json({
-          error: 'Invalid plan selected. Choose Pro Monthly or UTME Season Pass.',
+          error:
+            'Invalid plan selected. Choose Weekly Pro (₦1,000), Monthly Pro (₦2,500), or 3-Month UTME Season Pass (₦6,000).',
         });
         return;
       }
@@ -1275,9 +1297,7 @@ app.get('/api/study/health', (_req, res) => {
         const userId = sanitizeField(meta.userId, 80);
         const resolvedPlan: PaystackPlanId =
           resolvePaystackPlan(meta.plan) ||
-          (amountKobo >= PAYSTACK_PLANS.utme_season.amountKobo
-            ? 'utme_season'
-            : 'pro_monthly');
+          resolvePaystackPlanByAmount(amountKobo);
         const planConfig = PAYSTACK_PLANS[resolvedPlan];
 
         // Server-side verification that amount paid covers selected plan
@@ -1386,9 +1406,7 @@ app.get('/api/study/health', (_req, res) => {
         const userId = sanitizeField(meta.userId, 80);
         const resolvedPlan: PaystackPlanId =
           resolvePaystackPlan(meta.plan) ||
-          (amountKobo >= PAYSTACK_PLANS.utme_season.amountKobo
-            ? 'utme_season'
-            : 'pro_monthly');
+          resolvePaystackPlanByAmount(amountKobo);
         const planConfig = PAYSTACK_PLANS[resolvedPlan];
 
         if (

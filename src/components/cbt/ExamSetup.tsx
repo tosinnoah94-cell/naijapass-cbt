@@ -55,6 +55,8 @@ import BackButton from '../BackButton';
 import SavedOfflinePacksSection from './SavedOfflinePacksSection';
 import type { OfflineQuestionPack } from '../../services/offlinePackService';
 
+import { FREE_DAILY_QUESTION_LIMIT } from '../../services/freeTierService';
+
 interface ExamSetupProps {
   subjects: CBTSubjectConfig[];
   config: ExamConfiguration;
@@ -70,6 +72,10 @@ interface ExamSetupProps {
   onSavePackForOffline?: () => void;
   onPracticeOfflinePack?: (pack: OfflineQuestionPack) => void;
   onDeleteOfflinePack?: (packId: string) => void;
+  hasProAccess?: boolean;
+  freeUsedToday?: number;
+  freeRemainingToday?: number;
+  onTriggerUpgrade?: (title: string, description: string) => void;
 }
 
 export function calculateSuggestedDuration(questionCount: number): number {
@@ -92,6 +98,10 @@ export default function ExamSetup({
   onSavePackForOffline,
   onPracticeOfflinePack,
   onDeleteOfflinePack,
+  hasProAccess = true,
+  freeUsedToday = 0,
+  freeRemainingToday = FREE_DAILY_QUESTION_LIMIT,
+  onTriggerUpgrade,
 }: ExamSetupProps) {
   const isUtmeMockMode = Boolean(config.isUtmeMock);
   const practiceSource: CBTPracticeSource =
@@ -548,20 +558,51 @@ export default function ExamSetup({
   return (
     <div className="space-y-6">
       {/* Top Breadcrumb Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <BackButton label="Back to Dashboard" to="/dashboard" />
 
-        <div className="liquid-pill inline-flex items-center gap-2 text-xs font-extrabold text-zinc-800 dark:text-zinc-200 tabular-nums">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-glow-emerald" />
-          <span>
-            {isUtmeMockMode
-              ? `JAMB UTME Mock • 4 Subjects • ${activeUtmePreset.totalQuestions} Questions • /400`
-              : isPastQuestionsMode
-              ? `${activeBoardMeta.label} • ${
-                  pastExamYear === 'any' ? 'Mixed Years' : pastExamYear
-                }`
-              : `${config.classLevel} • Available Question Pool: ${maxAvailableQuestions} Questions`}
-          </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!hasProAccess && (
+            <button
+              type="button"
+              onClick={() =>
+                onTriggerUpgrade?.(
+                  freeRemainingToday <= 0
+                    ? 'Daily Free Limit Reached (15 / 15)'
+                    : 'Free Daily Question Allowance',
+                  freeRemainingToday <= 0
+                    ? "You've used your 15 free questions for today — unlock unlimited practice from ₦1,000/week or invite a friend for +1 Hour Pro."
+                    : `You have used ${freeUsedToday} of ${FREE_DAILY_QUESTION_LIMIT} free questions today (${freeRemainingToday} left). Upgrade to Weekly Pro (₦1,000) for unlimited practice or invite a friend for +1 Hour Free Pro.`
+                )
+              }
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-extrabold tabular-nums transition-colors ${
+                freeRemainingToday <= 0
+                  ? 'bg-red-50 dark:bg-red-500/15 border-red-400/60 dark:border-red-500/40 text-red-700 dark:text-red-300'
+                  : freeUsedToday >= 10
+                  ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-400/60 dark:border-amber-500/40 text-amber-800 dark:text-amber-300'
+                  : 'bg-zinc-100 dark:bg-white/[0.06] border-zinc-300 dark:border-white/15 text-zinc-800 dark:text-zinc-200 hover:border-emerald-500/50'
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Free Daily Limit: {freeUsedToday} / {FREE_DAILY_QUESTION_LIMIT}{' '}
+                Questions Used
+              </span>
+            </button>
+          )}
+
+          <div className="liquid-pill inline-flex items-center gap-2 text-xs font-extrabold text-zinc-800 dark:text-zinc-200 tabular-nums">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-glow-emerald" />
+            <span>
+              {isUtmeMockMode
+                ? `JAMB UTME Mock • 4 Subjects • ${activeUtmePreset.totalQuestions} Questions • /400`
+                : isPastQuestionsMode
+                ? `${activeBoardMeta.label} • ${
+                    pastExamYear === 'any' ? 'Mixed Years' : pastExamYear
+                  }`
+                : `${config.classLevel} • Available Question Pool: ${maxAvailableQuestions} Questions`}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -575,7 +616,16 @@ export default function ExamSetup({
           type="button"
           role="tab"
           aria-selected={isUtmeMockMode}
-          onClick={handleEnterUtmeMockMode}
+          onClick={() => {
+            if (!hasProAccess) {
+              onTriggerUpgrade?.(
+                'Full 4-Subject UTME Mock (/400)',
+                'Simulate the real JAMB CBT hall with Use of English + 3 electives, scientific calculator, and /400 aggregate scoring. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+              );
+              return;
+            }
+            handleEnterUtmeMockMode();
+          }}
           className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border ${
             isUtmeMockMode
               ? 'bg-emerald-50 dark:bg-emerald-500/16 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-glow-emerald'
@@ -589,13 +639,23 @@ export default function ExamSetup({
                 : 'bg-amber-50 dark:bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-500/30'
             }`}
           >
-            <Trophy className="w-5 h-5" />
+            {!hasProAccess ? (
+              <Lock className="w-5 h-5" />
+            ) : (
+              <Trophy className="w-5 h-5" />
+            )}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-sm font-extrabold leading-tight text-zinc-950 dark:text-white">
                 Full UTME Mock
               </span>
+              {!hasProAccess && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-400/60 dark:border-amber-500/40">
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>PRO</span>
+                </span>
+              )}
               <span
                 className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-500/35"
               >
@@ -1256,6 +1316,9 @@ export default function ExamSetup({
                 maxAvailableQuestions={maxAvailableQuestions}
                 onChangeQuestionCount={handleChangeQuestionCount}
                 validationError={questionError}
+                hasProAccess={hasProAccess}
+                freeRemainingToday={freeRemainingToday}
+                onTriggerUpgrade={onTriggerUpgrade}
               />
 
               <ExamModeSelector
@@ -1541,35 +1604,86 @@ export default function ExamSetup({
             )}
 
             <div className="space-y-2.5 relative z-10">
-              <button
-                type="button"
-                disabled={!isConfigValid || isSavingOfflinePack}
-                onClick={onStartExam}
-                className="liquid-btn-primary w-full py-4 px-6 rounded-2xl text-sm font-extrabold disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-2"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>
-                  {isUtmeMockMode
-                    ? `Start 4-Subject UTME Mock (${activeUtmePreset.totalQuestions} Qs)`
-                    : isPastQuestionsMode
-                    ? `Start ${activeBoardMeta.shortLabel} Past Questions`
-                    : `Start ${config.classLevel} AI Examination`}
-                </span>
-              </button>
+              {!hasProAccess && freeRemainingToday <= 0 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onTriggerUpgrade?.(
+                      'Daily Free Limit Reached (15 / 15)',
+                      "You've used your 15 free questions for today — unlock unlimited practice from ₦1,000/week or invite a friend for +1 Hour Pro."
+                    )
+                  }
+                  className="w-full py-4 px-6 rounded-2xl text-sm font-extrabold bg-amber-500 hover:bg-amber-400 text-zinc-950 flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>Daily Limit Reached (15/15) — Unlock Pro</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!isConfigValid || isSavingOfflinePack}
+                  onClick={() => {
+                    if (!hasProAccess && config.questionCount > freeRemainingToday) {
+                      onTriggerUpgrade?.(
+                        'Unlock Unlimited Practice Questions',
+                        `You have ${freeRemainingToday} free questions left today. Choose ${freeRemainingToday} or fewer questions, or upgrade to Weekly Pro (₦1,000) for unlimited practice.`
+                      );
+                      return;
+                    }
+                    onStartExam();
+                  }}
+                  className="liquid-btn-primary w-full py-4 px-6 rounded-2xl text-sm font-extrabold disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-2"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>
+                    {isUtmeMockMode
+                      ? `Start 4-Subject UTME Mock (${activeUtmePreset.totalQuestions} Qs)`
+                      : isPastQuestionsMode
+                      ? `Start ${activeBoardMeta.shortLabel} Past Questions`
+                      : `Start ${config.classLevel} AI Examination`}
+                  </span>
+                </button>
+              )}
 
               {!isUtmeMockMode && onSavePackForOffline && (
                 <button
                   type="button"
-                  disabled={!isConfigValid || isSavingOfflinePack || isOffline}
-                  onClick={onSavePackForOffline}
+                  disabled={
+                    hasProAccess &&
+                    (!isConfigValid || isSavingOfflinePack || isOffline)
+                  }
+                  onClick={() => {
+                    if (!hasProAccess) {
+                      onTriggerUpgrade?.(
+                        'Offline / Low-Data Practice Mode',
+                        'Download question packs while online and take timed CBT exams with zero internet, then auto-sync scores later. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                      );
+                      return;
+                    }
+                    onSavePackForOffline();
+                  }}
                   title={
-                    isOffline
+                    !hasProAccess
+                      ? 'Pro feature — unlock Offline Practice Mode'
+                      : isOffline
                       ? 'Reconnect to the internet to download new offline packs'
                       : 'Download this question set to your device for zero-data CBT practice'
                   }
-                  className="liquid-btn-ghost w-full py-3.5 px-5 rounded-2xl text-xs sm:text-sm font-extrabold disabled:opacity-45 disabled:pointer-events-none flex items-center justify-center gap-2 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15"
+                  className={`liquid-btn-ghost w-full py-3.5 px-5 rounded-2xl text-xs sm:text-sm font-extrabold disabled:opacity-45 disabled:pointer-events-none flex items-center justify-center gap-2 border ${
+                    !hasProAccess
+                      ? 'border-amber-400/50 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/12'
+                      : 'border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15'
+                  }`}
                 >
-                  {isSavingOfflinePack ? (
+                  {!hasProAccess ? (
+                    <>
+                      <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>Save Pack for Offline</span>
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 text-[10px] font-extrabold uppercase">
+                        PRO
+                      </span>
+                    </>
+                  ) : isSavingOfflinePack ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
                       <span>Downloading Offline Pack...</span>

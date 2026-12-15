@@ -23,6 +23,7 @@ import {
   Mail,
   MessageCircle,
   Zap,
+  Lock,
 } from 'lucide-react';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { getSupportContacts } from '../utils/supportConfig';
@@ -67,6 +68,7 @@ import OnboardingWizard from '../components/OnboardingWizard';
 import AuthModal, { AuthModalTab } from '../components/AuthModal';
 import BackButton from '../components/BackButton';
 import SubscriptionPanel from '../components/SubscriptionPanel';
+import UpgradePromptModal from '../components/UpgradePromptModal';
 import ReferralHubPanel, {
   ReferralMiniCard,
 } from '../components/ReferralHubPanel';
@@ -245,12 +247,33 @@ export default function Dashboard() {
     profile: authProfile,
     loading: authLoading,
     isAdmin,
+    hasProAccess,
     refreshProfile,
     updateProfile,
   } = useAuth();
 
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [authModalTab, setAuthModalTab] = useState<AuthModalTab>('login');
+  const [upgradeModal, setUpgradeModal] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
+
+  const openUpgradeModal = (title: string, description: string) => {
+    setUpgradeModal({ title, description });
+  };
+
+  const navigateToSubscriptionTab = () => {
+    setReviewStudyPayload(null);
+    setSearchParams({ tab: 'subscription' }, { replace: true });
+    setActiveNav('subscription');
+  };
+
+  const navigateToInviteTab = () => {
+    setReviewStudyPayload(null);
+    setSearchParams({ tab: 'invite-earn' }, { replace: true });
+    setActiveNav('invite-earn');
+  };
 
   const [studentProfile, setStudentProfile] =
     useState<StudentOnboardingProfile>(() =>
@@ -718,6 +741,13 @@ export default function Dashboard() {
       source?: StudyAssistantContext['source'];
     }
   ) => {
+    if (!hasProAccess) {
+      openUpgradeModal(
+        'NaijaPass Study Assistant',
+        'Upload PDFs, review weak syllabus topics with Gemini AI lectures, flashcards, and mastery quizzes. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+      );
+      return;
+    }
     const resolvedClass = customClassLevel || studentProfile.classLevel;
     const params: Record<string, string> = {
       tab: 'study-assistant',
@@ -996,6 +1026,8 @@ export default function Dashboard() {
         ========================================================= */}
         {!isRefreshingData && activeNav === 'mistake-bank' && (
           <MistakeBankPanel
+            hasProAccess={hasProAccess}
+            onTriggerUpgrade={openUpgradeModal}
             onOpenInStudyAssistant={(ctx: StudyAssistantContext) =>
               handleOpenTopicInStudyAssistant(
                 ctx.subject,
@@ -1021,6 +1053,9 @@ export default function Dashboard() {
         {!isRefreshingData && activeNav === 'study-assistant' && (
           <StudyAssistantPanel
             initialContext={incomingStudyContext}
+            hasProAccess={hasProAccess}
+            onNavigateSubscription={navigateToSubscriptionTab}
+            onNavigateInvite={navigateToInviteTab}
             onLaunchFullTopicCBT={(
               cls: ClassLevelId,
               subj: string,
@@ -1228,11 +1263,29 @@ export default function Dashboard() {
 
                   <button
                     type="button"
-                    onClick={() => setActiveNav('study-assistant')}
+                    onClick={() => {
+                      if (!hasProAccess) {
+                        openUpgradeModal(
+                          'NaijaPass Study Assistant',
+                          'Build weak-topic lectures, flashcards, and quick mastery quizzes to recover topics fast. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                        );
+                        return;
+                      }
+                      setActiveNav('study-assistant');
+                    }}
                     className="liquid-btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
+                    {!hasProAccess ? (
+                      <Lock className="w-3.5 h-3.5" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
                     <span>Learn Better</span>
+                    {!hasProAccess && (
+                      <span className="px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-extrabold uppercase">
+                        PRO
+                      </span>
+                    )}
                   </button>
                 </div>
 
@@ -1503,11 +1556,29 @@ export default function Dashboard() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveNav('study-assistant')}
+                    onClick={() => {
+                      if (!hasProAccess) {
+                        openUpgradeModal(
+                          'NaijaPass Study Assistant',
+                          'Upload PDFs, generate AI summaries, active-recall flashcards, and topic mastery checks. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                        );
+                        return;
+                      }
+                      setActiveNav('study-assistant');
+                    }}
                     className="liquid-btn-ghost inline-flex items-center gap-2 px-5 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold"
                   >
-                    <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    {!hasProAccess ? (
+                      <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    ) : (
+                      <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    )}
                     <span>Open Study Assistant</span>
+                    {!hasProAccess && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold uppercase">
+                        PRO
+                      </span>
+                    )}
                   </button>
                 </div>
               </section>
@@ -2863,6 +2934,18 @@ export default function Dashboard() {
             );
           })()}
       </div>
+
+      <UpgradePromptModal
+        isOpen={Boolean(upgradeModal)}
+        onClose={() => setUpgradeModal(null)}
+        featureTitle={upgradeModal?.title || 'Unlock NaijaPass Pro'}
+        description={
+          upgradeModal?.description ||
+          'Upgrade to NaijaPass Pro from ₦1,000/week or invite a friend for +1 Hour Free Pro.'
+        }
+        onNavigateSubscription={navigateToSubscriptionTab}
+        onNavigateInvite={navigateToInviteTab}
+      />
 
       {settingsSavedNotice && (
         <div

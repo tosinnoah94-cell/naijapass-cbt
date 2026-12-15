@@ -27,6 +27,7 @@ import {
   Zap,
   ArrowRight,
   BookOpen,
+  Lock,
 } from 'lucide-react';
 import {
   AdaptiveDrillMeta,
@@ -75,6 +76,8 @@ interface ExamResultsProps {
   onLaunchAdaptiveDrill?: (spec: AdaptiveDrillLaunchSpec) => void;
   onRetake: () => void;
   onReconfigure: () => void;
+  hasProAccess?: boolean;
+  onTriggerUpgrade?: (title: string, description: string) => void;
 }
 
 type ReviewFilter = 'all' | 'incorrect' | 'unanswered' | 'correct';
@@ -114,6 +117,8 @@ export default function ExamResults({
   onLaunchAdaptiveDrill,
   onRetake,
   onReconfigure,
+  hasProAccess = true,
+  onTriggerUpgrade,
 }: ExamResultsProps) {
   const navigate = useNavigate();
   const [showReviewSection, setShowReviewSection] = useState<boolean>(true);
@@ -769,7 +774,14 @@ export default function ExamResults({
               <div className="flex flex-wrap items-center gap-3 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    if (!hasProAccess) {
+                      onTriggerUpgrade?.(
+                        'Adaptive Post-Exam Drills (Foundation Builder)',
+                        'Get tailored 10-question Foundation Builder drills with concept hints focused on your weakest syllabus topics. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                      );
+                      return;
+                    }
                     onLaunchAdaptiveDrill({
                       type: 'foundation_builder',
                       label: 'Foundation Builder Drill',
@@ -780,13 +792,23 @@ export default function ExamResults({
                       mode: 'practice',
                       allowHints: true,
                       targetDifficulty: 'easy_medium',
-                    })
-                  }
+                    });
+                  }}
                   className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
                 >
-                  <Lightbulb className="w-4 h-4 shrink-0" />
+                  {!hasProAccess ? (
+                    <Lock className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Lightbulb className="w-4 h-4 shrink-0" />
+                  )}
                   <span>Start Foundation Builder (10 Qs)</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  {!hasProAccess ? (
+                    <span className="px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-extrabold uppercase">
+                      PRO
+                    </span>
+                  ) : (
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  )}
                 </button>
               </div>
             </div>
@@ -835,19 +857,42 @@ export default function ExamResults({
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    if (!hasProAccess) {
+                      onTriggerUpgrade?.(
+                        'NaijaPass Study Assistant',
+                        'Review weak topics with AI lecture breakdowns, flashcards, PDF notes, and topic mastery checks. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                      );
+                      return;
+                    }
                     handleLaunchStudyAssistantForTopic(
                       adaptiveTargetContext.focusTopics[0]
-                    )
-                  }
+                    );
+                  }}
                   className="liquid-btn-ghost inline-flex items-center gap-2 px-4 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
                 >
-                  <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  {!hasProAccess ? (
+                    <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  ) : (
+                    <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  )}
                   <span>Review in Study Assistant</span>
+                  {!hasProAccess && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold uppercase">
+                      PRO
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    if (!hasProAccess) {
+                      onTriggerUpgrade?.(
+                        'Adaptive Post-Exam Drills',
+                        'Retry your exact weak syllabus topics with targeted 10-question adaptive drills. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                      );
+                      return;
+                    }
                     onLaunchAdaptiveDrill({
                       type: 'gap_closer',
                       label: 'Targeted Gap Closer',
@@ -858,12 +903,21 @@ export default function ExamResults({
                       mode: 'practice',
                       allowHints: false,
                       targetDifficulty: 'mixed',
-                    })
-                  }
+                    });
+                  }}
                   className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold"
                 >
-                  <Zap className="w-4 h-4 shrink-0" />
+                  {!hasProAccess ? (
+                    <Lock className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Zap className="w-4 h-4 shrink-0" />
+                  )}
                   <span>Retry Weak Topics (10 Qs)</span>
+                  {!hasProAccess && (
+                    <span className="px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-extrabold uppercase">
+                      PRO
+                    </span>
+                  )}
                 </button>
               </div>
             </div>
@@ -899,7 +953,14 @@ export default function ExamResults({
               <div className="flex flex-wrap items-center gap-3 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    if (!hasProAccess) {
+                      onTriggerUpgrade?.(
+                        'Chief Examiner Challenge (Adaptive Drill)',
+                        'Push your exam readiness with 10 high-difficulty WAEC/JAMB questions under strict 45-second pacing to earn Distinction badges. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                      );
+                      return;
+                    }
                     onLaunchAdaptiveDrill({
                       type: 'chief_examiner',
                       label: 'Chief Examiner Challenge',
@@ -911,13 +972,23 @@ export default function ExamResults({
                       allowHints: false,
                       exactDurationSeconds: 450,
                       targetDifficulty: 'hard',
-                    })
-                  }
+                    });
+                  }}
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#09090B] border border-amber-300 text-xs sm:text-sm font-extrabold shadow-glow-gold transition-all"
                 >
-                  <Crown className="w-4 h-4 shrink-0" />
+                  {!hasProAccess ? (
+                    <Lock className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Crown className="w-4 h-4 shrink-0" />
+                  )}
                   <span>Accept Chief Examiner Challenge (10 Hard Qs)</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  {!hasProAccess ? (
+                    <span className="px-1.5 py-0.5 rounded bg-black/15 text-[10px] font-extrabold uppercase">
+                      PRO
+                    </span>
+                  ) : (
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  )}
                 </button>
               </div>
             </div>
@@ -1646,13 +1717,28 @@ export default function ExamResults({
                         {!aiExplanations[q.id] ? (
                           <button
                             type="button"
-                            disabled={Boolean(loadingExplainIds[q.id])}
-                            onClick={() =>
-                              handleExplainWithGemini(q, userAnswer)
-                            }
+                            disabled={hasProAccess && Boolean(loadingExplainIds[q.id])}
+                            onClick={() => {
+                              if (!hasProAccess) {
+                                onTriggerUpgrade?.(
+                                  'Gemini AI Teacher Step-by-Step Explanations',
+                                  'Unlock full step-by-step solutions, Common Exam Traps, and Key Exam Rules for every past question. Upgrade to Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                                );
+                                return;
+                              }
+                              handleExplainWithGemini(q, userAnswer);
+                            }}
                             className="liquid-btn-cobalt inline-flex items-center gap-2 px-4 py-2 rounded-xl disabled:opacity-60 text-xs font-extrabold"
                           >
-                            {loadingExplainIds[q.id] ? (
+                            {!hasProAccess ? (
+                              <>
+                                <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                                <span>Explain with Gemini Teacher</span>
+                                <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold uppercase">
+                                  PRO
+                                </span>
+                              </>
+                            ) : loadingExplainIds[q.id] ? (
                               <>
                                 <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700 dark:text-emerald-300" />
                                 <span>Generating Gemini Teacher Breakdown...</span>

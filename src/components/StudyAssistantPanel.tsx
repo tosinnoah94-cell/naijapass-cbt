@@ -37,6 +37,9 @@ import {
   Award,
   ArrowRight,
   Trophy,
+  Lock,
+  Crown,
+  Gift,
 } from 'lucide-react';
 import {
   CBTQuestion,
@@ -70,6 +73,9 @@ interface StudyAssistantPanelProps {
     topic: string
   ) => void;
   onMasteryUpdated?: () => void;
+  hasProAccess?: boolean;
+  onNavigateSubscription?: () => void;
+  onNavigateInvite?: () => void;
 }
 
 type ActiveTabId =
@@ -83,6 +89,9 @@ export default function StudyAssistantPanel({
   initialContext,
   onLaunchFullTopicCBT,
   onMasteryUpdated,
+  hasProAccess = true,
+  onNavigateSubscription,
+  onNavigateInvite,
 }: StudyAssistantPanelProps) {
   const [uploadedFiles, setUploadedFiles] = useState<UploadedStudyFile[]>(() =>
     storageService.getUploadedStudyFiles()
@@ -1044,6 +1053,81 @@ export default function StudyAssistantPanel({
       diagnostics?.firstPagePreview ||
       activeFile.content.slice(0, 2000)
     : '';
+
+  if (!hasProAccess) {
+    return (
+      <div className="max-w-3xl mx-auto">
+        <section className="relative overflow-hidden rounded-3xl bg-white dark:bg-[#121216] border border-emerald-500/45 dark:border-emerald-500/40 p-6 sm:p-9 space-y-6 shadow-sm">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -right-20 w-72 h-72 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 blur-3xl"
+          />
+
+          <div className="relative z-10 flex flex-col sm:flex-row sm:items-start gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-400/60 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div className="space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-400/60 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold uppercase tracking-wider">
+                <Crown className="w-3.5 h-3.5 shrink-0" />
+                <span>NaijaPass Pro Feature</span>
+              </span>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950 dark:text-white">
+                Unlock the AI Study Assistant
+              </h1>
+              <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                Upload PDFs, class notes, or syllabus topics to generate
+                interactive AI teacher lectures, active-recall flashcards,
+                worked examples, and real-time Topic Mastery quizzes.
+              </p>
+            </div>
+          </div>
+
+          <div className="relative z-10 grid sm:grid-cols-2 gap-3">
+            {[
+              'Upload PDFs, DOCX, or paste class notes',
+              'Structured Gemini AI teacher lectures & worked examples',
+              'Auto-generated active-recall Flashcards & Study Library',
+              'Mastery Checks that promote weak topics in real time',
+            ].map((benefit) => (
+              <div
+                key={benefit}
+                className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#09090B]/85 border border-zinc-200 dark:border-white/10 text-xs font-semibold text-zinc-800 dark:text-zinc-200"
+              >
+                <span className="w-5 h-5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-400/50 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                  <Check className="w-3 h-3 stroke-[3]" />
+                </span>
+                <span>{benefit}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+            {onNavigateSubscription && (
+              <button
+                type="button"
+                onClick={onNavigateSubscription}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#02130C] text-xs sm:text-sm font-extrabold shadow-emerald-glow transition-all"
+              >
+                <Crown className="w-4 h-4 shrink-0" />
+                <span>Unlock Weekly Pro (₦1,000) · View Pro Plans</span>
+              </button>
+            )}
+            {onNavigateInvite && (
+              <button
+                type="button"
+                onClick={onNavigateInvite}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/12 dark:hover:bg-amber-500/20 border border-amber-400/60 dark:border-amber-500/40 text-amber-900 dark:text-amber-300 text-xs sm:text-sm font-extrabold transition-colors"
+              >
+                <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Or Invite a Friend for +1 Hour Free Pro</span>
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">

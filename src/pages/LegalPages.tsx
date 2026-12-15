@@ -429,13 +429,28 @@ export function RefundPolicyPage() {
           denominated in Nigerian Naira (₦), processed securely via authorized
           payment partners (such as Paystack) or verified direct transfers:
         </p>
-        <div className="grid sm:grid-cols-2 gap-3.5 pt-1">
+        <div className="grid sm:grid-cols-3 gap-3.5 pt-1">
           <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 space-y-1">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+              Weekly Pro Pass
+            </p>
+            <p className="text-lg font-black text-zinc-950 dark:text-white tabular-nums">
+              ₦1,000{' '}
+              <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                / 7 days
+              </span>
+            </p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+              Full 7-day Pro access to unlimited questions, UTME mocks, AI
+              Teacher, Study Assistant, and Offline Packs.
+            </p>
+          </div>
+          <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-emerald-400/50 space-y-1">
             <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
               Monthly Pro Pass
             </p>
             <p className="text-lg font-black text-zinc-950 dark:text-white tabular-nums">
-              ₦1,500{' '}
+              ₦2,500{' '}
               <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
                 / 30 days
               </span>
@@ -447,10 +462,10 @@ export function RefundPolicyPage() {
           </div>
           <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-500/[0.08] border border-amber-400/40 space-y-1">
             <p className="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-              UTME Season Pass
+              3-Month UTME Season Pass
             </p>
             <p className="text-lg font-black text-zinc-950 dark:text-white tabular-nums">
-              ₦3,500{' '}
+              ₦6,000{' '}
               <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
                 / 90 days (3 months)
               </span>

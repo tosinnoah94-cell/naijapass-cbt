@@ -65,23 +65,33 @@ interface TierActionPreset {
 
 const TIER_ACTION_PRESETS: TierActionPreset[] = [
   {
+    id: 'pro_7',
+    label: 'Weekly (7d)',
+    shortLabel: 'Weekly 7d',
+    tier: 'pro',
+    plan: 'pro_weekly',
+    days: 7,
+    defaultAmountNgn: 1000,
+    tone: 'emerald',
+  },
+  {
     id: 'pro_30',
-    label: 'Pro (30d)',
-    shortLabel: 'Pro 30d',
+    label: 'Monthly (30d)',
+    shortLabel: 'Monthly 30d',
     tier: 'pro',
     plan: 'pro_monthly',
     days: 30,
-    defaultAmountNgn: 1500,
+    defaultAmountNgn: 2500,
     tone: 'emerald',
   },
   {
     id: 'utme_90',
-    label: 'UTME Season (90d)',
-    shortLabel: 'Season 90d',
+    label: '3-Month (90d)',
+    shortLabel: '3-Month 90d',
     tier: 'pro',
     plan: 'utme_season',
     days: 90,
-    defaultAmountNgn: 3500,
+    defaultAmountNgn: 6000,
     tone: 'gold',
   },
   {
@@ -254,8 +264,9 @@ function formatNaira(amount: number): string {
 
 function formatPaymentPlanLabel(plan: string): string {
   const clean = plan.trim().toLowerCase();
-  if (clean === 'utme_season') return 'UTME Season Pass';
-  if (clean === 'pro_monthly') return 'Pro Monthly';
+  if (clean === 'utme_season') return '3-Month UTME Season Pass';
+  if (clean === 'pro_monthly') return 'Monthly Pro';
+  if (clean === 'pro_weekly') return 'Weekly Pro';
   if (clean === 'founding_beta') return 'Founding Beta';
   if (!clean) return 'Pro Plan';
   return plan
@@ -526,6 +537,13 @@ export default function AdminDashboard() {
       (p) => p.status === 'success' || p.status === 'completed' || p.status === 'paid'
     );
 
+    const calcWeeklyNgn = successfulPayments
+      .filter((p) => p.plan.toLowerCase().includes('weekly'))
+      .reduce((sum, p) => sum + p.amountNgn, 0);
+    const calcWeeklyCount = successfulPayments.filter((p) =>
+      p.plan.toLowerCase().includes('weekly')
+    ).length;
+
     const calcMonthlyNgn = successfulPayments
       .filter((p) => p.plan.toLowerCase().includes('monthly'))
       .reduce((sum, p) => sum + p.amountNgn, 0);
@@ -555,9 +573,21 @@ export default function AdminDashboard() {
     ).length;
 
     const rpcHasPlans =
-      (revenueStats?.proMonthlyNgn ?? 0) + (revenueStats?.utmeSeasonNgn ?? 0) > 0;
+      (revenueStats?.proWeeklyNgn ?? 0) +
+        (revenueStats?.proMonthlyNgn ?? 0) +
+        (revenueStats?.utmeSeasonNgn ?? 0) >
+      0;
     const rpcHasChannels =
       (revenueStats?.paystackNgn ?? 0) + (revenueStats?.whatsappNgn ?? 0) > 0;
+
+    const proWeeklyNgn =
+      (revenueStats?.proWeeklyNgn ?? 0) > 0
+        ? revenueStats!.proWeeklyNgn
+        : calcWeeklyNgn;
+    const proWeeklyCount =
+      (revenueStats?.proWeeklyCount ?? 0) > 0
+        ? revenueStats!.proWeeklyCount
+        : calcWeeklyCount;
 
     const proMonthlyNgn = rpcHasPlans
       ? revenueStats!.proMonthlyNgn
@@ -587,22 +617,23 @@ export default function AdminDashboard() {
       ? revenueStats!.whatsappCount || calcWhatsappCount
       : calcWhatsappCount;
 
-    const planTotal = Math.max(1, proMonthlyNgn + utmeSeasonNgn);
+    const planSum = proWeeklyNgn + proMonthlyNgn + utmeSeasonNgn;
+    const planTotal = Math.max(1, planSum);
     const channelTotal = Math.max(1, paystackNgn + whatsappNgn);
 
     return {
+      proWeeklyNgn,
+      proWeeklyCount,
+      proWeeklyPct:
+        planSum > 0 ? Math.round((proWeeklyNgn / planTotal) * 100) : 0,
       proMonthlyNgn,
       proMonthlyCount,
       proMonthlyPct:
-        proMonthlyNgn + utmeSeasonNgn > 0
-          ? Math.round((proMonthlyNgn / planTotal) * 100)
-          : 0,
+        planSum > 0 ? Math.round((proMonthlyNgn / planTotal) * 100) : 0,
       utmeSeasonNgn,
       utmeSeasonCount,
       utmeSeasonPct:
-        proMonthlyNgn + utmeSeasonNgn > 0
-          ? Math.round((utmeSeasonNgn / planTotal) * 100)
-          : 0,
+        planSum > 0 ? Math.round((utmeSeasonNgn / planTotal) * 100) : 0,
       paystackNgn,
       paystackCount,
       paystackPct:
@@ -1741,15 +1772,37 @@ export default function AdminDashboard() {
                       Revenue by Plan
                     </h3>
                     <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
-                      Pro Monthly vs UTME Season
+                      Weekly vs Monthly vs 3-Month
                     </span>
                   </div>
 
-                  {/* Pro Monthly */}
+                  {/* Weekly Pro */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-extrabold text-zinc-900 dark:text-white">
-                        Pro Monthly (₦1,500)
+                        Weekly Pro (₦1,000)
+                      </span>
+                      <span className="font-extrabold text-zinc-800 dark:text-zinc-200 tabular-nums">
+                        {formatNaira(revenueBreakdown.proWeeklyNgn)}{' '}
+                        <span className="font-semibold text-zinc-500 dark:text-zinc-400">
+                          ({revenueBreakdown.proWeeklyPct}% ·{' '}
+                          {revenueBreakdown.proWeeklyCount})
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-zinc-500 dark:bg-zinc-300 transition-all duration-500"
+                        style={{ width: `${revenueBreakdown.proWeeklyPct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Monthly Pro */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-extrabold text-zinc-900 dark:text-white">
+                        Monthly Pro (₦2,500)
                       </span>
                       <span className="font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
                         {formatNaira(revenueBreakdown.proMonthlyNgn)}{' '}
@@ -1767,11 +1820,11 @@ export default function AdminDashboard() {
                     </div>
                   </div>
 
-                  {/* UTME Season Pass */}
+                  {/* 3-Month Pass */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-extrabold text-zinc-900 dark:text-white">
-                        UTME Season Pass (₦3,500)
+                        3-Month Pass (₦6,000)
                       </span>
                       <span className="font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">
                         {formatNaira(revenueBreakdown.utmeSeasonNgn)}{' '}

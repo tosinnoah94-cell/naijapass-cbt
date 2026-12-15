@@ -653,6 +653,8 @@ export interface AdminRevenueStats {
   monthNgn: number;
   allTimeNgn: number;
   totalTransactions: number;
+  proWeeklyNgn: number;
+  proWeeklyCount: number;
   proMonthlyNgn: number;
   proMonthlyCount: number;
   utmeSeasonNgn: number;
@@ -720,6 +722,8 @@ export async function fetchAdminRevenueStats(): Promise<{
           monthNgn: 0,
           allTimeNgn: 0,
           totalTransactions: 0,
+          proWeeklyNgn: 0,
+          proWeeklyCount: 0,
           proMonthlyNgn: 0,
           proMonthlyCount: 0,
           utmeSeasonNgn: 0,
@@ -746,6 +750,12 @@ export async function fetchAdminRevenueStats(): Promise<{
             raw.transactions_count ??
             raw.payments_count ??
             raw.total_payments
+        ),
+        proWeeklyNgn: toSafeNumber(
+          raw.pro_weekly_ngn ?? raw.weekly_plan_ngn
+        ),
+        proWeeklyCount: toSafeNumber(
+          raw.pro_weekly_count ?? raw.weekly_plan_count
         ),
         proMonthlyNgn: toSafeNumber(
           raw.pro_monthly_ngn ?? raw.monthly_plan_ngn

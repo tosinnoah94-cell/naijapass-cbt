@@ -14,6 +14,7 @@ import {
   XCircle,
   Filter,
   Award,
+  Lock,
 } from 'lucide-react';
 import {
   CBTOptionKey,
@@ -32,11 +33,15 @@ import BackButton from './BackButton';
 interface MistakeBankPanelProps {
   onOpenInStudyAssistant: (context: StudyAssistantContext) => void;
   onMistakeCountChange: () => void;
+  hasProAccess?: boolean;
+  onTriggerUpgrade?: (title: string, description: string) => void;
 }
 
 export default function MistakeBankPanel({
   onOpenInStudyAssistant,
   onMistakeCountChange,
+  hasProAccess = true,
+  onTriggerUpgrade,
 }: MistakeBankPanelProps) {
   const [mistakeBank, setMistakeBank] = useState<MistakeBankItem[]>(() =>
     storageService.getMistakeBank()
@@ -845,11 +850,28 @@ export default function MistakeBankPanel({
 
                       <button
                         type="button"
-                        disabled={isExplaining}
-                        onClick={() => handleExplainMistakeItem(item)}
+                        disabled={hasProAccess && isExplaining}
+                        onClick={() => {
+                          if (!hasProAccess) {
+                            onTriggerUpgrade?.(
+                              'Gemini AI Teacher Explanations',
+                              'Get step-by-step AI Teacher breakdowns, Common Exam Traps, and Key Exam Rules for every question in your Mistake Bank. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                            );
+                            return;
+                          }
+                          handleExplainMistakeItem(item);
+                        }}
                         className="liquid-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold disabled:opacity-60 hover:border-emerald-400 dark:hover:border-emerald-500/45"
                       >
-                        {isExplaining ? (
+                        {!hasProAccess ? (
+                          <>
+                            <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                            <span>Explain Topic</span>
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold uppercase">
+                              PRO
+                            </span>
+                          </>
+                        ) : isExplaining ? (
                           <>
                             <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 dark:text-emerald-400" />
                             <span>Generating Gemini Teacher Breakdown...</span>
@@ -878,11 +900,29 @@ export default function MistakeBankPanel({
 
                       <button
                         type="button"
-                        onClick={() => handleReviewTopicInStudyAssistant(item)}
+                        onClick={() => {
+                          if (!hasProAccess) {
+                            onTriggerUpgrade?.(
+                              'NaijaPass Study Assistant',
+                              'Turn missed questions into structured topic lectures, flashcards, and mastery quizzes inside Study Assistant. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                            );
+                            return;
+                          }
+                          handleReviewTopicInStudyAssistant(item);
+                        }}
                         className="liquid-btn-cobalt inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold"
                       >
-                        <BookOpen className="w-3.5 h-3.5" />
+                        {!hasProAccess ? (
+                          <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                        ) : (
+                          <BookOpen className="w-3.5 h-3.5" />
+                        )}
                         <span>Review This Topic</span>
+                        {!hasProAccess && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold uppercase">
+                            PRO
+                          </span>
+                        )}
                       </button>
                     </div>
                   </div>

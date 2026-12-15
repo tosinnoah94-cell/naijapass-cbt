@@ -15,6 +15,7 @@ import {
   Sparkles,
   Loader2,
   Crown,
+  Lock,
 } from 'lucide-react';
 import {
   ActiveExamSessionDraft,
@@ -74,6 +75,14 @@ import {
   saveOfflinePack,
   subscribeOfflinePacks,
 } from '../services/offlinePackService';
+import {
+  FREE_DAILY_QUESTION_LIMIT,
+  getFreeQuestionsUsedToday,
+  getRemainingFreeQuestionsToday,
+  recordFreeQuestionsUsed,
+  subscribeFreeTierUsage,
+} from '../services/freeTierService';
+import UpgradePromptModal from '../components/UpgradePromptModal';
 
 export default function ExamEngine() {
   useEffect(() => {
@@ -82,7 +91,29 @@ export default function ExamEngine() {
 
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { profile: authProfile } = useAuth();
+  const { profile: authProfile, hasProAccess } = useAuth();
+  const [freeUsedToday, setFreeUsedToday] = useState<number>(() =>
+    getFreeQuestionsUsedToday()
+  );
+  const [upgradeModal, setUpgradeModal] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
+
+  const openUpgradeModal = useCallback((title: string, description: string) => {
+    setUpgradeModal({ title, description });
+  }, []);
+
+  useEffect(() => {
+    return subscribeFreeTierUsage((used) => {
+      setFreeUsedToday(used);
+    });
+  }, []);
+
+  const freeRemainingToday = Math.max(
+    0,
+    FREE_DAILY_QUESTION_LIMIT - freeUsedToday
+  );
   const initialClassParam = searchParams.get('class');
   const initialSubjectParam = searchParams.get('subject');
   const initialTopicParam = searchParams.get('topic');
@@ -564,7 +595,63 @@ export default function ExamEngine() {
     return () => window.clearInterval(timer);
   }, [stage, config.mode, isSubmitted]);
 
+  // Keep Free-tier setup config within daily allowance and out of locked UTME Mock mode
+  useEffect(() => {
+    if (hasProAccess || stage !== 'setup') return;
+    if (config.isUtmeMock) {
+      setConfig((prev) => ({
+        ...prev,
+        isUtmeMock: false,
+        questionCount: Math.min(
+          prev.questionCount,
+          Math.max(1, freeRemainingToday || FREE_DAILY_QUESTION_LIMIT)
+        ),
+      }));
+      openUpgradeModal(
+        'Full 4-Subject UTME Mock (/400)',
+        'Simulate the real JAMB CBT hall with Use of English + 3 electives, scientific calculator, and /400 aggregate scoring. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+      );
+      return;
+    }
+    if (freeRemainingToday > 0 && config.questionCount > freeRemainingToday) {
+      setConfig((prev) => ({
+        ...prev,
+        questionCount: freeRemainingToday,
+        durationMinutes: calculateSuggestedDuration(freeRemainingToday),
+      }));
+    }
+  }, [hasProAccess, stage, config.isUtmeMock, config.questionCount, freeRemainingToday, openUpgradeModal]);
+
   const startExamSession = async () => {
+    const isUtmeMock = Boolean(config.isUtmeMock);
+
+    if (!hasProAccess) {
+      if (isUtmeMock) {
+        openUpgradeModal(
+          'Full 4-Subject UTME Mock (/400)',
+          'Simulate the real JAMB CBT hall with Use of English + 3 electives, scientific calculator, and /400 aggregate scoring. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+        );
+        return;
+      }
+
+      const remainingNow = getRemainingFreeQuestionsToday();
+      if (remainingNow <= 0) {
+        openUpgradeModal(
+          'Daily Free Limit Reached (15 / 15)',
+          "You've used your 15 free questions for today — unlock unlimited practice from ₦1,000/week or invite a friend for +1 Hour Pro."
+        );
+        return;
+      }
+
+      if (config.questionCount > remainingNow) {
+        openUpgradeModal(
+          'Unlock Unlimited Practice Questions',
+          `You have ${remainingNow} free questions remaining today. Select ${remainingNow} or fewer questions, or upgrade to Weekly Pro (₦1,000) for unlimited practice.`
+        );
+        return;
+      }
+    }
+
     const runId = generationRunIdRef.current + 1;
     generationRunIdRef.current = runId;
 
@@ -581,7 +668,6 @@ export default function ExamEngine() {
     setExplainError(null);
     setIsCalculatorOpen(false);
 
-    const isUtmeMock = Boolean(config.isUtmeMock);
     const isPastQuestions = config.practiceSource === 'past_questions';
     const activeBoard = config.pastExamBoard || 'utme';
     const activeYear = config.pastExamYear || 'any';
@@ -660,6 +746,9 @@ export default function ExamEngine() {
           return;
         }
 
+        if (!hasProAccess && pastResult.questions.length > 0) {
+          recordFreeQuestionsUsed(pastResult.questions.length);
+        }
         setActiveGeneratedQuestions(pastResult.questions);
         resetTimer(config.durationMinutes * 60);
         setIsPreparingPaper(false);
@@ -696,6 +785,9 @@ export default function ExamEngine() {
       return;
     }
 
+    if (!hasProAccess && result.questions.length > 0) {
+      recordFreeQuestionsUsed(result.questions.length);
+    }
     setActiveGeneratedQuestions(result.questions);
 
     if (result.source === 'offline_fallback') {
@@ -719,6 +811,13 @@ export default function ExamEngine() {
 
   const handleLaunchAdaptiveDrill = useCallback(
     async (spec: AdaptiveDrillLaunchSpec) => {
+      if (!hasProAccess) {
+        openUpgradeModal(
+          `Adaptive Post-Exam Drills (${spec.label})`,
+          'Unlock Foundation Builder, Targeted Gap Closer, and Chief Examiner Challenge drills tailored to your exam scores. Upgrade to Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+        );
+        return;
+      }
       const runId = generationRunIdRef.current + 1;
       generationRunIdRef.current = runId;
 
@@ -969,6 +1068,13 @@ export default function ExamEngine() {
   ]);
 
   const handleSavePackForOffline = async () => {
+    if (!hasProAccess) {
+      openUpgradeModal(
+        'Offline / Low-Data Practice Mode',
+        'Download question packs while online and take full timed CBT exams with zero internet, then auto-sync your scores when you reconnect. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+      );
+      return;
+    }
     if (isSavingOfflinePack) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       setSetupError(
@@ -1420,6 +1526,10 @@ export default function ExamEngine() {
             onSavePackForOffline={handleSavePackForOffline}
             onPracticeOfflinePack={handleLaunchOfflinePack}
             onDeleteOfflinePack={handleDeleteOfflinePack}
+            hasProAccess={hasProAccess}
+            freeUsedToday={freeUsedToday}
+            freeRemainingToday={freeRemainingToday}
+            onTriggerUpgrade={openUpgradeModal}
           />
         )}
 
@@ -1587,16 +1697,34 @@ export default function ExamEngine() {
                       {!practiceAiExplanations[currentQuestion.id] ? (
                         <button
                           type="button"
-                          disabled={explainingQuestionId === currentQuestion.id}
-                          onClick={() =>
+                          disabled={
+                            hasProAccess &&
+                            explainingQuestionId === currentQuestion.id
+                          }
+                          onClick={() => {
+                            if (!hasProAccess) {
+                              openUpgradeModal(
+                                'Gemini AI Teacher Step-by-Step Explanations',
+                                'Unlock detailed step-by-step solutions, Common Exam Traps, and Key Exam Rules for every question. Upgrade to Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                              );
+                              return;
+                            }
                             handleExplainPracticeQuestion(
                               currentQuestion,
                               currentAnswer
-                            )
-                          }
+                            );
+                          }}
                           className="liquid-btn-cobalt inline-flex items-center gap-2 px-4 py-2 rounded-xl disabled:opacity-60 text-xs font-extrabold"
                         >
-                          {explainingQuestionId === currentQuestion.id ? (
+                          {!hasProAccess ? (
+                            <>
+                              <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                              <span>Explain with Gemini Teacher</span>
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold uppercase">
+                                PRO
+                              </span>
+                            </>
+                          ) : explainingQuestionId === currentQuestion.id ? (
                             <>
                               <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
                               <span>Asking Gemini Teacher...</span>
@@ -1678,6 +1806,8 @@ export default function ExamEngine() {
             isUtmeMock={Boolean(config.isUtmeMock)}
             savedOfflinePendingSync={savedOfflinePendingSync}
             adaptiveDrill={config.adaptiveDrill || null}
+            hasProAccess={hasProAccess}
+            onTriggerUpgrade={openUpgradeModal}
             onLaunchAdaptiveDrill={(spec) => {
               void handleLaunchAdaptiveDrill(spec);
             }}
@@ -1702,6 +1832,16 @@ export default function ExamEngine() {
           />
         )}
       </main>
+
+      <UpgradePromptModal
+        isOpen={Boolean(upgradeModal)}
+        onClose={() => setUpgradeModal(null)}
+        featureTitle={upgradeModal?.title || 'Unlock NaijaPass Pro'}
+        description={
+          upgradeModal?.description ||
+          'Upgrade to NaijaPass Pro from ₦1,000/week or invite a friend for +1 Hour Free Pro.'
+        }
+      />
 
       {packToast && (
         <div
