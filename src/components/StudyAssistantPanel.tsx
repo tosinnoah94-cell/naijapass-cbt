@@ -61,6 +61,7 @@ import {
 import { documentKnowledgeService } from '../services/documentKnowledgeService';
 import { storageService } from '../services/storageService';
 import { studyGeminiClient } from '../services/studyGeminiClient';
+import RichExplanationRenderer from './RichExplanationRenderer';
 import {
   recordTopicMasteryCheckSession,
   type TopicMasteryCheckResult,
@@ -2629,22 +2630,22 @@ export default function StudyAssistantPanel({
 
                         {/* 1. Everyday Analogy & Mental Model (Before Formal Theory) */}
                         {lesson.humanAnalogyAndIntuition && (
-                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-1.5">
+                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-2">
                             <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                               <Brain className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                               <span>
                                 Everyday Analogy & Mental Model (Start Here)
                               </span>
                             </h4>
-                            <p className="text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
-                              <MathText text={lesson.humanAnalogyAndIntuition} />
-                            </p>
+                            <RichExplanationRenderer
+                              content={lesson.humanAnalogyAndIntuition}
+                            />
                           </div>
                         )}
 
                         {/* 2. Deep First-Principles Reasoning Walkthrough */}
                         {lesson.deepReasoningWalkthrough && (
-                          <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 p-4 space-y-1.5">
+                          <div className="rounded-2xl bg-white dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 p-4 space-y-2">
                             <h4 className="text-xs font-extrabold uppercase tracking-wider text-zinc-950 dark:text-white flex items-center gap-1.5">
                               <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                               <span>
@@ -2652,21 +2653,21 @@ export default function StudyAssistantPanel({
                                 Walkthrough
                               </span>
                             </h4>
-                            <p className="text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
-                              <MathText text={lesson.deepReasoningWalkthrough} />
-                            </p>
+                            <RichExplanationRenderer
+                              content={lesson.deepReasoningWalkthrough}
+                            />
                           </div>
                         )}
 
                         {/* 3. Formal Concept Explanation */}
-                        <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 p-4 space-y-1.5">
+                        <div className="rounded-2xl bg-white dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 p-4 space-y-2">
                           <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                             <BookOpen className="w-4 h-4" />
                             <span>Clear Concept Explanation</span>
                           </h4>
-                          <p className="text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
-                            <MathText text={lesson.conceptExplanation} />
-                          </p>
+                          <RichExplanationRenderer
+                            content={lesson.conceptExplanation}
+                          />
                         </div>
 
                         {/* 4. Key Formulas & Rules */}
@@ -2680,7 +2681,7 @@ export default function StudyAssistantPanel({
                               {lesson.keyFormulas.map((formula, fIdx) => (
                                 <li
                                   key={fIdx}
-                                  className="text-xs sm:text-sm font-semibold text-zinc-950 dark:text-white bg-black/70 px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 overflow-x-auto"
+                                  className="text-xs sm:text-sm font-semibold text-zinc-950 dark:text-white bg-white dark:bg-[#09090B]/80 px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 overflow-x-auto"
                                 >
                                   <MathText text={formula} asFormula />
                                 </li>
@@ -2713,55 +2714,60 @@ export default function StudyAssistantPanel({
 
                         {/* 6. Confusion, Misconceptions, Examiner Tricks, Real-Life, Study Tips */}
                         <div className="grid md:grid-cols-2 gap-3.5">
-                          <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/25 p-4 space-y-1.5">
+                          <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/25 p-4 space-y-2">
                             <h4 className="text-xs font-extrabold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                               <HelpCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                               <span>Why Students Get Confused</span>
                             </h4>
-                            <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
-                              <MathText text={lesson.whyStudentsGetConfused} />
-                            </p>
+                            <RichExplanationRenderer
+                              content={lesson.whyStudentsGetConfused}
+                              className="text-xs"
+                            />
                           </div>
 
-                          <div className="rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-300 dark:border-red-500/25 p-4 space-y-1.5">
+                          <div className="rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-300 dark:border-red-500/25 p-4 space-y-2">
                             <h4 className="text-xs font-extrabold text-red-700 dark:text-red-400 flex items-center gap-1.5">
                               <AlertTriangle className="w-4 h-4 text-red-700 dark:text-red-400" />
                               <span>Common Misconceptions</span>
                             </h4>
-                            <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
-                              <MathText text={lesson.commonMisconceptions} />
-                            </p>
+                            <RichExplanationRenderer
+                              content={lesson.commonMisconceptions}
+                              className="text-xs"
+                            />
                           </div>
 
-                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-1.5">
+                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-2">
                             <h4 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                               <Zap className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                               <span>WAEC / JAMB Examiner Tricks</span>
                             </h4>
-                            <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
-                              <MathText text={lesson.examinerTricks} />
-                            </p>
+                            <RichExplanationRenderer
+                              content={lesson.examinerTricks}
+                              className="text-xs"
+                            />
                           </div>
 
-                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-1.5">
+                          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 p-4 space-y-2">
                             <h4 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                               <Compass className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                               <span>Real-Life Applications</span>
                             </h4>
-                            <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
-                              <MathText text={lesson.realLifeApplications} />
-                            </p>
+                            <RichExplanationRenderer
+                              content={lesson.realLifeApplications}
+                              className="text-xs"
+                            />
                           </div>
                         </div>
 
-                        <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-emerald-300 dark:border-emerald-500/30 p-4 space-y-1.5">
+                        <div className="rounded-2xl bg-white dark:bg-white/[0.04] border border-emerald-300 dark:border-emerald-500/30 p-4 space-y-2">
                           <h4 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                             <Lightbulb className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                            <span>Teacher's Study Tips</span>
+                            <span>Teacher&apos;s Study Tips &amp; Memory Aid</span>
                           </h4>
-                          <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
-                            <MathText text={lesson.studyTips} />
-                          </p>
+                          <RichExplanationRenderer
+                            content={lesson.studyTips}
+                            className="text-xs"
+                          />
                         </div>
 
                         {/* 7. Appended Deeper Explanations & Brand-New Examples */}
@@ -2776,22 +2782,20 @@ export default function StudyAssistantPanel({
                                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                                     <MessageSquare className="w-3.5 h-3.5" />
                                     <span>
-                                      Teacher's Deep Dive #{dIdx + 1}
+                                      Teacher&apos;s Deep Dive #{dIdx + 1}
                                     </span>
                                   </span>
                                   {deepNote.studentQuestion && (
                                     <span className="px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-white/10 border border-zinc-200 dark:border-white/15 text-[11px] font-bold text-zinc-950 dark:text-white">
-                                      Your Question: "{deepNote.studentQuestion}"
+                                      Your Question: &ldquo;{deepNote.studentQuestion}&rdquo;
                                     </span>
                                   )}
                                 </div>
 
-                                <div className="rounded-xl bg-black/70 border border-zinc-200 dark:border-white/10 p-3.5">
-                                  <p className="text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
-                                    <MathText
-                                      text={deepNote.deeperExplanation}
-                                    />
-                                  </p>
+                                <div className="rounded-xl bg-white dark:bg-[#09090B]/90 border border-zinc-200 dark:border-white/10 p-4 max-h-[65vh] overflow-y-auto">
+                                  <RichExplanationRenderer
+                                    content={deepNote.deeperExplanation}
+                                  />
                                 </div>
 
                                 {deepNote.newWorkedExample &&

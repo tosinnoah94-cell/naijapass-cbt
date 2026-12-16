@@ -1,17 +1,31 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { GraduationCap, Menu, X, ArrowRight } from 'lucide-react';
+import { GraduationCap, Menu, X, ArrowRight, LogIn } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
+import { useAuth } from '../context/AuthContext';
+import type { AuthModalTab } from './AuthModal';
 
-export default function Navbar() {
+interface NavbarProps {
+  onOpenAuth?: (tab: AuthModalTab, redirectTo?: string) => void;
+}
+
+export default function Navbar({ onOpenAuth }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user } = useAuth();
 
   const navLinks = [
     { name: 'Features', href: '#features' },
     { name: 'Subjects', href: '#subjects' },
+    { name: 'Pricing', href: '#pricing' },
     { name: 'How It Works', href: '#how-it-works' },
-    { name: 'Why NaijaPass', href: '#why-naijapass' },
   ];
+
+  const handleAuthAction = (tab: AuthModalTab) => {
+    setMobileMenuOpen(false);
+    if (onOpenAuth) {
+      onOpenAuth(tab, '/dashboard');
+    }
+  };
 
   return (
     <header className="sticky top-0 z-50 px-3 sm:px-6 pt-3">
@@ -44,18 +58,47 @@ export default function Navbar() {
 
         <div className="hidden md:flex items-center gap-2.5 shrink-0">
           <ThemeToggle compact />
-          <Link
-            to="/dashboard"
-            className="liquid-btn-ghost px-4 py-2.5 text-sm font-semibold rounded-xl whitespace-nowrap shrink-0"
-          >
-            Student Dashboard
-          </Link>
-          <Link
-            to="/dashboard"
-            className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm font-extrabold rounded-xl whitespace-nowrap shrink-0"
-          >
-            Start Practising <ArrowRight className="w-4 h-4" />
-          </Link>
+          {user ? (
+            <Link
+              to="/dashboard"
+              className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm font-extrabold rounded-xl whitespace-nowrap shrink-0"
+            >
+              Student Dashboard <ArrowRight className="w-4 h-4" />
+            </Link>
+          ) : onOpenAuth ? (
+            <>
+              <button
+                type="button"
+                onClick={() => handleAuthAction('login')}
+                className="liquid-btn-ghost inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold rounded-xl whitespace-nowrap shrink-0"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Log In</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAuthAction('signup')}
+                className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm font-extrabold rounded-xl whitespace-nowrap shrink-0"
+              >
+                Start Practising <ArrowRight className="w-4 h-4" />
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/dashboard?auth=login"
+                className="liquid-btn-ghost px-4 py-2.5 text-sm font-semibold rounded-xl whitespace-nowrap shrink-0"
+              >
+                Log In
+              </Link>
+              <Link
+                to="/dashboard"
+                className="liquid-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm font-extrabold rounded-xl whitespace-nowrap shrink-0"
+              >
+                Start Practising <ArrowRight className="w-4 h-4" />
+              </Link>
+            </>
+          )}
         </div>
 
         <div className="md:hidden flex items-center gap-2">
@@ -84,20 +127,49 @@ export default function Navbar() {
             </a>
           ))}
           <div className="pt-3 border-t border-zinc-200 dark:border-white/10 flex flex-col gap-2.5">
-            <Link
-              to="/dashboard"
-              onClick={() => setMobileMenuOpen(false)}
-              className="liquid-btn-ghost w-full py-3 text-center text-sm font-bold rounded-xl"
-            >
-              Student Dashboard
-            </Link>
-            <Link
-              to="/dashboard"
-              onClick={() => setMobileMenuOpen(false)}
-              className="liquid-btn-primary w-full py-3 text-center text-sm font-extrabold rounded-xl"
-            >
-              Start Practising
-            </Link>
+            {user ? (
+              <Link
+                to="/dashboard"
+                onClick={() => setMobileMenuOpen(false)}
+                className="liquid-btn-primary w-full py-3 text-center text-sm font-extrabold rounded-xl"
+              >
+                Open Student Dashboard
+              </Link>
+            ) : onOpenAuth ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleAuthAction('login')}
+                  className="liquid-btn-ghost w-full py-3 text-center text-sm font-bold rounded-xl"
+                >
+                  Log In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAuthAction('signup')}
+                  className="liquid-btn-primary w-full py-3 text-center text-sm font-extrabold rounded-xl"
+                >
+                  Create Free Account
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/dashboard?auth=login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="liquid-btn-ghost w-full py-3 text-center text-sm font-bold rounded-xl"
+                >
+                  Log In
+                </Link>
+                <Link
+                  to="/dashboard"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="liquid-btn-primary w-full py-3 text-center text-sm font-extrabold rounded-xl"
+                >
+                  Create Free Account
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}

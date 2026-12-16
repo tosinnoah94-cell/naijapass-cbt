@@ -231,11 +231,11 @@ export function PrivacyPolicyPage() {
           2. Local Device Storage &amp; Offline Mode
         </h2>
         <p>
-          If you use NaijaPass CBT as a Guest or download Offline Question Packs,
+          When you download Offline Question Packs on your NaijaPass account,
           your practice data and cached questions are stored locally in your
           browser&rsquo;s <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/10">localStorage</code>{' '}
           and Progressive Web App cache so you can practise with zero mobile
-          data. When you sign in while online, queued offline exam attempts and
+          data. Once you reconnect online, queued offline exam attempts and
           Mistake Bank updates automatically sync to your Supabase account.
         </p>
       </section>

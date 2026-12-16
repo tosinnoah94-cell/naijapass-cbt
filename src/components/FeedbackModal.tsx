@@ -398,8 +398,8 @@ export default function FeedbackModal({
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   {user
-                    ? 'Linked to your account'
-                    : 'Submitting anonymously (Guest)'}
+                    ? 'Linked to your student account'
+                    : 'Student account required'}
                 </span>
 
                 <div className="flex items-center gap-2 ml-auto">

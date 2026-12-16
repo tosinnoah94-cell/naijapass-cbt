@@ -407,17 +407,17 @@ export default function Dashboard() {
       setShowOnboardingModal(false);
     }
 
-    // On sign-out, reset in-memory Dashboard profile state cleanly to Guest defaults
+    // On sign-out, clear in-memory Dashboard profile state cleanly
     if (prevId && !nextId) {
-      const freshGuest = storageService.getStudentProfile();
-      setStudentProfile(freshGuest);
-      setCurriculumClass(freshGuest.classLevel);
-      setBrowsedSubject(freshGuest.targetSubjects[0] || 'Use of English');
-      setEditName(freshGuest.studentName);
-      setEditClass(freshGuest.classLevel);
-      setEditDepartment(freshGuest.department);
-      setEditSubjects(freshGuest.targetSubjects);
-      setEditGoal(freshGuest.academicGoal);
+      const freshProfile = storageService.getStudentProfile();
+      setStudentProfile(freshProfile);
+      setCurriculumClass(freshProfile.classLevel);
+      setBrowsedSubject(freshProfile.targetSubjects[0] || 'Use of English');
+      setEditName(freshProfile.studentName);
+      setEditClass(freshProfile.classLevel);
+      setEditDepartment(freshProfile.department);
+      setEditSubjects(freshProfile.targetSubjects);
+      setEditGoal(freshProfile.academicGoal);
       setBookmarkedTopics(storageService.getBookmarks());
       setHistoryVersion((v) => v + 1);
     }
@@ -2698,36 +2698,15 @@ export default function Dashboard() {
             )}
 
             <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
-              {user ? (
-                <div className="space-y-0.5">
-                  <p className="font-extrabold text-zinc-950 dark:text-white">
-                    Cloud Account Connected ({user.email})
-                  </p>
-                  <p className="text-zinc-500 dark:text-zinc-400">
-                    Changes to your class level, department, and core subjects
-                    automatically sync to your NaijaPass profile.
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-0.5">
-                    <p className="font-extrabold text-zinc-950 dark:text-white">
-                      Studying in Guest Mode (Saved on this browser only)
-                    </p>
-                    <p className="text-zinc-500 dark:text-zinc-400">
-                      Create a free student account to save your profile and
-                      access your setup from any device.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenAuthModal('login')}
-                    className="liquid-btn-primary px-4 py-2 rounded-xl text-xs font-extrabold shrink-0"
-                  >
-                    Sign In / Save Progress
-                  </button>
-                </>
-              )}
+              <div className="space-y-0.5">
+                <p className="font-extrabold text-zinc-950 dark:text-white">
+                  Cloud Account Connected{user?.email ? ` (${user.email})` : ''}
+                </p>
+                <p className="text-zinc-500 dark:text-zinc-400">
+                  Changes to your class level, department, and core subjects
+                  automatically sync to your NaijaPass profile.
+                </p>
+              </div>
             </div>
 
             <div className="grid md:grid-cols-2 gap-6">

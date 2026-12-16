@@ -236,7 +236,7 @@ function formatFriendlyAuthError(err: unknown): string {
     return 'Too many attempts. Please wait a moment before trying again.';
   }
   if (lower.includes('failed to fetch') || lower.includes('network')) {
-    return 'Could not connect to NaijaPass Cloud right now. You can continue studying in Guest mode.';
+    return 'Could not connect to NaijaPass Cloud right now. Please check your internet connection and try again.';
   }
 
   return rawMessage;
@@ -1052,7 +1052,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!isSupabaseConfigured) {
         return {
           error:
-            'Cloud accounts are not configured in this environment yet. You can continue studying in Guest mode.',
+            'Student authentication is not configured in this environment yet. Please try again later or contact support.',
         };
       }
 
@@ -1184,7 +1184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!isSupabaseConfigured) {
         return {
           error:
-            'Cloud accounts are not configured in this environment yet. You can continue studying in Guest mode.',
+            'Student authentication is not configured in this environment yet. Please try again later or contact support.',
         };
       }
 

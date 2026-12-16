@@ -239,7 +239,7 @@ export default function CompeteLeaderboardPanel({
                 Sign in to join the {chartTitle}
               </h3>
               <p className="text-sm text-zinc-600 dark:text-zinc-300 max-w-2xl">
-                Guest sessions stay on this device. Sign in to sync your CBT mock scores to the cloud and compete for a spot in the national Top 10.
+                Sign in with your NaijaPass student account to sync your CBT mock scores to the cloud and compete for a spot in the national Top 10.
               </p>
             </div>
             <button

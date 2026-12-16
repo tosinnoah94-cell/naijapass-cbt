@@ -272,10 +272,9 @@ export default function AuthModal({
             <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/30 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-100">
               <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                <strong className="text-amber-950 dark:text-amber-200">Guest Mode Active:</strong>{' '}
-                Cloud authentication keys are not connected yet. You can
-                continue using all CBT, Study Assistant, and Mistake Bank
-                features locally.
+                <strong className="text-amber-950 dark:text-amber-200">Account Service Unavailable:</strong>{' '}
+                Cloud authentication is not connected in this environment yet.
+                Please try again shortly or contact support.
               </p>
             </div>
           )}
@@ -492,7 +491,7 @@ export default function AuthModal({
             )}
           </button>
 
-          <div className="pt-3 border-t border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2 text-xs">
+          <div className="pt-3 border-t border-zinc-200 dark:border-white/10 flex items-center justify-center text-xs">
             <button
               type="button"
               onClick={() =>
@@ -503,13 +502,6 @@ export default function AuthModal({
               {activeTab === 'login'
                 ? 'New here? Create free account'
                 : 'Already have an account? Log in'}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors"
-            >
-              Continue as Guest
             </button>
           </div>
         </form>

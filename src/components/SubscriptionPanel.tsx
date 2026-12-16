@@ -294,7 +294,7 @@ export default function SubscriptionPanel({
     const cleanClass: ClassLevelId = studentProfile.classLevel || 'SS3';
     const identity = userEmail
       ? `${cleanName} (${userEmail} · ${cleanClass})`
-      : `${cleanName} (${cleanClass} · Guest Account)`;
+      : `${cleanName} (${cleanClass} · Student Account)`;
     const message = `Hi NaijaPass Support, I'm ${identity}. I'd like to activate the ${chosenPlanLabel}.`;
     return support.buildWhatsAppUrl(message);
   };

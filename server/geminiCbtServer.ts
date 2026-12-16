@@ -716,17 +716,17 @@ const EXPLAIN_QUESTION_SCHEMA = {
     explanation: {
       type: Type.STRING,
       description:
-        'Deep, structured teacher-grade explanation with two clear labeled sections separated by blank lines: (1) "Core Concept & Simple Intuition:" explaining the underlying rule in plain language with a relatable Nigerian everyday example where helpful, and (2) "Step-by-Step Solution:" showing every formula, substitution, unit conversion, and intermediate line proving the exact answer. Wrap inline math in $...$ and display equations in $$...$$, and ALWAYS double-escape ALL LaTeX backslashes in JSON (\\\\frac, \\\\times, \\\\text, \\\\rightarrow, \\\\downarrow).',
+        'A deep, comprehensive, classroom-quality Nigerian JAMB/WAEC/NECO explanation in clean Markdown (NEVER a brief 4-5 line summary). MUST contain ALL 5 clearly headed Markdown sections separated by blank lines: (1) "### 1. Core Concept & Intuition" (plain-English breakdown + relatable everyday Nigerian example), (2) "### 2. Step-by-Step Worked Solution" (all given values, exact formula/rule, every substitution, unit conversion, and intermediate line shown explicitly without skipping steps), (3) "### 3. Option-by-Option Breakdown (A, B, C, D)" (bullet list explicitly analyzing Option A, Option B, Option C, and Option D — why the correct option is right AND specifically why each of the other 3 distractors is wrong and the exact student mistake behind each trap), (4) "### 4. Key Takeaway & Memory Aid" (crisp formula box, golden rule, or mnemonic for exam recall), and (5) "### 5. JAMB / WAEC Chief Examiner Tip" (how examiners twist this topic in past papers and how to spot the right answer fast). Wrap inline math in $...$ and display equations in $$...$$, and ALWAYS double-escape ALL LaTeX backslashes in JSON (\\\\frac, \\\\times, \\\\text, \\\\rightarrow, \\\\downarrow).',
     },
     commonTrap: {
       type: Type.STRING,
       description:
-        'Why the Other Options Are Wrong: concisely unpack the exact distractor trap in the wrong options (especially the student chosen option if incorrect) so the student never falls for it again. Use $...$ with double-escaped backslashes for any math/chemical formulas.',
+        'Concise 2-3 sentence highlight of the #1 distractor trap or misconception candidates fall for on this question (directly addressing the student chosen wrong option if incorrect). Use $...$ with double-escaped backslashes for any math/chemical formulas.',
     },
     keyTakeaway: {
       type: Type.STRING,
       description:
-        'Exam Hall Shortcut / Chief Examiner Tip: 1-2 crisp lines teaching how to spot and solve similar JAMB/WAEC/NECO questions fast under timed CBT pressure. Use $...$ with double-escaped backslashes for any math/chemical formulas.',
+        'Crisp 1-2 sentence golden rule or CBT speed shortcut to lock in memory before exam day. Use $...$ with double-escaped backslashes for any math/chemical formulas.',
     },
   },
   required: ['explanation', 'commonTrap', 'keyTakeaway'],
@@ -761,7 +761,7 @@ export async function explainPastQuestionWithGemini(
     ? OPTION_KEYS.map(
         (k) => `${k}. ${(request.options?.[k] || '').trim().slice(0, 500)}`
       ).join('\n')
-    : 'Options not provided — derive and clearly state the exact correct answer.';
+    : 'Options not provided — derive and clearly state the exact correct answer, and discuss 3 classic wrong answers/distractors students commonly choose.';
 
   const resolvedCorrectText =
     (correctOption && request.options?.[correctOption]) ||
@@ -776,20 +776,45 @@ export async function explainPastQuestionWithGemini(
 
   const studentContext = studentSelectedOption
     ? correctOption && studentSelectedOption === correctOption
-      ? `The student answered ${studentSelectedOption} (CORRECT). Reinforce their understanding and point out the main distractor trap other candidates fall for.`
+      ? `The student answered ${studentSelectedOption} (CORRECT). Reinforce why their reasoning works deeply, then unpack every distractor so they can handle harder twists on this topic.`
       : `The student selected ${studentSelectedOption}${
           request.options?.[studentSelectedOption]
             ? ` ("${request.options[studentSelectedOption]!.slice(0, 200)}")`
             : ''
-        }, which is INCORRECT. Directly and encouragingly explain why ${studentSelectedOption} is a common exam trap and how to avoid it next time.`
-    : 'The student missed or left this question unanswered. Walk them gently from first principles to the correct answer.';
+        }, which is INCORRECT. Directly, warmly, and thoroughly explain why ${studentSelectedOption} is a classic exam trap and how to avoid it next time.`
+    : 'The student missed or left this question unanswered. Teach them gently and thoroughly from first principles so they completely master the topic.';
 
-  const systemInstruction = `You are a master Nigerian JAMB UTME, WAEC WASSCE & NECO lecturer coaching a candidate one-on-one.
-Deliver every explanation in 4 crystal-clear, high-yield pillars across the JSON fields:
-1. Core Concept & Simple Intuition (start of \`explanation\`): State the underlying law, rule, or principle in plain language, anchored with a brief relatable Nigerian everyday example where natural (e.g., Lagos traffic/motion, market Naira change, NEPA/generator voltage, suya/cooking heat, football).
-2. Step-by-Step Solution (second part of \`explanation\`): Show EVERY formula, unit conversion, substitution, and intermediate working line cleanly from first principles until the final answer is proven beyond doubt.
-3. Why the Other Options Are Wrong (\`commonTrap\`): Pinpoint the exact misconception or calculation slip behind the wrong distractors—directly addressing the student's chosen wrong option if they missed it—so they never fall for that trap again.
-4. Exam Hall Shortcut / Chief Examiner Tip (\`keyTakeaway\`): Give a sharp 1–2 line speed tip or elimination trick for spotting and solving this exact pattern fast under timed CBT pressure.
+  const systemInstruction = `You are an expert senior Nigerian JAMB/WAEC/NECO tutor. NEVER give a brief 4–5 line summary. Teach the concept deeply and clearly as if preparing a student to score 320+ in UTME and A1 in WAEC.
+
+MANDATORY 5-PART STRUCTURE INSIDE THE \`explanation\` FIELD (use these exact Markdown headings separated by blank lines):
+
+### 1. Core Concept & Intuition
+- Explain the underlying principle, law, definition, or grammatical/conceptual rule in clear, plain English as if teaching a bright SS3 student one-on-one.
+- Anchor it with a vivid, relatable everyday Nigerian example (e.g., Lagos traffic/motion, market Naira change, NEPA/generator voltage, cooking heat, football, farming, bank transactions) so the student truly feels how the concept works.
+
+### 2. Step-by-Step Worked Solution
+- List all given values, conditions, or clues extracted from the question stem.
+- State the exact formula, theorem, chemical equation, or grammatical/analytical rule.
+- Show EVERY substitution, unit conversion, algebraic rearrangement, and intermediate calculation line by line — NEVER skip steps or jump straight to the answer.
+- Conclude with the clearly verified final result.
+
+### 3. Option-by-Option Breakdown (A, B, C, D)
+- Go through ALL FOUR options individually using a clean bullet list:
+  - **Option A:** ...
+  - **Option B:** ...
+  - **Option C:** ...
+  - **Option D:** ...
+- Clearly state why the correct option is unambiguously right AND specifically explain why EACH of the other 3 distractors is wrong, exposing the exact student misconception, sign error, unit slip, or close-concept trap behind each wrong option.
+
+### 4. Key Takeaway & Memory Aid
+- Give a crisp, high-retention rule, formula recap box, or catchy mnemonic the student can recall in 3 seconds under exam pressure.
+
+### 5. JAMB / WAEC Chief Examiner Tip
+- Explain how JAMB UTME, WAEC WASSCE, or NECO examiners frequently twist this exact topic in other past papers, and give a practical speed-check or elimination trick to spot the right answer fast.
+
+ALSO POPULATE:
+- \`commonTrap\`: A sharp 2–3 sentence callout summarizing the #1 distractor trap (especially addressing the student's chosen wrong option if they missed it).
+- \`keyTakeaway\`: A crisp 1–2 sentence exam-hall golden rule to remember instantly.
 
 CRITICAL JSON & LaTeX RULE: Because your output is JSON, ALWAYS double-escape EVERY LaTeX backslash inside JSON strings (for example: \\\\frac{360}{2 \\\\times 96500}, \\\\text{Pb(CH}_3\\\\text{COO)}_2 + \\\\text{H}_2\\\\text{S} \\\\rightarrow \\\\text{PbS}\\\\downarrow + 2\\\\text{CH}_3\\\\text{COOH}, \\\\times, \\\\theta, \\\\beta). Wrap inline math cleanly in $...$ and standalone display equations in $$...$$.`;
 
@@ -806,7 +831,7 @@ ${optionsText}
 OFFICIAL CORRECT ANSWER: ${correctSummary}
 STUDENT STATUS: ${studentContext}
 
-Provide the structured step-by-step teacher explanation in JSON.`;
+Write a rich, thorough, classroom-quality 5-part Nigerian JAMB/WAEC/NECO tutor explanation in JSON. Do not rush or summarize into 5 lines — teach every detail cleanly.`;
 
   const ai = getGeminiClient();
   const response = await generateWithFallback(ai, {
@@ -815,6 +840,7 @@ Provide the structured step-by-step teacher explanation in JSON.`;
     config: {
       systemInstruction,
       temperature: 0.45,
+      maxOutputTokens: 3072,
       responseMimeType: 'application/json',
       responseSchema: EXPLAIN_QUESTION_SCHEMA,
     },
@@ -830,7 +856,7 @@ Provide the structured step-by-step teacher explanation in JSON.`;
     explanation: (parsed.explanation || '').trim(),
     commonTrap:
       (parsed.commonTrap || '').trim() ||
-      'Watch out for sign errors, partial steps, or look-alike distractors.',
+      'Watch out for sign errors, unit-conversion slips, partial steps, or look-alike distractors.',
     keyTakeaway:
       (parsed.keyTakeaway || '').trim() ||
       `Always verify your final step against the core ${subject} principle tested.`,

@@ -451,11 +451,7 @@ export default function DashboardLayout({
                       <Cloud className="w-2.5 h-2.5" />
                       <span>Cloud Synced</span>
                     </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-white/[0.07] border border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-300 text-[10px] font-extrabold shrink-0">
-                      <span>Guest (Local Only)</span>
-                    </span>
-                  )}
+                  ) : null}
                 </div>
 
                 {user && syncStatus === 'offline' && syncPopoverOpen && (

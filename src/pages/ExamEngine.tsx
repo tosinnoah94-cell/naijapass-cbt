@@ -65,6 +65,7 @@ import ExamResults, {
 import { formatFriendlyAiError } from '../utils/aiErrorFormatting';
 import SkeletonLoader from '../components/SkeletonLoader';
 import MathText from '../components/MathText';
+import RichExplanationRenderer from '../components/RichExplanationRenderer';
 import BackButton from '../components/BackButton';
 import {
   OfflineQuestionPack,
@@ -106,10 +107,18 @@ export default function ExamEngine() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
+    user,
+    loading: authLoading,
     profile: authProfile,
     hasProAccess,
     checkSubscriptionExpiry,
   } = useAuth();
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      navigate('/', { replace: true });
+    }
+  }, [authLoading, user, navigate]);
   const [freeUsedToday, setFreeUsedToday] = useState<number>(() =>
     getFreeQuestionsUsedToday()
   );
@@ -1722,94 +1731,104 @@ export default function ExamEngine() {
                     <MathText text={currentQuestion.explanation} />
                   </p>
 
-                  {currentQuestion.isRealPastQuestion && (
-                    <div className="pt-2 space-y-2.5">
-                      {!practiceAiExplanations[currentQuestion.id] ? (
-                        <button
-                          type="button"
-                          disabled={
-                            hasProAccess &&
-                            explainingQuestionId === currentQuestion.id
-                          }
-                          onClick={() => {
-                            if (!hasProAccess) {
-                              openUpgradeModal(
-                                'Gemini AI Teacher Step-by-Step Explanations',
-                                'Unlock detailed step-by-step solutions, Common Exam Traps, and Key Exam Rules for every question. Upgrade to Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
-                              );
-                              return;
-                            }
-                            handleExplainPracticeQuestion(
-                              currentQuestion,
-                              currentAnswer
+                  <div className="pt-2 space-y-2.5">
+                    {!practiceAiExplanations[currentQuestion.id] ? (
+                      <button
+                        type="button"
+                        disabled={
+                          hasProAccess &&
+                          explainingQuestionId === currentQuestion.id
+                        }
+                        onClick={() => {
+                          if (!hasProAccess) {
+                            openUpgradeModal(
+                              'Gemini AI Teacher Step-by-Step Explanations',
+                              'Unlock deep 5-part step-by-step solutions, Option-by-Option Breakdowns, and Chief Examiner Tips for every question. Upgrade to Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
                             );
-                          }}
-                          className="liquid-btn-cobalt inline-flex items-center gap-2 px-4 py-2 rounded-xl disabled:opacity-60 text-xs font-extrabold"
-                        >
-                          {!hasProAccess ? (
-                            <>
-                              <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                              <span>Explain with Gemini Teacher</span>
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold uppercase">
-                                PRO
-                              </span>
-                            </>
-                          ) : explainingQuestionId === currentQuestion.id ? (
-                            <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
-                              <span>Asking Gemini Teacher...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>Explain with Gemini Teacher</span>
-                            </>
-                          )}
-                        </button>
-                      ) : (
-                        <div className="p-4 rounded-2xl bg-white dark:bg-[#09090B]/90 border border-emerald-300 dark:border-emerald-500/35 space-y-2.5 text-xs sm:text-sm text-zinc-700 dark:text-zinc-200">
-                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                            <Sparkles className="w-3.5 h-3.5" />
-                            <span>Gemini Teacher Breakdown</span>
-                          </div>
-                          <p className="leading-relaxed whitespace-pre-line">
+                            return;
+                          }
+                          handleExplainPracticeQuestion(
+                            currentQuestion,
+                            currentAnswer
+                          );
+                        }}
+                        className="liquid-btn-cobalt inline-flex items-center gap-2 px-4 py-2 rounded-xl disabled:opacity-60 text-xs font-extrabold"
+                      >
+                        {!hasProAccess ? (
+                          <>
+                            <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                            <span>Explain with Gemini Teacher</span>
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold uppercase">
+                              PRO
+                            </span>
+                          </>
+                        ) : explainingQuestionId === currentQuestion.id ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                            <span>Generating Full AI Teacher Lesson...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>Explain with Gemini Teacher</span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#09090B]/95 border border-emerald-300 dark:border-emerald-500/35 space-y-3.5 text-xs sm:text-sm text-zinc-700 dark:text-zinc-200">
+                        <div className="flex items-center gap-1.5 pb-2 border-b border-zinc-200 dark:border-white/10 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Gemini Teacher Deep Breakdown</span>
+                        </div>
+                        <div className="max-h-[60vh] overflow-y-auto pr-1">
+                          <RichExplanationRenderer
+                            content={
+                              practiceAiExplanations[currentQuestion.id]
+                                .explanation
+                            }
+                          />
+                        </div>
+                        {practiceOfflineExplainIds[currentQuestion.id] && (
+                          <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/35 rounded-xl p-2.5 leading-relaxed flex items-center gap-2">
+                            <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                            <span>
+                              You&apos;re offline — reconnect to generate an extended AI Teacher breakdown.
+                            </span>
+                          </p>
+                        )}
+                        {practiceAiExplanations[currentQuestion.id]
+                          .commonTrap && (
+                          <p className="text-xs sm:text-sm text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/35 rounded-xl p-3 leading-relaxed">
+                            <strong className="text-amber-800 dark:text-amber-400">Exam Trap: </strong>
                             <MathText
                               text={
                                 practiceAiExplanations[currentQuestion.id]
-                                  .explanation
+                                  .commonTrap
                               }
                             />
                           </p>
-                          {practiceOfflineExplainIds[currentQuestion.id] && (
-                            <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/35 rounded-xl p-2.5 leading-relaxed flex items-center gap-2">
-                              <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                              <span>
-                                You&apos;re offline — reconnect to generate an extended AI Teacher breakdown.
-                              </span>
-                            </p>
-                          )}
-                          {practiceAiExplanations[currentQuestion.id]
-                            .commonTrap && (
-                            <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/35 rounded-xl p-2.5 leading-relaxed">
-                              <strong className="text-amber-800 dark:text-amber-400">Exam Trap: </strong>
-                              <MathText
-                                text={
-                                  practiceAiExplanations[currentQuestion.id]
-                                    .commonTrap
-                                }
-                              />
-                            </p>
-                          )}
-                        </div>
-                      )}
+                        )}
+                        {practiceAiExplanations[currentQuestion.id]
+                          .keyTakeaway && (
+                          <p className="text-xs sm:text-sm text-emerald-950 dark:text-emerald-100 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 rounded-xl p-3 leading-relaxed">
+                            <strong className="text-emerald-800 dark:text-emerald-400">Key Exam Rule: </strong>
+                            <MathText
+                              text={
+                                practiceAiExplanations[currentQuestion.id]
+                                  .keyTakeaway
+                              }
+                            />
+                          </p>
+                        )}
+                      </div>
+                    )}
 
-                      {explainError && (
-                        <p className="text-xs font-semibold text-red-600 dark:text-red-400">
-                          {explainError}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                    {explainError && (
+                      <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+                        {explainError}
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

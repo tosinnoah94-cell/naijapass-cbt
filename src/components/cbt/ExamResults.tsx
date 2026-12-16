@@ -44,6 +44,7 @@ import {
 } from '../../services/cbtGeminiClient';
 import { storageService } from '../../services/storageService';
 import MathText from '../MathText';
+import RichExplanationRenderer from '../RichExplanationRenderer';
 import FeedbackModal, {
   type FeedbackPrefillContext,
 } from '../FeedbackModal';
@@ -1707,132 +1708,132 @@ export default function ExamResults({
                     })}
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed space-y-3">
+                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed space-y-3">
                     <div>
                       <strong className="text-emerald-700 dark:text-emerald-300">Explanation: </strong>
                       <MathText text={q.explanation} />
                     </div>
 
-                    {(q.isRealPastQuestion || isUtmeMock) && (
-                      <div className="pt-2.5 border-t border-zinc-200 dark:border-white/10 space-y-3">
-                        {!aiExplanations[q.id] ? (
+                    <div className="pt-2.5 border-t border-zinc-200 dark:border-white/10 space-y-3">
+                      {!aiExplanations[q.id] ? (
+                        <button
+                          type="button"
+                          disabled={hasProAccess && Boolean(loadingExplainIds[q.id])}
+                          onClick={() => {
+                            if (!hasProAccess) {
+                              onTriggerUpgrade?.(
+                                'Gemini AI Teacher Step-by-Step Explanations',
+                                'Unlock deep 5-part step-by-step solutions, Option-by-Option Breakdowns, and Chief Examiner Tips for every question. Upgrade to Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
+                              );
+                              return;
+                            }
+                            handleExplainWithGemini(q, userAnswer);
+                          }}
+                          className="liquid-btn-cobalt inline-flex items-center gap-2 px-4 py-2 rounded-xl disabled:opacity-60 text-xs font-extrabold"
+                        >
+                          {!hasProAccess ? (
+                            <>
+                              <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                              <span>Explain with Gemini Teacher</span>
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold uppercase">
+                                PRO
+                              </span>
+                            </>
+                          ) : loadingExplainIds[q.id] ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700 dark:text-emerald-300" />
+                              <span>Generating Full AI Teacher Lesson...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
+                              <span>Explain with Gemini Teacher</span>
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#121216] border border-emerald-300 dark:border-emerald-500/35 space-y-4 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200 dark:border-white/10">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>Gemini Teacher Deep Breakdown</span>
+                            </span>
+                            {q.sourceBadge && (
+                              <span className="text-[10px] font-extrabold text-zinc-500 dark:text-zinc-400">
+                                {q.sourceBadge}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="max-h-[68vh] overflow-y-auto pr-1">
+                            <RichExplanationRenderer
+                              content={aiExplanations[q.id].explanation}
+                            />
+                          </div>
+
+                          {offlineExplainNoticeIds[q.id] && (
+                            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+                              <span className="inline-flex items-center gap-1.5 font-semibold">
+                                <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                <span>
+                                  You&apos;re offline — reconnect to generate an extended AI Teacher breakdown.
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleExplainWithGemini(q, userAnswer)
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-[11px] font-extrabold transition-colors"
+                              >
+                                Retry When Online
+                              </button>
+                            </div>
+                          )}
+
+                          {aiExplanations[q.id].commonTrap && (
+                            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-xs sm:text-sm text-amber-950 dark:text-zinc-100 leading-relaxed">
+                              <strong className="font-extrabold text-amber-800 dark:text-amber-400">
+                                Common Exam Trap:{' '}
+                              </strong>
+                              <MathText text={aiExplanations[q.id].commonTrap} />
+                            </div>
+                          )}
+
+                          {aiExplanations[q.id].keyTakeaway && (
+                            <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 text-xs sm:text-sm text-emerald-950 dark:text-zinc-100 leading-relaxed">
+                              <strong className="font-extrabold text-emerald-800 dark:text-emerald-400">
+                                Key Exam Rule:{' '}
+                              </strong>
+                              <MathText
+                                text={aiExplanations[q.id].keyTakeaway}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {explainErrors[q.id] && (
+                        <div
+                          role="alert"
+                          className="p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-300 dark:border-red-500/30 flex flex-wrap items-center justify-between gap-2 text-xs text-red-800 dark:text-red-300"
+                        >
+                          <span className="font-semibold">
+                            {explainErrors[q.id]}
+                          </span>
                           <button
                             type="button"
-                            disabled={hasProAccess && Boolean(loadingExplainIds[q.id])}
-                            onClick={() => {
-                              if (!hasProAccess) {
-                                onTriggerUpgrade?.(
-                                  'Gemini AI Teacher Step-by-Step Explanations',
-                                  'Unlock full step-by-step solutions, Common Exam Traps, and Key Exam Rules for every past question. Upgrade to Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
-                                );
-                                return;
-                              }
-                              handleExplainWithGemini(q, userAnswer);
-                            }}
-                            className="liquid-btn-cobalt inline-flex items-center gap-2 px-4 py-2 rounded-xl disabled:opacity-60 text-xs font-extrabold"
+                            disabled={Boolean(loadingExplainIds[q.id])}
+                            onClick={() =>
+                              handleExplainWithGemini(q, userAnswer)
+                            }
+                            className="px-3 py-1 rounded-lg bg-red-600 dark:bg-red-500 hover:bg-red-700 dark:hover:bg-red-400 text-white font-extrabold text-[11px] transition-colors disabled:opacity-50"
                           >
-                            {!hasProAccess ? (
-                              <>
-                                <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                                <span>Explain with Gemini Teacher</span>
-                                <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold uppercase">
-                                  PRO
-                                </span>
-                              </>
-                            ) : loadingExplainIds[q.id] ? (
-                              <>
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700 dark:text-emerald-300" />
-                                <span>Generating Gemini Teacher Breakdown...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Sparkles className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
-                                <span>Explain with Gemini Teacher</span>
-                              </>
-                            )}
+                            Retry
                           </button>
-                        ) : (
-                          <div className="p-4 rounded-2xl bg-white dark:bg-[#121216] border border-emerald-300 dark:border-emerald-500/35 space-y-3 text-xs text-zinc-900 dark:text-zinc-100">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                                <Sparkles className="w-3.5 h-3.5" />
-                                <span>Gemini Teacher Step-by-Step Breakdown</span>
-                              </span>
-                              {q.sourceBadge && (
-                                <span className="text-[10px] font-extrabold text-zinc-500 dark:text-zinc-400">
-                                  {q.sourceBadge}
-                                </span>
-                              )}
-                            </div>
-
-                            <p className="leading-relaxed whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-                              <MathText text={aiExplanations[q.id].explanation} />
-                            </p>
-
-                            {offlineExplainNoticeIds[q.id] && (
-                              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-amber-900 dark:text-amber-200">
-                                <span className="inline-flex items-center gap-1.5 font-semibold">
-                                  <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                                  <span>
-                                    You&apos;re offline — reconnect to generate an extended AI Teacher breakdown.
-                                  </span>
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleExplainWithGemini(q, userAnswer)
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-[11px] font-extrabold transition-colors"
-                                >
-                                  Retry When Online
-                                </button>
-                              </div>
-                            )}
-
-                            {aiExplanations[q.id].commonTrap && (
-                              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-amber-950 dark:text-zinc-100 leading-relaxed">
-                                <strong className="font-extrabold text-amber-800 dark:text-amber-400">
-                                  Common Exam Trap:{' '}
-                                </strong>
-                                <MathText text={aiExplanations[q.id].commonTrap} />
-                              </div>
-                            )}
-
-                            {aiExplanations[q.id].keyTakeaway && (
-                              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 text-emerald-950 dark:text-zinc-100 leading-relaxed">
-                                <strong className="font-extrabold text-emerald-800 dark:text-emerald-400">
-                                  Key Exam Rule:{' '}
-                                </strong>
-                                <MathText
-                                  text={aiExplanations[q.id].keyTakeaway}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {explainErrors[q.id] && (
-                          <div
-                            role="alert"
-                            className="p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-300 dark:border-red-500/30 flex flex-wrap items-center justify-between gap-2 text-xs text-red-800 dark:text-red-300"
-                          >
-                            <span className="font-semibold">
-                              {explainErrors[q.id]}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={Boolean(loadingExplainIds[q.id])}
-                              onClick={() =>
-                                handleExplainWithGemini(q, userAnswer)
-                              }
-                              className="px-3 py-1 rounded-lg bg-red-600 dark:bg-red-500 hover:bg-red-700 dark:hover:bg-red-400 text-white font-extrabold text-[11px] transition-colors disabled:opacity-50"
-                            >
-                              Retry
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

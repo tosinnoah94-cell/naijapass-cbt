@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import SkeletonLoader from './components/SkeletonLoader';
+import RequireAuth from './components/RequireAuth';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { captureReferralCodeFromUrl } from './services/referralService';
@@ -51,13 +52,41 @@ export default function App() {
               {/* Public Homepage */}
               <Route path="/" element={<Home />} />
 
-              {/* CBT Examination Engine */}
-              <Route path="/exam" element={<ExamEngine />} />
-              <Route path="/dashboard/practice" element={<ExamEngine />} />
+              {/* CBT Examination Engine (Strict Auth Gate) */}
+              <Route
+                path="/exam"
+                element={
+                  <RequireAuth>
+                    <ExamEngine />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/dashboard/practice"
+                element={
+                  <RequireAuth>
+                    <ExamEngine />
+                  </RequireAuth>
+                }
+              />
 
-              {/* Student Dashboard */}
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/dashboard/*" element={<Dashboard />} />
+              {/* Student Dashboard (Strict Auth Gate) */}
+              <Route
+                path="/dashboard"
+                element={
+                  <RequireAuth>
+                    <Dashboard />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/dashboard/*"
+                element={
+                  <RequireAuth>
+                    <Dashboard />
+                  </RequireAuth>
+                }
+              />
 
               {/* Private Admin Console */}
               <Route path="/admin" element={<AdminDashboard />} />

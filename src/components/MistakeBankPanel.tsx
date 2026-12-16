@@ -28,6 +28,7 @@ import {
 } from '../services/cbtGeminiClient';
 import { storageService } from '../services/storageService';
 import MathText from './MathText';
+import RichExplanationRenderer from './RichExplanationRenderer';
 import BackButton from './BackButton';
 import { formatFriendlyAiError } from '../utils/aiErrorFormatting';
 
@@ -961,25 +962,27 @@ export default function MistakeBankPanel({
                     </div>
                   )}
 
-                  {/* Expandable Inline Gemini Teacher Step-by-Step Breakdown */}
+                  {/* Expandable Inline Gemini Teacher Deep Breakdown */}
                   {!isExplaining && aiBreakdown && isExpanded && (
-                    <div className="p-4 rounded-2xl bg-white dark:bg-[#121216] border border-emerald-300 dark:border-emerald-500/35 space-y-3 text-xs text-zinc-900 dark:text-zinc-100">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#121216] border border-emerald-300 dark:border-emerald-500/35 space-y-4 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200 dark:border-white/10">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                           <Sparkles className="w-3.5 h-3.5" />
-                          <span>Gemini Teacher Step-by-Step Breakdown</span>
+                          <span>Gemini Teacher Deep Breakdown</span>
                         </span>
                         <span className="text-[10px] font-extrabold text-zinc-500 dark:text-zinc-400">
                           Correct Answer: Option {item.question.correctOption}
                         </span>
                       </div>
 
-                      <p className="leading-relaxed whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-                        <MathText text={aiBreakdown.explanation} />
-                      </p>
+                      <div className="max-h-[68vh] overflow-y-auto pr-1">
+                        <RichExplanationRenderer
+                          content={aiBreakdown.explanation}
+                        />
+                      </div>
 
                       {aiBreakdown.commonTrap && (
-                        <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-amber-950 dark:text-zinc-100 leading-relaxed">
+                        <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-xs sm:text-sm text-amber-950 dark:text-zinc-100 leading-relaxed">
                           <strong className="font-extrabold text-amber-800 dark:text-amber-400">
                             Common Exam Trap:{' '}
                           </strong>
@@ -988,7 +991,7 @@ export default function MistakeBankPanel({
                       )}
 
                       {aiBreakdown.keyTakeaway && (
-                        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 text-emerald-950 dark:text-zinc-100 leading-relaxed">
+                        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 text-xs sm:text-sm text-emerald-950 dark:text-zinc-100 leading-relaxed">
                           <strong className="font-extrabold text-emerald-800 dark:text-emerald-400">
                             Key Exam Rule:{' '}
                           </strong>
