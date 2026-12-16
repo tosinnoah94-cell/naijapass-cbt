@@ -824,8 +824,8 @@ export default function ExamSetup({
       )}
 
       {/* Main Responsive Grid */}
-      <div className="grid lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 space-y-6">
+      <div className="grid lg:grid-cols-12 gap-6 items-start min-w-0 w-full">
+        <div className="lg:col-span-8 space-y-6 min-w-0 w-full">
           {isUtmeMockMode ? (
             <>
               {/* UTME MOCK STEP 1: 4-Subject Combination */}
@@ -1007,7 +1007,7 @@ export default function ExamSetup({
                           pastExamYear: e.target.value,
                         })
                       }
-                      className="liquid-input px-4 py-2.5 rounded-xl text-xs font-extrabold min-w-[180px]"
+                      className="liquid-input w-full sm:w-auto sm:min-w-[180px] px-4 py-2.5 rounded-xl text-xs font-extrabold"
                     >
                       {PAST_EXAM_YEARS.map((yr) => (
                         <option key={yr.value} value={yr.value}>
@@ -1161,7 +1161,7 @@ export default function ExamSetup({
                         pastExamYear: e.target.value,
                       });
                     }}
-                    className="liquid-input px-4 py-2.5 rounded-xl text-xs font-extrabold min-w-[180px]"
+                    className="liquid-input w-full sm:w-auto sm:min-w-[180px] px-4 py-2.5 rounded-xl text-xs font-extrabold"
                   >
                     {PAST_EXAM_YEARS.map((yr) => (
                       <option key={yr.value} value={yr.value}>
@@ -1197,8 +1197,8 @@ export default function ExamSetup({
                 </div>
 
                 {/* Category & Search */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0 w-full">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar min-w-0 w-full max-w-full">
                     {['ALL', 'Compulsory', 'Sciences', 'Commercial', 'Arts', 'General'].map(
                       (cat) => (
                         <button
@@ -1338,7 +1338,7 @@ export default function ExamSetup({
         </div>
 
         {/* Sticky Configuration Summary Sidebar */}
-        <aside className="lg:col-span-4 lg:sticky lg:top-6 space-y-4">
+        <aside className="lg:col-span-4 lg:sticky lg:top-6 space-y-4 min-w-0 w-full">
           <div className="liquid-glass-elevated text-zinc-950 dark:text-white rounded-3xl p-6 sm:p-7 space-y-6 relative overflow-hidden">
             <div className="absolute -top-24 -right-24 w-56 h-56 rounded-full bg-emerald-50 dark:bg-emerald-500/12 blur-3xl pointer-events-none" />
             <div className="pb-4 border-b border-zinc-200 dark:border-white/10 relative z-10">

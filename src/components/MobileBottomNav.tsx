@@ -138,13 +138,19 @@ export default function MobileBottomNav({
 
   useEffect(() => {
     if (!moreOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMoreOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [moreOpen]);
 
   // Close bottom sheet cleanly when tab changes externally
@@ -287,7 +293,7 @@ export default function MobileBottomNav({
           />
 
           {/* Bottom Sheet Panel */}
-          <div className="relative z-10 w-full max-w-lg np-sheet-surface rounded-t-3xl max-h-[86vh] flex flex-col overflow-hidden animate-sheet-up">
+          <div className="relative z-10 w-full max-w-lg np-sheet-surface rounded-t-3xl max-h-[85dvh] flex flex-col overflow-hidden animate-sheet-up">
             {/* Drag Handle */}
             <div className="pt-3 pb-1.5 flex justify-center shrink-0">
               <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-white/20" />
@@ -340,7 +346,7 @@ export default function MobileBottomNav({
             </div>
 
             {/* Scrollable Sheet Content */}
-            <div className="overflow-y-auto px-4 pt-4 pb-safe-3 space-y-4">
+            <div className="overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] px-4 pt-4 pb-safe-3 space-y-4">
               {/* Navigation Grid */}
               <div className="grid grid-cols-2 gap-2.5">
                 {MORE_DESTINATIONS.map((item) => {

@@ -929,8 +929,8 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Top Personalised Welcome & Quick Mock Launch Banner */}
-        {activeNav !== 'subscription' && (
+        {/* Top Personalised Welcome & Quick Mock Launch Banner — Home / Dashboard tab only */}
+        {activeNav === 'dashboard' && (
         <section className="liquid-glass-elevated text-zinc-950 dark:text-white rounded-3xl p-5 sm:p-7 lg:p-8 relative overflow-hidden">
           <div
             className="pointer-events-none absolute -top-24 -right-20 w-80 h-80 rounded-full bg-emerald-500/[0.06] dark:bg-emerald-500/[0.12] blur-3xl"
@@ -2271,23 +2271,23 @@ export default function Dashboard() {
             const activeSubjectData = classSubjectsMap[activeSubjectKey];
 
             return (
-              <div className="space-y-6">
-                <div className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+              <div className="space-y-6 min-w-0 w-full">
+                <div className="liquid-glass rounded-3xl p-4 sm:p-6 space-y-4 min-w-0 w-full">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                         Curriculum Navigation • Class → Subject → Topics
                       </span>
-                      <h2 className="text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5">
+                      <h2 className="text-lg sm:text-xl font-extrabold text-zinc-950 dark:text-white mt-0.5 leading-snug">
                         Select Academic Class Level (JSS 1 – SS 3)
                       </h2>
                     </div>
-                    <span className="liquid-pill px-3.5 py-1.5 rounded-xl text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">
+                    <span className="liquid-pill px-3 py-1.5 rounded-xl text-emerald-700 dark:text-emerald-300 text-xs font-extrabold shrink-0">
                       {curriculumClass} • {subjectEntries.length} Subjects
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-4 w-full min-w-0">
                     {CLASS_LEVEL_METADATA.map((cls) => {
                       const isSelected = cls.id === curriculumClass;
                       const count = Object.keys(
@@ -2305,16 +2305,16 @@ export default function Dashboard() {
                               )[0] || '';
                             setBrowsedSubject(firstSub);
                           }}
-                          className={`p-3 rounded-2xl border text-left transition-all ${
+                          className={`min-w-0 w-full p-3 sm:p-4 rounded-2xl border text-left transition-all active:scale-[0.98] ${
                             isSelected
                               ? 'border-emerald-300 dark:border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/15 text-zinc-950 dark:text-white shadow-emerald-glow'
                               : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] hover:border-zinc-300 dark:hover:border-white/25 text-zinc-800 dark:text-zinc-200'
                           }`}
                         >
-                          <span className="text-sm font-extrabold text-zinc-950 dark:text-white block">
+                          <span className="text-sm font-extrabold text-zinc-950 dark:text-white block leading-tight break-words">
                             {cls.label}
                           </span>
-                          <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
+                          <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 block truncate mt-0.5">
                             {count} Subjects
                           </span>
                         </button>
@@ -2323,18 +2323,18 @@ export default function Dashboard() {
                   </div>
                 </div>
 
-                <div className="grid lg:grid-cols-12 gap-6 items-start">
-                  <div className="lg:col-span-5 liquid-glass rounded-3xl p-5 space-y-3">
+                <div className="grid lg:grid-cols-12 gap-6 items-start min-w-0 w-full">
+                  <div className="lg:col-span-5 liquid-glass rounded-3xl p-4 sm:p-5 space-y-3 min-w-0 w-full">
                     <div className="flex items-center justify-between pb-2.5 border-b border-zinc-200 dark:border-white/10">
                       <h3 className="text-sm font-extrabold text-zinc-950 dark:text-white uppercase tracking-wider">
                         {curriculumClass} Subjects ({subjectEntries.length})
                       </h3>
                       <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
-                        Click to view topics
+                        Tap to view topics
                       </span>
                     </div>
 
-                    <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+                    <div className="space-y-2 md:max-h-[520px] md:overflow-y-auto md:pr-1">
                       {subjectEntries.map(([subjectName, syllabus]) => {
                         const isCurrent = subjectName === activeSubjectKey;
                         return (
@@ -2377,11 +2377,11 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  <div className="lg:col-span-7 liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
+                  <div className="lg:col-span-7 liquid-glass rounded-3xl p-4 sm:p-6 space-y-5 min-w-0 w-full">
                     {activeSubjectData && (
                       <>
                         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-white/10">
-                          <div>
+                          <div className="min-w-0">
                             <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                               {curriculumClass} → {activeSubjectKey} →{' '}
                               {activeSubjectData.topics.length} Topics
@@ -2405,7 +2405,7 @@ export default function Dashboard() {
                           </Link>
                         </div>
 
-                        <div className="grid sm:grid-cols-2 gap-3 max-h-[430px] overflow-y-auto pr-1">
+                        <div className="grid sm:grid-cols-2 gap-3 md:max-h-[430px] md:overflow-y-auto md:pr-1">
                           {activeSubjectData.topics.map(
                             (topic: string, idx: number) => (
                               <div
@@ -2749,11 +2749,11 @@ export default function Dashboard() {
                 </select>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 min-w-0 w-full">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   3. Class Level (JSS 1 – SS 3)
                 </label>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 w-full min-w-0">
                   {CLASS_LEVEL_METADATA.map((cls) => {
                     const isSelected = editClass === cls.id;
                     return (
@@ -2776,7 +2776,7 @@ export default function Dashboard() {
                             getDefaultSubjectsForDepartment(cls.id, nextDept)
                           );
                         }}
-                        className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold transition-all ${
+                        className={`min-w-0 w-full py-2.5 px-3 rounded-xl border text-xs font-extrabold transition-all active:scale-[0.98] ${
                           isSelected
                             ? 'bg-emerald-50 dark:bg-emerald-500/25 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-cobalt-glow'
                             : 'bg-zinc-50 dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/25 hover:text-zinc-950 dark:hover:text-white'

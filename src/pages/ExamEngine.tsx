@@ -1438,7 +1438,7 @@ export default function ExamEngine() {
   }, []);
 
   return (
-    <div className="min-h-screen liquid-canvas text-zinc-950 dark:text-white flex flex-col">
+    <div className="min-h-[100dvh] liquid-canvas text-zinc-950 dark:text-white flex flex-col">
       {stage === 'active' && !isPreparingPaper && (
         <ExamHeader
           currentSubject={
@@ -1610,8 +1610,8 @@ export default function ExamEngine() {
           )}
 
         {!isPreparingPaper && stage === 'active' && currentQuestion && (
-          <div className="grid lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-8 space-y-4">
+          <div className="grid lg:grid-cols-12 gap-6 items-start min-w-0 w-full">
+            <div className="lg:col-span-8 space-y-4 min-w-0 w-full">
               {offlineFallbackNotice && (
                 <div
                   role="status"
@@ -1844,7 +1844,7 @@ export default function ExamEngine() {
               )}
             </div>
 
-            <div className="lg:col-span-4">
+            <div className="lg:col-span-4 min-w-0 w-full">
               <QuestionPalette
                 questions={sessionQuestions}
                 currentIndex={currentIndex}

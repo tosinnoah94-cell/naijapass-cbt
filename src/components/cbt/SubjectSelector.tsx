@@ -47,7 +47,7 @@ export default function SubjectSelector({
   }, [subjects, activeCategory, searchQuery]);
 
   return (
-    <section className="liquid-glass rounded-3xl p-6 sm:p-7 space-y-5">
+    <section className="liquid-glass rounded-3xl p-4 sm:p-7 space-y-5 min-w-0 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-white/10">
         <div>
           <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
@@ -80,8 +80,8 @@ export default function SubjectSelector({
       </div>
 
       {/* Search & Department Filter Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0 w-full">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar min-w-0 w-full max-w-full">
           {categories.map((cat) => (
             <button
               key={cat}
@@ -111,7 +111,7 @@ export default function SubjectSelector({
       </div>
 
       {/* Dynamic Subject Grid */}
-      <div className="grid sm:grid-cols-2 gap-3.5 max-h-[520px] overflow-y-auto pr-1">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 md:max-h-[520px] md:overflow-y-auto md:pr-1 min-w-0 w-full">
         {filteredSubjects.map((sub) => {
           const isSelected = selectedSubjects.includes(sub.id);
           return (
@@ -120,7 +120,7 @@ export default function SubjectSelector({
               type="button"
               onClick={() => onToggleSubject(sub.id)}
               aria-pressed={isSelected}
-              className={`p-4 rounded-2xl border text-left transition-all flex flex-col justify-between space-y-3 ${
+              className={`min-w-0 w-full p-3.5 sm:p-4 rounded-2xl border text-left transition-all active:scale-[0.98] flex flex-col justify-between space-y-3 ${
                 isSelected
                   ? 'border-emerald-600 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-500/[0.14] shadow-glow-emerald'
                   : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-100/70 dark:hover:bg-white/[0.07]'

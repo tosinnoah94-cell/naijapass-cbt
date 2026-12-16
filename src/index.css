@@ -66,18 +66,24 @@
     --np-scrollbar-thumb-hover: rgba(82, 82, 91, 0.55);
   }
 
+  html,
+  body {
+    min-height: 100%;
+    height: auto;
+    overflow-y: auto;
+    overflow-x: clip;
+    -webkit-overflow-scrolling: touch;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   html {
     scroll-behavior: smooth;
     scroll-padding-top: 5.5rem;
     background-color: var(--np-canvas);
     color: var(--np-text-primary);
-    overflow-x: hidden;
-    overscroll-behavior-y: contain;
-    -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    min-height: 100vh;
     min-height: 100dvh;
     background-color: var(--np-canvas);
     background-image: radial-gradient(
@@ -85,12 +91,14 @@
       rgba(16, 185, 129, 0.10),
       transparent 64%
     );
-    background-attachment: fixed;
     color: var(--np-text-primary);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    overflow-x: hidden;
-    overscroll-behavior-y: contain;
-    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (min-width: 768px) {
+    body {
+      background-attachment: fixed;
+    }
   }
 
   button,

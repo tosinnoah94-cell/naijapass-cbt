@@ -207,7 +207,7 @@ export default function DashboardLayout({
   const subscriptionTier = student.subscriptionTier || 'free';
 
   return (
-    <div className="min-h-screen liquid-canvas text-zinc-950 dark:text-white flex">
+    <div className="min-h-[100dvh] liquid-canvas text-zinc-950 dark:text-white flex">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={onSelectTab}
@@ -684,7 +684,7 @@ export default function DashboardLayout({
           </div>
         )}
 
-        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-24 md:pb-8 max-w-7xl w-full mx-auto min-w-0">
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-28 md:pb-8 max-w-7xl w-full mx-auto min-w-0">
           {children}
         </main>
       </div>
