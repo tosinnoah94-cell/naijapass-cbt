@@ -13,6 +13,11 @@ import {
   UploadedStudyFile,
 } from '../types';
 import { storageService } from './storageService';
+import {
+  formatFriendlyAiError,
+  FRIENDLY_AI_BUSY_MESSAGE,
+  FRIENDLY_AI_TIMEOUT_MESSAGE,
+} from '../utils/aiErrorFormatting';
 
 async function postStudyApi<T>(
   endpoint: string,
@@ -31,10 +36,11 @@ async function postStudyApi<T>(
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
+      if (response.status === 503) {
+        throw new Error(FRIENDLY_AI_BUSY_MESSAGE);
+      }
       if (response.status === 504 || response.status === 408) {
-        throw new Error(
-          'The AI Teacher took a little too long reading that image. Please tap Generate again or upload a tighter crop of the notes.'
-        );
+        throw new Error(FRIENDLY_AI_TIMEOUT_MESSAGE);
       }
       if (response.status === 413) {
         throw new Error(
@@ -48,7 +54,11 @@ async function postStudyApi<T>(
       }
       if (!response.ok) {
         throw new Error(
-          `Study server returned HTTP ${response.status} instead of JSON. Please refresh or restart the preview server.`
+          formatFriendlyAiError(rawText, {
+            statusCode: response.status,
+            fallbackMessage:
+              'AI Teacher is temporarily unavailable — please tap Retry in a few seconds.',
+          })
         );
       }
       throw new Error(
@@ -57,10 +67,12 @@ async function postStudyApi<T>(
     }
   }
 
+  if (response.status === 503) {
+    throw new Error(FRIENDLY_AI_BUSY_MESSAGE);
+  }
+
   if (response.status === 504 || response.status === 408) {
-    throw new Error(
-      'The AI Teacher took a little too long reading that image. Please tap Generate again or upload a tighter crop of the notes.'
-    );
+    throw new Error(FRIENDLY_AI_TIMEOUT_MESSAGE);
   }
 
   if (response.status === 429) {
@@ -68,10 +80,13 @@ async function postStudyApi<T>(
       parsed && typeof parsed.retryAfterSeconds === 'number'
         ? Math.max(1, Math.ceil(parsed.retryAfterSeconds))
         : Number(response.headers.get('Retry-After') || '0');
-    const baseMsg =
-      parsed && typeof parsed.error === 'string' && parsed.error.trim()
-        ? parsed.error.trim()
-        : 'Too many requests. Please wait a moment before trying again.';
+    const baseMsg = formatFriendlyAiError(
+      parsed && typeof parsed.error === 'string' ? parsed.error : '',
+      {
+        fallbackMessage:
+          'Too many requests. Please wait a moment before trying again.',
+      }
+    );
     if (retrySeconds > 0) {
       const waitLabel =
         retrySeconds >= 60
@@ -85,11 +100,15 @@ async function postStudyApi<T>(
   }
 
   if (!response.ok) {
-    const serverErr =
-      parsed && typeof parsed.error === 'string'
-        ? parsed.error
-        : `Request to ${endpoint} failed with status ${response.status}.`;
-    throw new Error(serverErr);
+    const cleanErr = formatFriendlyAiError(
+      parsed?.error ?? parsed ?? rawText,
+      {
+        statusCode: response.status,
+        fallbackMessage:
+          'AI Teacher could not complete this request right now. Please tap Retry in a few seconds.',
+      }
+    );
+    throw new Error(cleanErr);
   }
 
   if (!parsed) {

@@ -29,6 +29,7 @@ import {
 import { storageService } from '../services/storageService';
 import MathText from './MathText';
 import BackButton from './BackButton';
+import { formatFriendlyAiError } from '../utils/aiErrorFormatting';
 
 interface MistakeBankPanelProps {
   onOpenInStudyAssistant: (context: StudyAssistantContext) => void;
@@ -112,10 +113,10 @@ export default function MistakeBankPanel({
       setAiExplanations((prev) => ({ ...prev, [id]: result }));
       setExpandedExplainIds((prev) => ({ ...prev, [id]: true }));
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Could not generate Gemini Teacher Breakdown. Please try again.';
+      const msg = formatFriendlyAiError(err, {
+        fallbackMessage:
+          'AI Teacher is busy right now — tap Retry in a few seconds.',
+      });
       setExplainErrors((prev) => ({ ...prev, [id]: msg }));
     } finally {
       setLoadingExplainIds((prev) => ({ ...prev, [id]: false }));

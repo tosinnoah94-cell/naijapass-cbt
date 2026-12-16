@@ -1,7 +1,14 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { sanitizeLatexFields } from './latexSanitizer.js';
+import {
+  formatGeminiError,
+  GEMINI_PRIMARY_MODEL,
+  generateWithFallback,
+} from './geminiFallback.js';
 
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export { formatGeminiError };
+
+const GEMINI_MODEL = GEMINI_PRIMARY_MODEL;
 
 let cachedClient: GoogleGenAI | null = null;
 let cachedKey = '';
@@ -50,70 +57,6 @@ function parseJsonResponse<T>(rawText: string | undefined): T {
       'Gemini returned an unreadable response format. Please retry.'
     );
   }
-}
-
-async function generateWithRetry<T>(
-  operation: () => Promise<T>,
-  maxAttempts = 3
-): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      return await operation();
-    } catch (err: unknown) {
-      lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      const isTransient =
-        /\b(429|500|502|503|504|UNAVAILABLE|DEADLINE_EXCEEDED|fetch failed|ECONNRESET)\b/i.test(
-          msg
-        );
-      if (!isTransient || attempt === maxAttempts) {
-        throw err;
-      }
-      const delayMs = 600 * Math.pow(2, attempt - 1);
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-    }
-  }
-  throw lastError;
-}
-
-export function formatGeminiError(err: unknown): {
-  status: number;
-  message: string;
-} {
-  const raw = err instanceof Error ? err.message : String(err);
-
-  if (/GEMINI_API_KEY is not configured/i.test(raw)) {
-    return {
-      status: 500,
-      message:
-        'Gemini API key is not configured. Open Settings > Secrets to attach your GEMINI_API_KEY.',
-    };
-  }
-  if (/API_KEY_INVALID|PERMISSION_DENIED|\b403\b/i.test(raw)) {
-    return {
-      status: 403,
-      message:
-        'Your Gemini API key was rejected (403/API_KEY_INVALID). Please check or select a valid key in Settings > Secrets.',
-    };
-  }
-  if (/RESOURCE_EXHAUSTED|\b429\b/i.test(raw)) {
-    return {
-      status: 429,
-      message:
-        'Gemini quota temporarily reached (429). Please wait a moment and try again, or attach a billing-enabled API key in Settings > Secrets.',
-    };
-  }
-  if (/NOT_FOUND|\b404\b/i.test(raw)) {
-    return {
-      status: 404,
-      message: `Requested Gemini model (${GEMINI_MODEL}) was not found. ${raw}`,
-    };
-  }
-  return {
-    status: 500,
-    message: raw || 'Unexpected error communicating with Gemini.',
-  };
 }
 
 function sampleDocumentText(fullText: string, maxChars = 28000): string {
@@ -281,9 +224,8 @@ export async function generateLearningHierarchy(
   const excerpt = sampleDocumentText(payload.fullText, 30000);
   const pageHint = payload.pageCount ? ` (${payload.pageCount} pages)` : '';
 
-  const response = await generateWithRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL,
+  const response = await generateWithFallback(ai, {
+    model: GEMINI_MODEL,
       contents: [
         `Document Title: ${payload.documentTitle}${pageHint}`,
         '',
@@ -455,10 +397,9 @@ export async function generateLearningHierarchy(
                 'Optional list of formula variable labels or fragments ignored from the raw text.',
             },
           },
-        },
       },
-    })
-  );
+    },
+  });
 
   const parsed = parseJsonResponse<GeminiHierarchyRaw>(response.text);
   const validCategories = new Set([
@@ -851,9 +792,8 @@ export async function generateTeacherLecture(
     };
   }
 
-  const response = await generateWithRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL,
+  const response = await generateWithFallback(ai, {
+    model: GEMINI_MODEL,
       contents: [
         `Subject: ${payload.subject}`,
         `Target Scope: ${scopeLabel}`,
@@ -891,10 +831,9 @@ export async function generateTeacherLecture(
           type: Type.OBJECT,
           required: lectureRequired,
           properties: lectureProperties,
-        },
       },
-    })
-  );
+    },
+  });
 
   const parsed = sanitizeLatexFields(
     parseJsonResponse<GeminiLectureRaw>(response.text)
@@ -954,9 +893,8 @@ export async function generateLessonDeepDive(
     ? `Student's Specific Question: "${payload.studentQuestion.trim()}"`
     : 'The student asked you to explain this topic even more deeply from first principles and walk through another brand-new worked example with a fresh angle or slightly richer exam twist.';
 
-  const response = await generateWithRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL,
+  const response = await generateWithFallback(ai, {
+    model: GEMINI_MODEL,
       contents: [
         `Subject: ${payload.subject} (${payload.classLevel || 'SS3'})`,
         `Lesson Focus: ${focusLabel}`,
@@ -988,10 +926,9 @@ export async function generateLessonDeepDive(
             },
             newWorkedExample: WORKED_EXAMPLE_SCHEMA,
           },
-        },
       },
-    })
-  );
+    },
+  });
 
   return sanitizeLatexFields(parseJsonResponse<GeminiDeepDiveRaw>(response.text));
 }
@@ -1029,9 +966,8 @@ export async function generateActiveRecallFlashcards(
       ].join('\n')
     : `Generate flashcards for Nigerian ${payload.classLevel || 'SS3'} ${payload.subject} — ${payload.topicTitle || payload.subject}.`;
 
-  const response = await generateWithRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL,
+  const response = await generateWithFallback(ai, {
+    model: GEMINI_MODEL,
       contents: [
         `Subject: ${payload.subject}`,
         `Target Scope: ${scopeLabel}`,
@@ -1064,10 +1000,9 @@ export async function generateActiveRecallFlashcards(
               },
             },
           },
-        },
       },
-    })
-  );
+    },
+  });
 
   const parsed = sanitizeLatexFields(
     parseJsonResponse<GeminiFlashcardsRaw>(response.text)
@@ -1114,9 +1049,8 @@ export async function generateCBTPracticeQuiz(
       ].join('\n')
     : `Generate WAEC/JAMB CBT objective questions for Nigerian ${payload.classLevel || 'SS3'} ${payload.subject} — ${payload.topicTitle || payload.subject}.`;
 
-  const response = await generateWithRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL,
+  const response = await generateWithFallback(ai, {
+    model: GEMINI_MODEL,
       contents: [
         `Subject: ${payload.subject}`,
         `Target Scope: ${scopeLabel}`,
@@ -1173,10 +1107,9 @@ export async function generateCBTPracticeQuiz(
               },
             },
           },
-        },
       },
-    })
-  );
+    },
+  });
 
   const parsed = sanitizeLatexFields(
     parseJsonResponse<GeminiQuizRaw>(response.text)
@@ -1254,23 +1187,19 @@ export async function analyzeStudyImagesWithGemini(
     '- `masteryQuiz`: exactly 5 targeted WAEC/JAMB objective questions (options A–D, unambiguous `correctOption`, crisp 1–2 sentence explanation).',
   ].join('\n');
 
-  const response = await generateWithRetry(
-    () =>
-      ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: [
-          {
-            role: 'user',
-            parts: [...imageParts, { text: promptText }],
-          },
-        ],
-        config: {
-          temperature: 0.45,
-          maxOutputTokens: 3200,
-          ...(GEMINI_MODEL.includes('2.5')
-            ? { thinkingConfig: { thinkingBudget: 0 } }
-            : {}),
-          systemInstruction: [
+  const response = await generateWithFallback(ai, {
+    model: GEMINI_MODEL,
+    disableThinking: true,
+    contents: [
+      {
+        role: 'user',
+        parts: [...imageParts, { text: promptText }],
+      },
+    ],
+    config: {
+      temperature: 0.45,
+      maxOutputTokens: 3200,
+      systemInstruction: [
             'You are a sharp, engaging Nigerian WAEC/NECO/JAMB master lecturer turning photos of a student’s notes, textbook, or screenshots into a clear, fast-loading interactive lesson.',
             '',
             'STRICT RULES:',
@@ -1420,12 +1349,10 @@ export async function analyzeStudyImagesWithGemini(
                 },
               },
             },
-          },
         },
       },
-    }),
-    2
-  );
+    },
+  });
 
   const parsed = sanitizeLatexFields(
     parseJsonResponse<GeminiImageLectureRaw>(response.text)

@@ -25,6 +25,11 @@ import {
 import { isValidClassLevel } from './src/data/curriculumData.js';
 import type { CBTOptionKey } from './src/types/index.js';
 import { sanitizeLatexFields } from './server/latexSanitizer.js';
+export {
+  generateWithFallback,
+  GEMINI_PRIMARY_MODEL,
+  GEMINI_FALLBACK_MODELS,
+} from './server/geminiFallback.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';

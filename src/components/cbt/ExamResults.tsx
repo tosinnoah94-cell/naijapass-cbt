@@ -50,6 +50,7 @@ import FeedbackModal, {
 import ShareScoreCardModal from '../ShareScoreCardModal';
 import BackButton from '../BackButton';
 import type { ScoreCardData } from '../../utils/scoreCardCanvas';
+import { formatFriendlyAiError } from '../../utils/aiErrorFormatting';
 
 export interface AdaptiveDrillLaunchSpec {
   type: AdaptiveDrillType;
@@ -215,10 +216,10 @@ export default function ExamResults({
       });
       setAiExplanations((prev) => ({ ...prev, [q.id]: result }));
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Could not generate Gemini Teacher explanation.';
+      const msg = formatFriendlyAiError(err, {
+        fallbackMessage:
+          'AI Teacher is busy right now — tap Retry in a few seconds.',
+      });
       setExplainErrors((prev) => ({ ...prev, [q.id]: msg }));
     } finally {
       setLoadingExplainIds((prev) => ({ ...prev, [q.id]: false }));

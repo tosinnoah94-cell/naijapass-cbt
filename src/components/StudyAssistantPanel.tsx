@@ -75,6 +75,7 @@ import {
   MAX_STUDY_IMAGES,
   type CompressedStudyImage,
 } from '../utils/imageCompression';
+import { formatFriendlyAiError } from '../utils/aiErrorFormatting';
 
 interface StudyAssistantPanelProps {
   initialContext?: StudyAssistantContext | null;
@@ -1869,7 +1870,9 @@ export default function StudyAssistantPanel({
             <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-700 dark:text-red-400" />
             <div className="space-y-1 text-xs">
               <p className="font-extrabold text-red-700 dark:text-red-400">Action Required</p>
-              <p className="leading-relaxed text-red-700 dark:text-red-300">{errorMessage}</p>
+              <p className="leading-relaxed text-red-700 dark:text-red-300">
+                {formatFriendlyAiError(errorMessage)}
+              </p>
             </div>
           </div>
           {activeFile && diagnostics?.passed && !hierarchy && (

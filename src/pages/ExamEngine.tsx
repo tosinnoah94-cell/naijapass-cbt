@@ -63,6 +63,7 @@ import SubmitModal from '../components/cbt/SubmitModal';
 import ExamResults, {
   type AdaptiveDrillLaunchSpec,
 } from '../components/cbt/ExamResults';
+import { formatFriendlyAiError } from '../utils/aiErrorFormatting';
 import SkeletonLoader from '../components/SkeletonLoader';
 import MathText from '../components/MathText';
 import BackButton from '../components/BackButton';
@@ -1217,9 +1218,10 @@ export default function ExamEngine() {
       }));
     } catch (err: unknown) {
       setExplainError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to load Gemini Teacher explanation right now.'
+        formatFriendlyAiError(err, {
+          fallbackMessage:
+            'AI Teacher is busy right now — tap Retry in a few seconds.',
+        })
       );
     } finally {
       setExplainingQuestionId(null);

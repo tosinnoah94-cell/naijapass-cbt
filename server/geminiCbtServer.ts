@@ -11,8 +11,12 @@ import type {
   QuestionDifficulty,
 } from '../src/types/index.js';
 import { sanitizeLatexFields } from './latexSanitizer.js';
+import {
+  GEMINI_PRIMARY_MODEL,
+  generateWithFallback,
+} from './geminiFallback.js';
 
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_MODEL = GEMINI_PRIMARY_MODEL;
 const OPTION_KEYS: CBTOptionKey[] = ['A', 'B', 'C', 'D'];
 const MAX_QUESTIONS_PER_GEMINI_CALL = 12;
 const MAX_TOTAL_AI_QUESTIONS_PER_REQUEST = 48;
@@ -63,31 +67,6 @@ function parseJsonResponse<T>(rawText: string | undefined): T {
     }
     throw new Error('Gemini returned malformed JSON for CBT questions.');
   }
-}
-
-async function generateWithRetry<T>(
-  operation: () => Promise<T>,
-  maxAttempts = 3
-): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      return await operation();
-    } catch (err: unknown) {
-      lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      const isTransient =
-        /\b(429|500|502|503|504|UNAVAILABLE|DEADLINE_EXCEEDED|fetch failed|ECONNRESET)\b/i.test(
-          msg
-        );
-      if (!isTransient || attempt === maxAttempts) {
-        throw err;
-      }
-      const delayMs = 600 * Math.pow(2, attempt - 1);
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-    }
-  }
-  throw lastError;
 }
 
 export interface DifficultyMix {
@@ -470,18 +449,16 @@ ${excludeBlock}
 Return valid JSON matching the schema with exactly ${count} high-quality questions.`;
 
   const ai = getGeminiClient();
-  const response = await generateWithRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: userPrompt,
-      config: {
-        systemInstruction,
-        temperature: 0.8,
-        responseMimeType: 'application/json',
-        responseSchema: CBT_BATCH_SCHEMA,
-      },
-    })
-  );
+  const response = await generateWithFallback(ai, {
+    model: GEMINI_MODEL,
+    contents: userPrompt,
+    config: {
+      systemInstruction,
+      temperature: 0.8,
+      responseMimeType: 'application/json',
+      responseSchema: CBT_BATCH_SCHEMA,
+    },
+  });
 
   const parsed = parseJsonResponse<RawGeminiCbtBatchResponse>(response.text);
   const rawQuestions = Array.isArray(parsed.questions) ? parsed.questions : [];
@@ -829,18 +806,16 @@ STUDENT STATUS: ${studentContext}
 Provide the structured step-by-step teacher explanation in JSON.`;
 
   const ai = getGeminiClient();
-  const response = await generateWithRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: userPrompt,
-      config: {
-        systemInstruction,
-        temperature: 0.45,
-        responseMimeType: 'application/json',
-        responseSchema: EXPLAIN_QUESTION_SCHEMA,
-      },
-    })
-  );
+  const response = await generateWithFallback(ai, {
+    model: GEMINI_MODEL,
+    contents: userPrompt,
+    config: {
+      systemInstruction,
+      temperature: 0.45,
+      responseMimeType: 'application/json',
+      responseSchema: EXPLAIN_QUESTION_SCHEMA,
+    },
+  });
 
   const parsed = parseJsonResponse<{
     explanation?: string;
@@ -864,7 +839,7 @@ Provide the structured step-by-step teacher explanation in JSON.`;
 
   return {
     ...sanitized,
-    model: GEMINI_MODEL,
+    model: response.usedModel || GEMINI_MODEL,
   };
 }
 

@@ -9,6 +9,10 @@ import {
 } from '../types';
 import { getQuestionsForConfiguration } from '../data/cbtQuestions';
 import { storageService } from './storageService';
+import {
+  formatFriendlyAiError,
+  FRIENDLY_AI_BUSY_MESSAGE,
+} from '../utils/aiErrorFormatting';
 
 const OPTION_KEYS: CBTOptionKey[] = ['A', 'B', 'C', 'D'];
 const CLIENT_AI_BATCH_LIMIT = 36;
@@ -265,13 +269,24 @@ async function callCbtGenerateEndpoint(
       try {
         parsed = JSON.parse(rawText) as Record<string, unknown>;
       } catch {
+        if (response.status === 503) {
+          throw new Error(FRIENDLY_AI_BUSY_MESSAGE);
+        }
         if (response.status === 429) {
           throw new Error(formatRateLimitMessage(response, null));
         }
         throw new Error(
-          `CBT generator returned non-JSON response (HTTP ${response.status}).`
+          formatFriendlyAiError(rawText, {
+            statusCode: response.status,
+            fallbackMessage:
+              'AI Teacher is busy right now — tap Retry in a few seconds.',
+          })
         );
       }
+    }
+
+    if (response.status === 503) {
+      throw new Error(FRIENDLY_AI_BUSY_MESSAGE);
     }
 
     if (response.status === 429) {
@@ -279,11 +294,13 @@ async function callCbtGenerateEndpoint(
     }
 
     if (!response.ok) {
-      const serverMsg =
-        parsed && typeof parsed.error === 'string'
-          ? parsed.error
-          : `CBT generator failed with HTTP ${response.status}.`;
-      throw new Error(serverMsg);
+      throw new Error(
+        formatFriendlyAiError(parsed?.error ?? parsed ?? rawText, {
+          statusCode: response.status,
+          fallbackMessage:
+            'AI Teacher is busy right now — tap Retry in a few seconds.',
+        })
+      );
     }
 
     if (!parsed || !Array.isArray(parsed.questions)) {
@@ -639,13 +656,23 @@ export async function explainQuestionWithGeminiTeacher(params: {
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
+      if (response.status === 503) {
+        throw new Error(FRIENDLY_AI_BUSY_MESSAGE);
+      }
       if (response.status === 429) {
         throw new Error(formatRateLimitMessage(response, null));
       }
       throw new Error(
-        `Explanation server returned a non-JSON response (HTTP ${response.status}).`
+        formatFriendlyAiError(rawText, {
+          statusCode: response.status,
+          fallbackMessage: FRIENDLY_AI_BUSY_MESSAGE,
+        })
       );
     }
+  }
+
+  if (response.status === 503) {
+    throw new Error(FRIENDLY_AI_BUSY_MESSAGE);
   }
 
   if (response.status === 429) {
@@ -653,11 +680,12 @@ export async function explainQuestionWithGeminiTeacher(params: {
   }
 
   if (!response.ok) {
-    const errMsg =
-      parsed && typeof parsed.error === 'string'
-        ? parsed.error
-        : `Gemini Teacher explanation failed (HTTP ${response.status}).`;
-    throw new Error(errMsg);
+    throw new Error(
+      formatFriendlyAiError(parsed?.error ?? parsed ?? rawText, {
+        statusCode: response.status,
+        fallbackMessage: FRIENDLY_AI_BUSY_MESSAGE,
+      })
+    );
   }
 
   if (!parsed || typeof parsed.explanation !== 'string') {
