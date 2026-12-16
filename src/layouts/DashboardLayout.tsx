@@ -189,7 +189,7 @@ export default function DashboardLayout({
     await retrySync();
   };
 
-  const subscriptionTier = student.subscriptionTier || 'beta';
+  const subscriptionTier = student.subscriptionTier || 'free';
 
   return (
     <div className="min-h-screen liquid-canvas text-zinc-950 dark:text-white flex">

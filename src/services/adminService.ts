@@ -18,6 +18,7 @@ export interface AdminOverviewStats {
 
 export interface AdminUserRecord {
   id: string;
+  user_id: string;
   fullName: string;
   email: string;
   classLevel: string;
@@ -198,23 +199,27 @@ export async function fetchAdminUsers(): Promise<{
     }
 
     const rows = Array.isArray(response.data) ? response.data : [];
-    const items: AdminUserRecord[] = rows.map((rawRow) => {
-      const r = (rawRow || {}) as Record<string, unknown>;
-      return {
-        id: toSafeString(r.user_id ?? r.id),
-        fullName: toSafeString(r.full_name ?? r.name, 'Student'),
-        email: toSafeString(r.email),
-        classLevel: toSafeString(r.class_level, '—'),
-        department: toSafeString(r.department),
-        examsCount: toSafeNumber(
-          r.exams_count ?? r.total_exams ?? r.exam_count
-        ),
-        subscriptionTier: normalizeSubscriptionTier(r.subscription_tier),
-        subscriptionPlan: toNullableString(r.subscription_plan),
-        subscriptionExpiresAt: toNullableString(r.subscription_expires_at),
-        createdAt: toNullableString(r.created_at ?? r.joined_at),
-      };
-    });
+    const items: AdminUserRecord[] = rows
+      .map((rawRow) => {
+        const r = (rawRow || {}) as Record<string, unknown>;
+        const resolvedUserId = toSafeString(r.user_id ?? r.id);
+        return {
+          id: resolvedUserId,
+          user_id: resolvedUserId,
+          fullName: toSafeString(r.full_name ?? r.name, 'Student'),
+          email: toSafeString(r.email),
+          classLevel: toSafeString(r.class_level, '—'),
+          department: toSafeString(r.department),
+          examsCount: toSafeNumber(
+            r.exams_count ?? r.total_exams ?? r.exam_count
+          ),
+          subscriptionTier: normalizeSubscriptionTier(r.subscription_tier),
+          subscriptionPlan: toNullableString(r.subscription_plan),
+          subscriptionExpiresAt: toNullableString(r.subscription_expires_at),
+          createdAt: toNullableString(r.created_at ?? r.joined_at),
+        };
+      })
+      .filter((item) => item.user_id.length > 0);
 
     return { items, error: null };
   } catch (err) {
@@ -236,20 +241,34 @@ export async function updateAdminUserTier(params: {
     return { ok: false, error: 'Supabase is not configured.' };
   }
 
+  const cleanUserId = params.userId.trim();
+  if (!cleanUserId) {
+    return { ok: false, error: 'Missing target student user ID.' };
+  }
+
   try {
-    const rpcPayload: Record<string, unknown> = {
-      p_user_id: params.userId,
+    const isFree = params.tier === 'free';
+    const isBeta = params.tier === 'beta';
+    const safeDays =
+      isFree || isBeta
+        ? 0
+        : Math.max(0, Math.round(Number.isFinite(params.days) ? params.days : 0));
+    const safeAmountNgn =
+      isFree || isBeta
+        ? 0
+        : typeof params.amountNgn === 'number' &&
+          Number.isFinite(params.amountNgn) &&
+          params.amountNgn > 0
+        ? Math.round(params.amountNgn)
+        : 0;
+
+    const rpcPayload = {
+      p_user_id: cleanUserId,
       p_tier: params.tier,
-      p_plan: params.plan,
-      p_days: params.days,
+      p_plan: isFree ? 'free' : params.plan,
+      p_days: safeDays,
+      p_amount_ngn: safeAmountNgn,
     };
-    if (
-      typeof params.amountNgn === 'number' &&
-      Number.isFinite(params.amountNgn) &&
-      params.amountNgn >= 0
-    ) {
-      rpcPayload.p_amount_ngn = Math.round(params.amountNgn);
-    }
 
     const { response, sessionExpired, offline } = await executeWithJwtRetry(() =>
       supabase.rpc('admin_update_user_tier', rpcPayload)

@@ -258,6 +258,8 @@ function syncProfileToLocalStorage(remote: SupabaseStudentProfile): void {
   const studentName =
     (remote.full_name || '').trim() || localCurrent.studentName || 'Student';
 
+  const resolvedTier = normalizeSubscriptionTier(remote.subscription_tier);
+
   storageService.saveStudentProfile({
     studentName,
     classLevel,
@@ -266,11 +268,13 @@ function syncProfileToLocalStorage(remote: SupabaseStudentProfile): void {
     academicGoal,
     completedOnboarding: true,
     updatedAtIso: new Date().toISOString(),
-    subscriptionTier: normalizeSubscriptionTier(remote.subscription_tier),
+    subscriptionTier: resolvedTier,
     subscriptionPlan:
       typeof remote.subscription_plan === 'string' &&
       remote.subscription_plan.trim()
         ? remote.subscription_plan.trim()
+        : resolvedTier === 'free'
+        ? 'free'
         : null,
     subscriptionExpiresAt:
       typeof remote.subscription_expires_at === 'string' &&
@@ -297,7 +301,8 @@ function syncProfileToLocalStorage(remote: SupabaseStudentProfile): void {
 
 function buildFallbackProfileFromUser(
   authUser: User,
-  overrides?: ProfileUpdatePayload
+  overrides?: ProfileUpdatePayload,
+  isNewSignup = false
 ): SupabaseStudentProfile {
   const meta = (authUser.user_metadata || {}) as Record<string, unknown>;
   const local = storageService.getStudentProfile();
@@ -362,9 +367,18 @@ function buildFallbackProfileFromUser(
       overrides?.daily_goal_questions !== undefined
         ? overrides.daily_goal_questions
         : localGoal.dailyGoalQuestions,
-    subscription_tier: normalizeSubscriptionTier(local.subscriptionTier),
-    subscription_plan: local.subscriptionPlan ?? null,
-    subscription_expires_at: local.subscriptionExpiresAt ?? null,
+    subscription_tier: isNewSignup
+      ? 'free'
+      : normalizeSubscriptionTier(local.subscriptionTier),
+    subscription_plan: isNewSignup
+      ? 'free'
+      : local.subscriptionPlan ??
+        (normalizeSubscriptionTier(local.subscriptionTier) === 'free'
+          ? 'free'
+          : null),
+    subscription_expires_at: isNewSignup
+      ? null
+      : local.subscriptionExpiresAt ?? null,
   };
 }
 
@@ -591,7 +605,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         // First login or sign-up: upsert the student's profile row with exact schema columns
-        const seedRow = buildFallbackProfileFromUser(authUser, explicitSeed);
+        // Newly created accounts always default to 'free' (never 'beta')
+        const seedRow = buildFallbackProfileFromUser(
+          authUser,
+          explicitSeed,
+          true
+        );
         const baseUpsertPayload = {
           id: seedRow.id,
           full_name: seedRow.full_name,
@@ -607,6 +626,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           target_exam_date: seedRow.target_exam_date ?? null,
           daily_goal_questions: seedRow.daily_goal_questions ?? null,
         };
+        const newProfileUpsertPayload = {
+          ...extendedUpsertPayload,
+          subscription_tier: 'free' as SubscriptionTier,
+          subscription_plan: 'free',
+        };
 
         let {
           response: upsertRes,
@@ -615,10 +639,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } = await executeWithJwtRetry(() =>
           supabase
             .from('profiles')
-            .upsert(extendedUpsertPayload, { onConflict: 'id' })
+            .upsert(newProfileUpsertPayload, { onConflict: 'id' })
             .select(PROFILE_SELECT_EXTENDED)
             .single()
         );
+
+        // If RLS or schema blocks setting subscription columns directly, retry without them
+        if (
+          !upsertExpired &&
+          !upsertOffline &&
+          upsertRes?.error &&
+          !isMissingColumnError(upsertRes.error)
+        ) {
+          const retryWithoutTier = await executeWithJwtRetry(() =>
+            supabase
+              .from('profiles')
+              .upsert(extendedUpsertPayload, { onConflict: 'id' })
+              .select(PROFILE_SELECT_EXTENDED)
+              .single()
+          );
+          if (!retryWithoutTier.response?.error) {
+            upsertRes = retryWithoutTier.response;
+            upsertExpired = retryWithoutTier.sessionExpired;
+            upsertOffline = retryWithoutTier.offline;
+          }
+        }
 
         if (
           !upsertExpired &&
@@ -1121,6 +1166,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           academicGoal: targetExam,
           completedOnboarding: true,
           updatedAtIso: new Date().toISOString(),
+          subscriptionTier: 'free',
+          subscriptionPlan: 'free',
+          subscriptionExpiresAt: null,
         });
 
         return { error: null, requiresEmailConfirmation: true };
@@ -1475,12 +1523,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isAdmin) return false;
 
     const localProfile = storageService.getStudentProfile();
-    const tier: SubscriptionTier =
-      profile?.subscription_tier ?? localProfile.subscriptionTier ?? 'beta';
+    const tier: SubscriptionTier = normalizeSubscriptionTier(
+      profile ? profile.subscription_tier : localProfile.subscriptionTier
+    );
     if (tier !== 'pro') return false;
 
-    const expiresAt =
-      profile?.subscription_expires_at ?? localProfile.subscriptionExpiresAt;
+    const expiresAt = profile
+      ? profile.subscription_expires_at ?? null
+      : localProfile.subscriptionExpiresAt ?? null;
     if (!expiresAt || !expiresAt.trim()) return false;
 
     const expiryMs = Date.parse(expiresAt);
@@ -1549,10 +1599,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isAdmin) return;
     const localProfile = storageService.getStudentProfile();
-    const tier =
-      profile?.subscription_tier ?? localProfile.subscriptionTier ?? 'beta';
-    const expiresAt =
-      profile?.subscription_expires_at ?? localProfile.subscriptionExpiresAt;
+    const tier: SubscriptionTier = normalizeSubscriptionTier(
+      profile ? profile.subscription_tier : localProfile.subscriptionTier
+    );
+    const expiresAt = profile
+      ? profile.subscription_expires_at ?? null
+      : localProfile.subscriptionExpiresAt ?? null;
     if (tier !== 'pro' || !expiresAt) return;
 
     const timerId = window.setInterval(() => {
@@ -1568,19 +1620,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user]);
 
-  // Admin always receives 100% unlimited Pro Plus access everywhere with zero paywalls
+  // Grant Pro access ONLY when isAdmin is true, subscription_tier === 'beta',
+  // or (subscription_tier === 'pro' and not expired). Missing/new profiles default to 'free'.
   const hasProAccess = useMemo<boolean>(() => {
     if (isAdmin) return true;
     const localProfile = storageService.getStudentProfile();
-    const tier: SubscriptionTier =
-      profile?.subscription_tier ?? localProfile.subscriptionTier ?? 'beta';
+    const tier: SubscriptionTier = normalizeSubscriptionTier(
+      profile ? profile.subscription_tier : localProfile.subscriptionTier
+    );
     if (tier === 'beta') return true;
     if (tier === 'pro') {
-      const expiresAt =
-        profile?.subscription_expires_at ?? localProfile.subscriptionExpiresAt;
-      if (!expiresAt) return true;
+      const expiresAt = profile
+        ? profile.subscription_expires_at ?? null
+        : localProfile.subscriptionExpiresAt ?? null;
+      if (!expiresAt || !expiresAt.trim()) return true;
       const expiryMs = Date.parse(expiresAt);
-      return Number.isNaN(expiryMs) ? true : expiryMs > Date.now();
+      return !Number.isNaN(expiryMs) && expiryMs > Date.now();
     }
     return false;
   }, [isAdmin, profile, expiryClockTick]);
@@ -1594,11 +1649,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const proTimeRemainingLabel = useMemo<string | null>(() => {
     if (isAdmin || !hasProAccess) return null;
     const localProfile = storageService.getStudentProfile();
-    const tier: SubscriptionTier =
-      profile?.subscription_tier ?? localProfile.subscriptionTier ?? 'beta';
+    const tier: SubscriptionTier = normalizeSubscriptionTier(
+      profile ? profile.subscription_tier : localProfile.subscriptionTier
+    );
     if (tier !== 'pro') return null;
-    const expiresAt =
-      profile?.subscription_expires_at ?? localProfile.subscriptionExpiresAt;
+    const expiresAt = profile
+      ? profile.subscription_expires_at ?? null
+      : localProfile.subscriptionExpiresAt ?? null;
     return formatProTimeRemaining(expiresAt);
   }, [isAdmin, hasProAccess, profile, expiryClockTick]);
 

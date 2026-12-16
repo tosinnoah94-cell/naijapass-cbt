@@ -90,9 +90,9 @@ export default function Sidebar({
   mistakeCount = 0,
   studentName,
   classLevel,
-  subscriptionTier = 'beta',
+  subscriptionTier = 'free',
   isAdmin = false,
-  hasProAccess = true,
+  hasProAccess = false,
   proTimeRemainingLabel = null,
 }: SidebarProps) {
   const handleNavClick = (id: DashboardNavId) => {

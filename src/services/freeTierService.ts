@@ -104,7 +104,7 @@ export function getSubscriptionPlanStatus(params: {
   planName?: string | null;
   expiresAt?: string | null;
 }): SubscriptionPlanStatus {
-  const { isAdmin = false, tier = 'beta', planName, expiresAt } = params;
+  const { isAdmin = false, tier = 'free', planName, expiresAt } = params;
 
   if (isAdmin) {
     return {

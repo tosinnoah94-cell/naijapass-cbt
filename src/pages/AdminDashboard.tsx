@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -290,7 +290,7 @@ function formatChannelLabel(channel: string): string {
 }
 
 export default function AdminDashboard() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refreshProfile } = useAuth();
 
   // Server-authoritative verification on mount
   const [verifyingAccess, setVerifyingAccess] = useState<boolean>(true);
@@ -317,6 +317,7 @@ export default function AdminDashboard() {
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [updatingActionId, setUpdatingActionId] = useState<string | null>(null);
+  const updatingInFlightRef = useRef<boolean>(false);
   const [pendingTierUpgrade, setPendingTierUpgrade] = useState<{
     student: AdminUserRecord;
     preset: TierActionPreset;
@@ -826,49 +827,83 @@ export default function AdminDashboard() {
   const executeTierUpdate = async (
     student: AdminUserRecord,
     preset: TierActionPreset,
-    amountNgn?: number
+    amountNgn = 0
   ) => {
-    if (updatingUserId) return;
-    setUpdatingUserId(student.id);
-    setUpdatingActionId(`${student.id}:${preset.id}`);
-    setPendingTierUpgrade(null);
-
-    const res = await updateAdminUserTier({
-      userId: student.id,
-      tier: preset.tier,
-      plan: preset.plan,
-      days: preset.days,
-      amountNgn,
-    });
-
-    setUpdatingUserId(null);
-    setUpdatingActionId(null);
-
-    if (!res.ok) {
-      showToast(
-        'error',
-        res.error || `Failed to update ${student.fullName}'s plan.`
-      );
+    if (updatingInFlightRef.current || updatingUserId) return;
+    const targetUserId = student.user_id || student.id;
+    if (!targetUserId) {
+      showToast('error', 'Missing student ID. Please refresh and try again.');
       return;
     }
 
-    const paymentSuffix =
-      typeof amountNgn === 'number' && amountNgn > 0
-        ? ` & recorded ${formatNaira(amountNgn)} manual payment`
-        : '';
+    updatingInFlightRef.current = true;
+    setUpdatingUserId(targetUserId);
+    setUpdatingActionId(`${targetUserId}:${preset.id}`);
+    setPendingTierUpgrade(null);
 
-    showToast(
-      'success',
-      `Updated ${student.fullName} to ${preset.label}${paymentSuffix}.`
-    );
-    await loadAllAdminData({ silent: true });
+    const isFree = preset.tier === 'free';
+    const isBeta = preset.tier === 'beta';
+    const resolvedDays = isFree || isBeta ? 0 : preset.days;
+    const resolvedPlan = isFree ? 'free' : preset.plan;
+    const resolvedAmountNgn =
+      isFree || isBeta
+        ? 0
+        : typeof amountNgn === 'number' &&
+          Number.isFinite(amountNgn) &&
+          amountNgn > 0
+        ? Math.round(amountNgn)
+        : 0;
+
+    try {
+      const res = await updateAdminUserTier({
+        userId: targetUserId,
+        tier: preset.tier,
+        plan: resolvedPlan,
+        days: resolvedDays,
+        amountNgn: resolvedAmountNgn,
+      });
+
+      if (!res.ok) {
+        showToast(
+          'error',
+          res.error || `Failed to update ${student.fullName}'s plan.`
+        );
+        return;
+      }
+
+      const paymentSuffix =
+        resolvedAmountNgn > 0
+          ? ` & recorded ${formatNaira(resolvedAmountNgn)} manual payment`
+          : '';
+
+      showToast(
+        'success',
+        `Updated ${student.fullName} to ${preset.label}${paymentSuffix}.`
+      );
+
+      // Await full refresh of users list and overview stats BEFORE unlocking action buttons
+      await loadAllAdminData({ silent: true });
+
+      if (user?.id && targetUserId === user.id) {
+        await refreshProfile();
+      }
+    } finally {
+      updatingInFlightRef.current = false;
+      setUpdatingUserId(null);
+      setUpdatingActionId(null);
+    }
   };
 
   const handleUpdateUserTier = (
     student: AdminUserRecord,
     preset: TierActionPreset
   ) => {
-    if (updatingUserId) return;
+    if (updatingInFlightRef.current || updatingUserId || refreshing) return;
+    const targetUserId = student.user_id || student.id;
+    if (!targetUserId) {
+      showToast('error', 'Missing student ID. Please refresh and try again.');
+      return;
+    }
     if (preset.defaultAmountNgn && preset.defaultAmountNgn > 0) {
       setPendingTierUpgrade({ student, preset });
       return;
@@ -1381,8 +1416,9 @@ export default function AdminDashboard() {
                   <button
                     key={item.id}
                     type="button"
+                    disabled={Boolean(updatingUserId)}
                     onClick={() => setTierFilter(item.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors whitespace-nowrap ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors whitespace-nowrap disabled:opacity-50 ${
                       tierFilter === item.id
                         ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
                         : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white'
@@ -1446,11 +1482,18 @@ export default function AdminDashboard() {
                         const expiryMeta = getExpiryMeta(
                           student.subscriptionExpiresAt
                         );
-                        const isRowBusy = updatingUserId === student.id;
+                        const isRowBusy = updatingUserId === student.user_id;
+                        const actionsDisabled =
+                          isRowBusy || Boolean(updatingUserId) || refreshing;
                         return (
                           <tr
-                            key={student.id}
-                            className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors"
+                            key={student.user_id}
+                            aria-busy={isRowBusy}
+                            className={`transition-colors ${
+                              isRowBusy
+                                ? 'bg-emerald-50/50 dark:bg-emerald-500/[0.06]'
+                                : 'hover:bg-zinc-50 dark:hover:bg-white/[0.02]'
+                            }`}
                           >
                             <td className="py-3.5 pr-4">
                               <p className="font-extrabold text-zinc-950 dark:text-white">
@@ -1499,7 +1542,7 @@ export default function AdminDashboard() {
                             <td className="py-3.5 pl-3">
                               <div className="flex items-center justify-end gap-1.5 flex-wrap">
                                 {TIER_ACTION_PRESETS.map((preset) => {
-                                  const actionKey = `${student.id}:${preset.id}`;
+                                  const actionKey = `${student.user_id}:${preset.id}`;
                                   const isThisSaving =
                                     updatingActionId === actionKey;
                                   const btnStyle =
@@ -1513,14 +1556,14 @@ export default function AdminDashboard() {
                                     <button
                                       key={preset.id}
                                       type="button"
-                                      disabled={Boolean(updatingUserId)}
+                                      disabled={actionsDisabled}
                                       onClick={() =>
                                         void handleUpdateUserTier(
                                           student,
                                           preset
                                         )
                                       }
-                                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 ${btnStyle}`}
+                                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 disabled:pointer-events-none ${btnStyle}`}
                                     >
                                       {isThisSaving && (
                                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -1532,10 +1575,10 @@ export default function AdminDashboard() {
 
                                 <button
                                   type="button"
-                                  disabled={Boolean(updatingUserId)}
+                                  disabled={actionsDisabled}
                                   onClick={() => handleOpenNotifyModal(student)}
                                   title={`Send 1-on-1 notification to ${student.fullName}`}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-white/15 bg-white dark:bg-white/[0.05] hover:border-emerald-500/60 hover:text-emerald-700 dark:hover:text-emerald-300 text-zinc-700 dark:text-zinc-200 text-[11px] font-extrabold whitespace-nowrap transition-colors disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-white/15 bg-white dark:bg-white/[0.05] hover:border-emerald-500/60 hover:text-emerald-700 dark:hover:text-emerald-300 text-zinc-700 dark:text-zinc-200 text-[11px] font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 disabled:pointer-events-none"
                                 >
                                   <Bell className="w-3 h-3 shrink-0" />
                                   <span>Notify</span>
@@ -1560,10 +1603,18 @@ export default function AdminDashboard() {
                     const expiryMeta = getExpiryMeta(
                       student.subscriptionExpiresAt
                     );
+                    const isRowBusy = updatingUserId === student.user_id;
+                    const actionsDisabled =
+                      isRowBusy || Boolean(updatingUserId) || refreshing;
                     return (
                       <div
-                        key={student.id}
-                        className="rounded-2xl bg-zinc-50 dark:bg-[#09090B]/70 border border-zinc-200 dark:border-white/10 p-4 space-y-3.5"
+                        key={student.user_id}
+                        aria-busy={isRowBusy}
+                        className={`rounded-2xl border p-4 space-y-3.5 transition-colors ${
+                          isRowBusy
+                            ? 'bg-emerald-50/40 dark:bg-emerald-500/[0.07] border-emerald-500/40'
+                            : 'bg-zinc-50 dark:bg-[#09090B]/70 border-zinc-200 dark:border-white/10'
+                        }`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
@@ -1610,7 +1661,7 @@ export default function AdminDashboard() {
 
                         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-200 dark:border-white/10">
                           {TIER_ACTION_PRESETS.map((preset) => {
-                            const actionKey = `${student.id}:${preset.id}`;
+                            const actionKey = `${student.user_id}:${preset.id}`;
                             const isThisSaving =
                               updatingActionId === actionKey;
                             const btnStyle =
@@ -1623,11 +1674,11 @@ export default function AdminDashboard() {
                               <button
                                 key={preset.id}
                                 type="button"
-                                disabled={Boolean(updatingUserId)}
+                                disabled={actionsDisabled}
                                 onClick={() =>
                                   void handleUpdateUserTier(student, preset)
                                 }
-                                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors disabled:opacity-50 ${btnStyle}`}
+                                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors disabled:opacity-50 disabled:pointer-events-none ${btnStyle}`}
                               >
                                 {isThisSaving && (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1638,9 +1689,9 @@ export default function AdminDashboard() {
                           })}
                           <button
                             type="button"
-                            disabled={Boolean(updatingUserId)}
+                            disabled={actionsDisabled}
                             onClick={() => handleOpenNotifyModal(student)}
-                            className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-white/15 bg-white dark:bg-white/[0.05] text-zinc-800 dark:text-zinc-200 hover:border-emerald-500/60 text-xs font-extrabold transition-colors disabled:opacity-50"
+                            className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-white/15 bg-white dark:bg-white/[0.05] text-zinc-800 dark:text-zinc-200 hover:border-emerald-500/60 text-xs font-extrabold transition-colors disabled:opacity-50 disabled:pointer-events-none"
                           >
                             <Bell className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             <span>Notify Student</span>
@@ -2692,8 +2743,11 @@ export default function AdminDashboard() {
                     Record Manual WhatsApp Payment?
                   </h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                    {pendingTierUpgrade.student.fullName} ·{' '}
-                    {pendingTierUpgrade.preset.label}
+                    {pendingTierUpgrade.student.fullName}
+                    {pendingTierUpgrade.student.email
+                      ? ` (${pendingTierUpgrade.student.email})`
+                      : ''}{' '}
+                    · {pendingTierUpgrade.preset.label}
                   </p>
                 </div>
               </div>

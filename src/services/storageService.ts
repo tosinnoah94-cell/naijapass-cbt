@@ -124,7 +124,7 @@ export function normalizeSubscriptionTier(raw: unknown): SubscriptionTier {
       return normalized;
     }
   }
-  return 'beta';
+  return 'free';
 }
 
 const UNCONFIGURED_STUDENT_PROFILE: StudentOnboardingProfile = {
@@ -135,8 +135,8 @@ const UNCONFIGURED_STUDENT_PROFILE: StudentOnboardingProfile = {
   academicGoal: 'Prepare for JAMB',
   completedOnboarding: false,
   updatedAtIso: new Date().toISOString(),
-  subscriptionTier: 'beta',
-  subscriptionPlan: 'Founding Beta Pass',
+  subscriptionTier: 'free',
+  subscriptionPlan: 'free',
   subscriptionExpiresAt: null,
 };
 
@@ -263,6 +263,8 @@ export const storageService = {
       Boolean(catalog[s])
     );
 
+    const resolvedTier = normalizeSubscriptionTier(stored.subscriptionTier);
+
     return {
       ...stored,
       targetSubjects:
@@ -272,10 +274,12 @@ export const storageService = {
               stored.classLevel,
               stored.department
             ),
-      subscriptionTier: normalizeSubscriptionTier(stored.subscriptionTier),
+      subscriptionTier: resolvedTier,
       subscriptionPlan:
         typeof stored.subscriptionPlan === 'string' && stored.subscriptionPlan.trim()
           ? stored.subscriptionPlan.trim()
+          : resolvedTier === 'free'
+          ? 'free'
           : null,
       subscriptionExpiresAt:
         typeof stored.subscriptionExpiresAt === 'string' &&
@@ -296,6 +300,9 @@ export const storageService = {
     const validSubjects = profile.targetSubjects.filter((s) =>
       Boolean(catalog[s])
     );
+    const resolvedTier = normalizeSubscriptionTier(
+      profile.subscriptionTier ?? existing?.subscriptionTier
+    );
     const normalized: StudentOnboardingProfile = {
       ...profile,
       studentName: profile.studentName.trim() || 'Student',
@@ -308,13 +315,11 @@ export const storageService = {
             ),
       completedOnboarding: true,
       updatedAtIso: new Date().toISOString(),
-      subscriptionTier: normalizeSubscriptionTier(
-        profile.subscriptionTier ?? existing?.subscriptionTier
-      ),
+      subscriptionTier: resolvedTier,
       subscriptionPlan:
         profile.subscriptionPlan !== undefined
           ? profile.subscriptionPlan
-          : existing?.subscriptionPlan ?? null,
+          : existing?.subscriptionPlan ?? (resolvedTier === 'free' ? 'free' : null),
       subscriptionExpiresAt:
         profile.subscriptionExpiresAt !== undefined
           ? profile.subscriptionExpiresAt
