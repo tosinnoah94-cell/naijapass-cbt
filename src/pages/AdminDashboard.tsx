@@ -95,15 +95,6 @@ const TIER_ACTION_PRESETS: TierActionPreset[] = [
     tone: 'gold',
   },
   {
-    id: 'beta',
-    label: 'Founding Beta',
-    shortLabel: 'Beta',
-    tier: 'beta',
-    plan: 'founding_beta',
-    days: 0,
-    tone: 'gold',
-  },
-  {
     id: 'free',
     label: 'Free',
     shortLabel: 'Free',
@@ -172,13 +163,6 @@ function getTierBadgeMeta(tier: SubscriptionTier): {
       label: 'Pro',
       className:
         'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300',
-    };
-  }
-  if (tier === 'beta') {
-    return {
-      label: 'Founding Beta',
-      className:
-        'bg-amber-50 dark:bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300',
     };
   }
   return {
@@ -267,7 +251,6 @@ function formatPaymentPlanLabel(plan: string): string {
   if (clean === 'utme_season') return '3-Month UTME Season Pass';
   if (clean === 'pro_monthly') return 'Monthly Pro';
   if (clean === 'pro_weekly') return 'Weekly Pro';
-  if (clean === 'founding_beta') return 'Founding Beta';
   if (!clean) return 'Pro Plan';
   return plan
     .replace(/[_-]+/g, ' ')
@@ -842,17 +825,15 @@ export default function AdminDashboard() {
     setPendingTierUpgrade(null);
 
     const isFree = preset.tier === 'free';
-    const isBeta = preset.tier === 'beta';
-    const resolvedDays = isFree || isBeta ? 0 : preset.days;
+    const resolvedDays = isFree ? 0 : preset.days;
     const resolvedPlan = isFree ? 'free' : preset.plan;
-    const resolvedAmountNgn =
-      isFree || isBeta
-        ? 0
-        : typeof amountNgn === 'number' &&
-          Number.isFinite(amountNgn) &&
-          amountNgn > 0
-        ? Math.round(amountNgn)
-        : 0;
+    const resolvedAmountNgn = isFree
+      ? 0
+      : typeof amountNgn === 'number' &&
+        Number.isFinite(amountNgn) &&
+        amountNgn > 0
+      ? Math.round(amountNgn)
+      : 0;
 
     try {
       const res = await updateAdminUserTier({
@@ -1060,7 +1041,6 @@ export default function AdminDashboard() {
   // =========================================================
   // AUTHORIZED ADMIN CONSOLE
   // =========================================================
-  const planBetaCount = overview?.betaUsers ?? 0;
   const planProCount = overview?.proUsers ?? 0;
   const planFreeCount = overview?.freeUsers ?? 0;
 
@@ -1238,8 +1218,8 @@ export default function AdminDashboard() {
             </div>
 
             {loadingData && !overview ? (
-              <div className="grid grid-cols-3 gap-2">
-                {[0, 1, 2].map((idx) => (
+              <div className="grid grid-cols-2 gap-2">
+                {[0, 1].map((idx) => (
                   <div
                     key={idx}
                     className="h-11 rounded-xl bg-zinc-200 dark:bg-white/10 animate-pulse"
@@ -1247,16 +1227,8 @@ export default function AdminDashboard() {
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300/80 dark:border-amber-500/30 px-2 py-2">
-                  <p className="text-[10px] font-extrabold text-amber-800 dark:text-amber-300">
-                    Beta
-                  </p>
-                  <p className="text-base font-extrabold text-zinc-950 dark:text-white tabular-nums">
-                    {planBetaCount.toLocaleString()}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300/80 dark:border-emerald-500/30 px-2 py-2">
+              <div className="grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300/80 dark:border-emerald-500/30 px-2.5 py-2">
                   <p className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
                     Pro
                   </p>
@@ -1264,7 +1236,7 @@ export default function AdminDashboard() {
                     {planProCount.toLocaleString()}
                   </p>
                 </div>
-                <div className="rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 px-2 py-2">
+                <div className="rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200 dark:border-white/10 px-2.5 py-2">
                   <p className="text-[10px] font-extrabold text-zinc-600 dark:text-zinc-400">
                     Free
                   </p>
@@ -1408,7 +1380,6 @@ export default function AdminDashboard() {
                 {(
                   [
                     { id: 'all', label: 'All Plans' },
-                    { id: 'beta', label: 'Founding Beta' },
                     { id: 'pro', label: 'Pro' },
                     { id: 'free', label: 'Free' },
                   ] as const
@@ -1525,8 +1496,6 @@ export default function AdminDashboard() {
                                 >
                                   {student.subscriptionTier === 'pro' ? (
                                     <Zap className="w-3 h-3" />
-                                  ) : student.subscriptionTier === 'beta' ? (
-                                    <Crown className="w-3 h-3" />
                                   ) : null}
                                   <span>{badge.label}</span>
                                 </span>

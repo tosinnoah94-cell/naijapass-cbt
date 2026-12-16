@@ -207,8 +207,6 @@ export default function Sidebar({
                           ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-500/50 text-amber-800 dark:text-amber-300'
                           : subscriptionTier === 'pro'
                           ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                          : subscriptionTier === 'beta'
-                          ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-500/40 text-amber-800 dark:text-amber-300'
                           : 'bg-zinc-100 dark:bg-white/[0.06] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300'
                       }`}
                     >
@@ -216,8 +214,6 @@ export default function Sidebar({
                         ? 'Pro+'
                         : subscriptionTier === 'pro'
                         ? 'Pro'
-                        : subscriptionTier === 'beta'
-                        ? 'Beta'
                         : 'Free'}
                     </span>
                     {!isAdmin &&

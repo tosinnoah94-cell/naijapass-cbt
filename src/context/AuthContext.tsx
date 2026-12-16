@@ -605,7 +605,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         // First login or sign-up: upsert the student's profile row with exact schema columns
-        // Newly created accounts always default to 'free' (never 'beta')
+        // Newly created accounts always default to 'free'
         const seedRow = buildFallbackProfileFromUser(
           authUser,
           explicitSeed,
@@ -1620,15 +1620,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user]);
 
-  // Grant Pro access ONLY when isAdmin is true, subscription_tier === 'beta',
-  // or (subscription_tier === 'pro' and not expired). Missing/new profiles default to 'free'.
+  // Grant Pro access ONLY when isAdmin is true or (subscription_tier === 'pro' and not expired).
   const hasProAccess = useMemo<boolean>(() => {
     if (isAdmin) return true;
     const localProfile = storageService.getStudentProfile();
     const tier: SubscriptionTier = normalizeSubscriptionTier(
       profile ? profile.subscription_tier : localProfile.subscriptionTier
     );
-    if (tier === 'beta') return true;
     if (tier === 'pro') {
       const expiresAt = profile
         ? profile.subscription_expires_at ?? null

@@ -122,17 +122,6 @@ export function getSubscriptionPlanStatus(params: {
   const isExpired =
     Boolean(expiresAt) && Number.isFinite(expiryMs) && expiryMs <= Date.now();
 
-  if (tier === 'beta') {
-    return {
-      rank: 0,
-      isActivePro: false,
-      isExpiredPro: false,
-      isReferralReward: false,
-      activePlanId: null,
-      activePlanTitle: 'Founding Beta Pass',
-    };
-  }
-
   if (tier !== 'pro' || isExpired) {
     return {
       rank: 0,

@@ -219,7 +219,7 @@ export function PrivacyPolicyPage() {
             <strong className="text-zinc-950 dark:text-white">
               Subscription &amp; Referral Records:
             </strong>{' '}
-            Active plan tier (Free, Founding Beta, or Pro), expiry dates, and
+            Active plan tier (Free or Pro), expiry dates, and
             referral invite counts. We never store raw debit/credit card numbers
             or bank PINs on NaijaPass servers.
           </li>
@@ -383,11 +383,10 @@ export function TermsOfServicePage() {
           4. Digital Subscription Access
         </h2>
         <p>
-          Paid passes (including Monthly Pro and UTME Season Pass) grant digital
-          access to premium study capabilities for the stated duration of your
-          pass. Prices are stated transparently in Nigerian Naira (₦). During
-          our Founding Beta window, eligible students receive complimentary
-          access to core features as announced in the Subscription hub.
+          Paid passes (Weekly Pro, Monthly Pro, and 3-Month UTME Season Pass)
+          grant digital access to premium study capabilities for the stated
+          duration of your pass. Prices are stated transparently in Nigerian
+          Naira (₦) as one-time passes with no automatic recurring charges.
         </p>
       </section>
 

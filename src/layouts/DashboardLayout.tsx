@@ -401,8 +401,6 @@ export default function DashboardLayout({
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 border transition-colors cursor-pointer whitespace-nowrap ${
                         subscriptionTier === 'pro'
                           ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25'
-                          : subscriptionTier === 'beta'
-                          ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/25'
                           : 'bg-zinc-100 dark:bg-white/[0.07] border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-white/15'
                       }`}
                     >
@@ -410,11 +408,6 @@ export default function DashboardLayout({
                         <>
                           <Zap className="w-2.5 h-2.5 shrink-0" />
                           <span>Pro</span>
-                        </>
-                      ) : subscriptionTier === 'beta' ? (
-                        <>
-                          <Crown className="w-2.5 h-2.5 shrink-0" />
-                          <span>Founding Beta</span>
                         </>
                       ) : (
                         <span>Free</span>

@@ -11,7 +11,6 @@ export interface AdminOverviewStats {
   examsToday: number;
   totalExams: number;
   openFeedback: number;
-  betaUsers: number;
   proUsers: number;
   freeUsers: number;
 }
@@ -132,7 +131,6 @@ export async function fetchAdminOverview(): Promise<{
           examsToday: 0,
           totalExams: 0,
           openFeedback: 0,
-          betaUsers: 0,
           proUsers: 0,
           freeUsers: 0,
         },
@@ -140,21 +138,27 @@ export async function fetchAdminOverview(): Promise<{
       };
     }
 
+    const totalUsers = toSafeNumber(
+      raw.total_users ?? raw.total_students ?? raw.users_count
+    );
+    const proUsers = toSafeNumber(raw.pro_users ?? raw.pro_count);
+    const rawFreeUsers = toSafeNumber(raw.free_users ?? raw.free_count);
+    const legacyNonProUsers = toSafeNumber(
+      raw.beta_users ?? raw.beta_count ?? raw.founding_beta_users
+    );
+    const freeUsers =
+      rawFreeUsers + legacyNonProUsers || Math.max(0, totalUsers - proUsers);
+
     return {
       data: {
-        totalUsers: toSafeNumber(
-          raw.total_users ?? raw.total_students ?? raw.users_count
-        ),
+        totalUsers,
         examsToday: toSafeNumber(raw.exams_today ?? raw.today_exams),
         totalExams: toSafeNumber(raw.total_exams ?? raw.exams_total),
         openFeedback: toSafeNumber(
           raw.open_feedback ?? raw.open_feedback_count ?? raw.pending_feedback
         ),
-        betaUsers: toSafeNumber(
-          raw.beta_users ?? raw.beta_count ?? raw.founding_beta_users
-        ),
-        proUsers: toSafeNumber(raw.pro_users ?? raw.pro_count),
-        freeUsers: toSafeNumber(raw.free_users ?? raw.free_count),
+        proUsers,
+        freeUsers,
       },
       error: null,
     };
@@ -248,19 +252,16 @@ export async function updateAdminUserTier(params: {
 
   try {
     const isFree = params.tier === 'free';
-    const isBeta = params.tier === 'beta';
-    const safeDays =
-      isFree || isBeta
-        ? 0
-        : Math.max(0, Math.round(Number.isFinite(params.days) ? params.days : 0));
-    const safeAmountNgn =
-      isFree || isBeta
-        ? 0
-        : typeof params.amountNgn === 'number' &&
-          Number.isFinite(params.amountNgn) &&
-          params.amountNgn > 0
-        ? Math.round(params.amountNgn)
-        : 0;
+    const safeDays = isFree
+      ? 0
+      : Math.max(0, Math.round(Number.isFinite(params.days) ? params.days : 0));
+    const safeAmountNgn = isFree
+      ? 0
+      : typeof params.amountNgn === 'number' &&
+        Number.isFinite(params.amountNgn) &&
+        params.amountNgn > 0
+      ? Math.round(params.amountNgn)
+      : 0;
 
     const rpcPayload = {
       p_user_id: cleanUserId,

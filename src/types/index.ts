@@ -60,7 +60,7 @@ export type AcademicGoalOption =
   | 'Prepare for NECO'
   | 'Prepare for JAMB';
 
-export type SubscriptionTier = 'free' | 'beta' | 'pro';
+export type SubscriptionTier = 'free' | 'pro';
 
 export interface StudentOnboardingProfile {
   studentName: string;

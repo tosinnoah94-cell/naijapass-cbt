@@ -120,8 +120,8 @@ export function getDefaultSubjectsForDepartment(
 export function normalizeSubscriptionTier(raw: unknown): SubscriptionTier {
   if (typeof raw === 'string') {
     const normalized = raw.trim().toLowerCase();
-    if (normalized === 'free' || normalized === 'beta' || normalized === 'pro') {
-      return normalized;
+    if (normalized === 'pro') {
+      return 'pro';
     }
   }
   return 'free';
