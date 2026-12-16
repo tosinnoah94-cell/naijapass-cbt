@@ -1248,17 +1248,17 @@ export default function AdminDashboard() {
         <div
           role="tablist"
           aria-label="Admin Console Sections"
-          className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-zinc-100 dark:bg-[#121216] border border-zinc-200 dark:border-white/10 overflow-x-auto no-scrollbar"
+          className="liquid-switch-track flex items-center gap-1.5 p-1.5 rounded-2xl overflow-x-auto no-scrollbar"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'students'}
             onClick={() => setActiveTab('students')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition-all ${
+            className={`liquid-switch inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 border ${
               activeTab === 'students'
-                ? 'bg-white dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/45 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+                ? 'liquid-glass-pill liquid-switch-active text-emerald-700 dark:text-emerald-300'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/[0.05] border-transparent'
             }`}
           >
             <Users className="w-4 h-4 shrink-0" />
@@ -1273,10 +1273,10 @@ export default function AdminDashboard() {
             role="tab"
             aria-selected={activeTab === 'revenue'}
             onClick={() => setActiveTab('revenue')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition-all ${
+            className={`liquid-switch inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 border ${
               activeTab === 'revenue'
-                ? 'bg-white dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/45 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+                ? 'liquid-glass-pill liquid-switch-gold text-amber-800 dark:text-amber-300'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/[0.05] border-transparent'
             }`}
           >
             <Wallet className="w-4 h-4 shrink-0" />
@@ -1293,10 +1293,10 @@ export default function AdminDashboard() {
             role="tab"
             aria-selected={activeTab === 'feedback'}
             onClick={() => setActiveTab('feedback')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition-all ${
+            className={`liquid-switch inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 border ${
               activeTab === 'feedback'
-                ? 'bg-white dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/45 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+                ? 'liquid-glass-pill liquid-switch-active text-emerald-700 dark:text-emerald-300'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/[0.05] border-transparent'
             }`}
           >
             <MessageSquare className="w-4 h-4 shrink-0" />
@@ -1313,10 +1313,10 @@ export default function AdminDashboard() {
             role="tab"
             aria-selected={activeTab === 'broadcast'}
             onClick={() => setActiveTab('broadcast')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition-all ${
+            className={`liquid-switch inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 border ${
               activeTab === 'broadcast'
-                ? 'bg-white dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/45 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+                ? 'liquid-glass-pill liquid-switch-active text-emerald-700 dark:text-emerald-300'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/[0.05] border-transparent'
             }`}
           >
             <Megaphone className="w-4 h-4 shrink-0" />
@@ -1328,10 +1328,10 @@ export default function AdminDashboard() {
             role="tab"
             aria-selected={activeTab === 'activity'}
             onClick={() => setActiveTab('activity')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition-all ${
+            className={`liquid-switch inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 border ${
               activeTab === 'activity'
-                ? 'bg-white dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/45 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+                ? 'liquid-glass-pill liquid-switch-active text-emerald-700 dark:text-emerald-300'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/[0.05] border-transparent'
             }`}
           >
             <Activity className="w-4 h-4 shrink-0" />

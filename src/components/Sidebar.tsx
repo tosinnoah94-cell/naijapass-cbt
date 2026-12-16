@@ -34,6 +34,7 @@ interface SidebarProps {
   subscriptionTier?: SubscriptionTier;
   isAdmin?: boolean;
   hasProAccess?: boolean;
+  proTimeRemainingLabel?: string | null;
 }
 
 interface NavItemConfig {
@@ -92,6 +93,7 @@ export default function Sidebar({
   subscriptionTier = 'beta',
   isAdmin = false,
   hasProAccess = true,
+  proTimeRemainingLabel = null,
 }: SidebarProps) {
   const handleNavClick = (id: DashboardNavId) => {
     onSelectTab(id);
@@ -169,10 +171,10 @@ export default function Sidebar({
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-all duration-150 border ${
+                className={`liquid-switch w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm border ${
                   isActive
-                    ? 'bg-emerald-50 dark:bg-emerald-500/[0.14] border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300 font-extrabold shadow-sm'
-                    : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] hover:text-zinc-950 dark:hover:text-white border-transparent font-semibold'
+                    ? 'liquid-glass-pill liquid-switch-active text-emerald-700 dark:text-emerald-300 font-extrabold'
+                    : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] hover:text-zinc-950 dark:hover:text-white border-transparent font-semibold'
                 }`}
               >
                 <span className="flex items-center gap-3 min-w-0">
@@ -198,24 +200,33 @@ export default function Sidebar({
                     {mistakeCount > 0 ? mistakeCount : 'Clear'}
                   </span>
                 ) : item.id === 'subscription' ? (
-                  <span
-                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 border ${
-                      isAdmin
-                        ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-500/50 text-amber-800 dark:text-amber-300'
+                  <span className="inline-flex items-center gap-1 shrink-0">
+                    <span
+                      className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 border ${
+                        isAdmin
+                          ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-500/50 text-amber-800 dark:text-amber-300'
+                          : subscriptionTier === 'pro'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                          : subscriptionTier === 'beta'
+                          ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-500/40 text-amber-800 dark:text-amber-300'
+                          : 'bg-zinc-100 dark:bg-white/[0.06] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      {isAdmin
+                        ? 'Pro+'
                         : subscriptionTier === 'pro'
-                        ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                        ? 'Pro'
                         : subscriptionTier === 'beta'
-                        ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-500/40 text-amber-800 dark:text-amber-300'
-                        : 'bg-zinc-100 dark:bg-white/[0.06] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300'
-                    }`}
-                  >
-                    {isAdmin
-                      ? 'Pro+'
-                      : subscriptionTier === 'pro'
-                      ? 'Pro'
-                      : subscriptionTier === 'beta'
-                      ? 'Beta'
-                      : 'Free'}
+                        ? 'Beta'
+                        : 'Free'}
+                    </span>
+                    {!isAdmin &&
+                      subscriptionTier === 'pro' &&
+                      proTimeRemainingLabel && (
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap">
+                          {proTimeRemainingLabel}
+                        </span>
+                      )}
                   </span>
                 ) : item.id === 'study-assistant' && !hasProAccess ? (
                   <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 border bg-amber-50 dark:bg-amber-500/15 border-amber-400/60 dark:border-amber-500/40 text-amber-800 dark:text-amber-300">

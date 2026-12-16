@@ -93,7 +93,7 @@ function extractNonSpoilerHint(question: CBTQuestion): string {
   return `Apply the foundational principle of "${shortTopic}" in ${question.subject}. Break the question into its key terms and eliminate the distractors that break the rule.`;
 }
 
-export default function QuestionView({
+const QuestionView = React.memo(function QuestionView({
   question,
   classLevel,
   questionIndex,
@@ -336,4 +336,6 @@ export default function QuestionView({
       </div>
     </section>
   );
-}
+});
+
+export default QuestionView;

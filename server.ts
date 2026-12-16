@@ -667,7 +667,55 @@ app.get('/api/study/health', (_req, res) => {
     }
   });
 
-  // 6. Real Past Questions Proxy (ALOC Nigerian Past Questions Archive + 24h Cache)
+  // 6. Real Past Questions Proxy (ALOC Nigerian Past Questions Archive + 15-min Route LRU Cache)
+  const PAST_QUESTIONS_ROUTE_CACHE_TTL_MS = 15 * 60 * 1000;
+  const PAST_QUESTIONS_ROUTE_CACHE_MAX_ENTRIES = 100;
+  type PastQuestionsRouteResult = Awaited<
+    ReturnType<typeof fetchAlocPastQuestions>
+  >;
+  const pastQuestionsRouteCache = new Map<
+    string,
+    {
+      expiresAt: number;
+      result: PastQuestionsRouteResult;
+    }
+  >();
+
+  function getCachedPastQuestionsRoute(
+    cacheKey: string
+  ): PastQuestionsRouteResult | null {
+    const entry = pastQuestionsRouteCache.get(cacheKey);
+    if (!entry) return null;
+    if (entry.expiresAt <= Date.now()) {
+      pastQuestionsRouteCache.delete(cacheKey);
+      return null;
+    }
+    // Refresh LRU order
+    pastQuestionsRouteCache.delete(cacheKey);
+    pastQuestionsRouteCache.set(cacheKey, entry);
+    return entry.result;
+  }
+
+  function setCachedPastQuestionsRoute(
+    cacheKey: string,
+    result: PastQuestionsRouteResult
+  ): void {
+    if (pastQuestionsRouteCache.has(cacheKey)) {
+      pastQuestionsRouteCache.delete(cacheKey);
+    } else if (
+      pastQuestionsRouteCache.size >= PAST_QUESTIONS_ROUTE_CACHE_MAX_ENTRIES
+    ) {
+      const oldestKey = pastQuestionsRouteCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        pastQuestionsRouteCache.delete(oldestKey);
+      }
+    }
+    pastQuestionsRouteCache.set(cacheKey, {
+      expiresAt: Date.now() + PAST_QUESTIONS_ROUTE_CACHE_TTL_MS,
+      result,
+    });
+  }
+
   app.post('/api/cbt/past-questions', alocRateLimiter, async (req, res) => {
     try {
       const { subject, examType, year, questionCount, excludeIds, classLevel } =
@@ -693,21 +741,83 @@ app.get('/api/study/health', (_req, res) => {
         return;
       }
 
+      const cleanSubject = subject.trim();
+      const yearStr =
+        typeof year === 'string' || typeof year === 'number'
+          ? String(year).trim()
+          : '';
+      const resolvedCount =
+        typeof questionCount === 'number' && Number.isFinite(questionCount)
+          ? Math.max(1, Math.min(60, Math.floor(questionCount)))
+          : 20;
+      const sanitizedExcludeIds = Array.isArray(excludeIds)
+        ? excludeIds.filter((id): id is string => typeof id === 'string')
+        : [];
+      const resolvedClassLevel = isValidClassLevel(
+        typeof classLevel === 'string' ? classLevel : null
+      )
+        ? classLevel
+        : 'SS3';
+
+      const cacheKey = `${normalizedBoard}::${cleanSubject.toLowerCase()}::${
+        yearStr || 'any'
+      }`;
+      const cached = getCachedPastQuestionsRoute(cacheKey);
+      if (cached && Array.isArray(cached.questions) && cached.questions.length > 0) {
+        const excludeSet = new Set(sanitizedExcludeIds);
+        const unseenPool =
+          excludeSet.size > 0
+            ? cached.questions.filter((q) => !excludeSet.has(q.id))
+            : cached.questions;
+        if (unseenPool.length >= resolvedCount) {
+          const shuffled = [...unseenPool];
+          for (let i = shuffled.length - 1; i > 0; i -= 1) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const tmp = shuffled[i];
+            shuffled[i] = shuffled[j];
+            shuffled[j] = tmp;
+          }
+          const sliced = shuffled.slice(0, resolvedCount).map((q) => ({
+            ...q,
+            classLevel: resolvedClassLevel,
+          }));
+          res.json({
+            ...cached,
+            questions: sliced,
+            fetchedCount: sliced.length,
+            requestedCount: resolvedCount,
+            cached: true,
+          });
+          return;
+        }
+      }
+
       const result = await fetchAlocPastQuestions({
-        subject: subject.trim(),
+        subject: cleanSubject,
         examType: normalizedBoard,
-        year: typeof year === 'string' || typeof year === 'number' ? String(year) : undefined,
-        questionCount:
-          typeof questionCount === 'number' && Number.isFinite(questionCount)
-            ? questionCount
-            : 20,
-        excludeIds: Array.isArray(excludeIds)
-          ? excludeIds.filter((id): id is string => typeof id === 'string')
-          : undefined,
-        classLevel: isValidClassLevel(typeof classLevel === 'string' ? classLevel : null)
-          ? classLevel
-          : 'SS3',
+        year: yearStr || undefined,
+        questionCount: resolvedCount,
+        excludeIds:
+          sanitizedExcludeIds.length > 0 ? sanitizedExcludeIds : undefined,
+        classLevel: resolvedClassLevel,
       });
+
+      if (Array.isArray(result.questions) && result.questions.length > 0) {
+        const existing = getCachedPastQuestionsRoute(cacheKey);
+        if (existing && existing.questions.length > result.questions.length) {
+          // Merge any newly fetched questions into the cached pool for richer variety
+          const mergedMap = new Map(existing.questions.map((q) => [q.id, q]));
+          for (const q of result.questions) {
+            mergedMap.set(q.id, q);
+          }
+          setCachedPastQuestionsRoute(cacheKey, {
+            ...result,
+            questions: Array.from(mergedMap.values()),
+          });
+        } else {
+          setCachedPastQuestionsRoute(cacheKey, result);
+        }
+      }
 
       res.json(result);
     } catch (err: unknown) {

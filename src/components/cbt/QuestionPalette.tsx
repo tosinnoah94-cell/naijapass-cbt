@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Flag, Filter } from 'lucide-react';
 import { CBTQuestion, CBTOptionKey } from '../../types';
 
@@ -12,7 +12,7 @@ interface QuestionPaletteProps {
 
 type PaletteFilter = 'all' | 'unanswered' | 'flagged';
 
-export default function QuestionPalette({
+const QuestionPalette = React.memo(function QuestionPalette({
   questions,
   currentIndex,
   answers,
@@ -35,20 +35,33 @@ export default function QuestionPalette({
   const flaggedCount = flaggedIds.length;
   const unansweredCount = questions.length - answeredCount;
 
-  const indexedQuestions = questions.map((q, idx) => ({
-    question: q,
-    index: idx,
-    isAnswered: Boolean(answers[q.id]),
-    isFlagged: flaggedIds.includes(q.id),
-  }));
+  const flaggedSet = useMemo(() => new Set(flaggedIds), [flaggedIds]);
 
-  const visibleItems = indexedQuestions.filter((item) => {
-    if (filter === 'unanswered') return !item.isAnswered;
-    if (filter === 'flagged') return item.isFlagged;
-    return true;
-  });
+  const indexedQuestions = useMemo(
+    () =>
+      questions.map((q, idx) => ({
+        question: q,
+        index: idx,
+        isAnswered: Boolean(answers[q.id]),
+        isFlagged: flaggedSet.has(q.id),
+      })),
+    [questions, answers, flaggedSet]
+  );
 
-  const flaggedItems = indexedQuestions.filter((item) => item.isFlagged);
+  const visibleItems = useMemo(
+    () =>
+      indexedQuestions.filter((item) => {
+        if (filter === 'unanswered') return !item.isAnswered;
+        if (filter === 'flagged') return item.isFlagged;
+        return true;
+      }),
+    [indexedQuestions, filter]
+  );
+
+  const flaggedItems = useMemo(
+    () => indexedQuestions.filter((item) => item.isFlagged),
+    [indexedQuestions]
+  );
 
   return (
     <aside className="liquid-glass rounded-3xl p-6 space-y-5">
@@ -216,4 +229,6 @@ export default function QuestionPalette({
       </div>
     </aside>
   );
-}
+});
+
+export default QuestionPalette;

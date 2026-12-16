@@ -110,6 +110,31 @@ export interface UpdateProfileResult {
   profile: SupabaseStudentProfile | null;
 }
 
+export function formatProTimeRemaining(
+  expiresAt?: string | null,
+  nowMs: number = Date.now()
+): string | null {
+  if (!expiresAt || !expiresAt.trim()) return null;
+  const expiryMs = Date.parse(expiresAt);
+  if (Number.isNaN(expiryMs)) return null;
+  const diffMs = expiryMs - nowMs;
+  if (diffMs <= 0) return null;
+
+  const hourMs = 60 * 60 * 1000;
+  const dayMs = 24 * hourMs;
+
+  if (diffMs >= dayMs) {
+    const days = Math.ceil(diffMs / dayMs);
+    return `${days} ${days === 1 ? 'day' : 'days'} left`;
+  }
+  if (diffMs >= hourMs) {
+    const hours = Math.ceil(diffMs / hourMs);
+    return `${hours} ${hours === 1 ? 'hr' : 'hrs'} left`;
+  }
+  const mins = Math.max(1, Math.ceil(diffMs / (60 * 1000)));
+  return `${mins} ${mins === 1 ? 'min' : 'mins'} left`;
+}
+
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
@@ -117,6 +142,10 @@ interface AuthContextValue {
   loading: boolean;
   isAdmin: boolean;
   hasProAccess: boolean;
+  proTimeRemainingLabel: string | null;
+  proExpiredNotice: boolean;
+  dismissProExpiredNotice: () => void;
+  checkSubscriptionExpiry: () => boolean;
   syncStatus: CloudSyncStatus;
   lastSyncError: string | null;
   sessionExpiredNotice: string | null;
@@ -350,9 +379,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState<
     string | null
   >(null);
+  const [proExpiredNotice, setProExpiredNotice] = useState<boolean>(false);
+  const [expiryClockTick, setExpiryClockTick] = useState<number>(0);
   const isMountedRef = useRef<boolean>(true);
   const syncStatusRef = useRef<CloudSyncStatus>('guest');
   const hydratedUserIdRef = useRef<string | null>(null);
+  const syncedExpiryKeysRef = useRef<Set<string>>(new Set());
   const inFlightHydrationRef = useRef<{
     userId: string;
     promise: Promise<void>;
@@ -364,6 +396,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const dismissSessionExpiredNotice = useCallback(() => {
     setSessionExpiredNotice(null);
+  }, []);
+
+  const dismissProExpiredNotice = useCallback(() => {
+    setProExpiredNotice(false);
   }, []);
 
   const runCloudHydration = useCallback(
@@ -1435,6 +1471,103 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user, loading, ensureAndLoadProfile]);
 
+  const checkSubscriptionExpiry = useCallback((): boolean => {
+    if (isAdmin) return false;
+
+    const localProfile = storageService.getStudentProfile();
+    const tier: SubscriptionTier =
+      profile?.subscription_tier ?? localProfile.subscriptionTier ?? 'beta';
+    if (tier !== 'pro') return false;
+
+    const expiresAt =
+      profile?.subscription_expires_at ?? localProfile.subscriptionExpiresAt;
+    if (!expiresAt || !expiresAt.trim()) return false;
+
+    const expiryMs = Date.parse(expiresAt);
+    if (Number.isNaN(expiryMs) || expiryMs > Date.now()) {
+      return false;
+    }
+
+    // Immediately downgrade client state + local cache so Free limits apply without refresh
+    if (isMountedRef.current) {
+      setProfile((prev) =>
+        prev && prev.subscription_tier === 'pro'
+          ? {
+              ...prev,
+              subscription_tier: 'free',
+              subscription_plan: 'free',
+            }
+          : prev
+      );
+      setProExpiredNotice(true);
+    }
+
+    if (
+      localProfile.subscriptionTier === 'pro' ||
+      localProfile.subscriptionPlan !== 'free'
+    ) {
+      storageService.saveStudentProfile({
+        ...localProfile,
+        subscriptionTier: 'free',
+        subscriptionPlan: 'free',
+      });
+    }
+
+    // Fire background Supabase expiry sync once per user+expiry without blocking UI
+    if (
+      isSupabaseConfigured &&
+      user?.id &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false)
+    ) {
+      const dedupeKey = `${user.id}:${expiresAt}`;
+      if (!syncedExpiryKeysRef.current.has(dedupeKey)) {
+        syncedExpiryKeysRef.current.add(dedupeKey);
+        void Promise.resolve(supabase.rpc('sync_my_subscription_expiry'))
+          .then(({ error }) => {
+            if (error) {
+              console.warn(
+                '[NaijaPass Auth] sync_my_subscription_expiry RPC warning:',
+                error.message
+              );
+            }
+          })
+          .catch(() => {
+            // Safe ignore — client state is already downgraded
+          });
+      }
+    }
+
+    return true;
+  }, [isAdmin, profile, user?.id]);
+
+  // Run expiry check on app load, profile updates, and periodic clock tick
+  useEffect(() => {
+    checkSubscriptionExpiry();
+  }, [checkSubscriptionExpiry, expiryClockTick]);
+
+  // Keep countdown chip fresh and catch exact expiry while user stays signed in
+  useEffect(() => {
+    if (isAdmin) return;
+    const localProfile = storageService.getStudentProfile();
+    const tier =
+      profile?.subscription_tier ?? localProfile.subscriptionTier ?? 'beta';
+    const expiresAt =
+      profile?.subscription_expires_at ?? localProfile.subscriptionExpiresAt;
+    if (tier !== 'pro' || !expiresAt) return;
+
+    const timerId = window.setInterval(() => {
+      setExpiryClockTick((t) => t + 1);
+    }, 60000);
+    return () => window.clearInterval(timerId);
+  }, [isAdmin, profile?.subscription_tier, profile?.subscription_expires_at]);
+
+  // Reset expired banner on sign-out or successful renewal
+  useEffect(() => {
+    if (!user) {
+      setProExpiredNotice(false);
+    }
+  }, [user]);
+
   // Admin always receives 100% unlimited Pro Plus access everywhere with zero paywalls
   const hasProAccess = useMemo<boolean>(() => {
     if (isAdmin) return true;
@@ -1450,7 +1583,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return Number.isNaN(expiryMs) ? true : expiryMs > Date.now();
     }
     return false;
-  }, [isAdmin, profile]);
+  }, [isAdmin, profile, expiryClockTick]);
+
+  useEffect(() => {
+    if (hasProAccess && proExpiredNotice) {
+      setProExpiredNotice(false);
+    }
+  }, [hasProAccess, proExpiredNotice]);
+
+  const proTimeRemainingLabel = useMemo<string | null>(() => {
+    if (isAdmin || !hasProAccess) return null;
+    const localProfile = storageService.getStudentProfile();
+    const tier: SubscriptionTier =
+      profile?.subscription_tier ?? localProfile.subscriptionTier ?? 'beta';
+    if (tier !== 'pro') return null;
+    const expiresAt =
+      profile?.subscription_expires_at ?? localProfile.subscriptionExpiresAt;
+    return formatProTimeRemaining(expiresAt);
+  }, [isAdmin, hasProAccess, profile, expiryClockTick]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -1460,6 +1610,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loading,
       isAdmin,
       hasProAccess,
+      proTimeRemainingLabel,
+      proExpiredNotice,
+      dismissProExpiredNotice,
+      checkSubscriptionExpiry,
       syncStatus,
       lastSyncError,
       sessionExpiredNotice,
@@ -1479,6 +1633,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loading,
       isAdmin,
       hasProAccess,
+      proTimeRemainingLabel,
+      proExpiredNotice,
+      dismissProExpiredNotice,
+      checkSubscriptionExpiry,
       syncStatus,
       lastSyncError,
       sessionExpiredNotice,

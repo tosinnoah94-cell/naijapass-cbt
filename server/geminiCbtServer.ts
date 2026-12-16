@@ -450,11 +450,12 @@ Return valid JSON matching the schema with exactly ${count} high-quality questio
 
   const ai = getGeminiClient();
   const response = await generateWithFallback(ai, {
-    model: GEMINI_MODEL,
+    model: 'gemini-2.5-flash',
+    disableThinking: true,
     contents: userPrompt,
     config: {
       systemInstruction,
-      temperature: 0.8,
+      temperature: 0.75,
       responseMimeType: 'application/json',
       responseSchema: CBT_BATCH_SCHEMA,
     },
@@ -715,17 +716,17 @@ const EXPLAIN_QUESTION_SCHEMA = {
     explanation: {
       type: Type.STRING,
       description:
-        'Deep, clear, human-teacher step-by-step explanation of why the correct option is right, working through every formula or reasoning step. Wrap inline math in $...$ and display equations in $$...$$, and double-escape ALL LaTeX backslashes in JSON (\\\\frac, \\\\times, \\\\text, \\\\rightarrow, \\\\downarrow).',
+        'Deep, structured teacher-grade explanation with two clear labeled sections separated by blank lines: (1) "Core Concept & Simple Intuition:" explaining the underlying rule in plain language with a relatable Nigerian everyday example where helpful, and (2) "Step-by-Step Solution:" showing every formula, substitution, unit conversion, and intermediate line proving the exact answer. Wrap inline math in $...$ and display equations in $$...$$, and ALWAYS double-escape ALL LaTeX backslashes in JSON (\\\\frac, \\\\times, \\\\text, \\\\rightarrow, \\\\downarrow).',
     },
     commonTrap: {
       type: Type.STRING,
       description:
-        'Explain why the student chosen wrong option (or the most tempting wrong distractor) is a classic WAEC/JAMB/NECO trap. Use $...$ with double-escaped backslashes for any math/chemical formulas.',
+        'Why the Other Options Are Wrong: concisely unpack the exact distractor trap in the wrong options (especially the student chosen option if incorrect) so the student never falls for it again. Use $...$ with double-escaped backslashes for any math/chemical formulas.',
     },
     keyTakeaway: {
       type: Type.STRING,
       description:
-        'One crisp, memorable exam rule or formula takeaway the student should remember for future papers. Use $...$ with double-escaped backslashes for any math/chemical formulas.',
+        'Exam Hall Shortcut / Chief Examiner Tip: 1-2 crisp lines teaching how to spot and solve similar JAMB/WAEC/NECO questions fast under timed CBT pressure. Use $...$ with double-escaped backslashes for any math/chemical formulas.',
     },
   },
   required: ['explanation', 'commonTrap', 'keyTakeaway'],
@@ -783,12 +784,14 @@ export async function explainPastQuestionWithGemini(
         }, which is INCORRECT. Directly and encouragingly explain why ${studentSelectedOption} is a common exam trap and how to avoid it next time.`
     : 'The student missed or left this question unanswered. Walk them gently from first principles to the correct answer.';
 
-  const systemInstruction = `You are a master Nigerian WAEC / NECO / JAMB UTME lecturer speaking directly to a student reviewing an examination question.
-Teach from first principles with clarity, warmth, and precision:
-- Walk step-by-step through the exact reasoning, derivation, or calculation proving why the official answer is correct.
-- CRITICAL JSON & LaTeX RULE: Because your output is JSON, ALWAYS double-escape EVERY LaTeX backslash inside JSON strings (for example: \\\\frac{360}{2 \\\\times 96500}, \\\\text{Pb(CH}_3\\\\text{COO)}_2 + \\\\text{H}_2\\\\text{S} \\\\rightarrow \\\\text{PbS}\\\\downarrow + 2\\\\text{CH}_3\\\\text{COOH}, \\\\times, \\\\theta, \\\\beta). Wrap inline math cleanly in $...$ and standalone display equations in $$...$$.
-- Directly address why wrong distractors fail—especially the student's chosen option if they missed it.
-- Keep the tone encouraging, clear, and exam-focused.`;
+  const systemInstruction = `You are a master Nigerian JAMB UTME, WAEC WASSCE & NECO lecturer coaching a candidate one-on-one.
+Deliver every explanation in 4 crystal-clear, high-yield pillars across the JSON fields:
+1. Core Concept & Simple Intuition (start of \`explanation\`): State the underlying law, rule, or principle in plain language, anchored with a brief relatable Nigerian everyday example where natural (e.g., Lagos traffic/motion, market Naira change, NEPA/generator voltage, suya/cooking heat, football).
+2. Step-by-Step Solution (second part of \`explanation\`): Show EVERY formula, unit conversion, substitution, and intermediate working line cleanly from first principles until the final answer is proven beyond doubt.
+3. Why the Other Options Are Wrong (\`commonTrap\`): Pinpoint the exact misconception or calculation slip behind the wrong distractors—directly addressing the student's chosen wrong option if they missed it—so they never fall for that trap again.
+4. Exam Hall Shortcut / Chief Examiner Tip (\`keyTakeaway\`): Give a sharp 1–2 line speed tip or elimination trick for spotting and solving this exact pattern fast under timed CBT pressure.
+
+CRITICAL JSON & LaTeX RULE: Because your output is JSON, ALWAYS double-escape EVERY LaTeX backslash inside JSON strings (for example: \\\\frac{360}{2 \\\\times 96500}, \\\\text{Pb(CH}_3\\\\text{COO)}_2 + \\\\text{H}_2\\\\text{S} \\\\rightarrow \\\\text{PbS}\\\\downarrow + 2\\\\text{CH}_3\\\\text{COOH}, \\\\times, \\\\theta, \\\\beta). Wrap inline math cleanly in $...$ and standalone display equations in $$...$$.`;
 
   const userPrompt = `QUESTION REVIEW (${sourceBadge}) — Subject: ${subject}${
     topic ? ` | Topic: ${topic}` : ''

@@ -744,7 +744,7 @@ function parseMathSegments(
   return segments;
 }
 
-function KatexSpan({
+const KatexSpan = React.memo(function KatexSpan({
   latex,
   displayMode = false,
 }: {
@@ -809,9 +809,9 @@ function KatexSpan({
       {rendered.fallback}
     </span>
   );
-}
+});
 
-export default function MathText({
+const MathText = React.memo(function MathText({
   text,
   className,
   asFormula = false,
@@ -837,4 +837,6 @@ export default function MathText({
       )}
     </span>
   );
-}
+});
+
+export default MathText;

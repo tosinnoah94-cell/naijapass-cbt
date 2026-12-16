@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Clock, Send, Layers, Calculator } from 'lucide-react';
 import { CBTSubjectId, ExamMode } from '../../types';
+import { useExamTimer } from '../../hooks/useExamTimer';
 import BackButton from '../BackButton';
 
 interface SubjectRangePill {
@@ -11,14 +12,135 @@ interface SubjectRangePill {
   totalInSubject: number;
 }
 
+interface ExamTimerPillProps {
+  mode: ExamMode;
+  timerInitialSeconds: number;
+  practiceInitialElapsedSeconds: number;
+  timerResetNonce: number;
+  isActive: boolean;
+  remainingSecondsRef: React.MutableRefObject<number>;
+  elapsedPracticeSecondsRef: React.MutableRefObject<number>;
+  onTimeUp: () => void;
+  onPersistTick?: () => void;
+}
+
+const ExamTimerPill = React.memo(function ExamTimerPill({
+  mode,
+  timerInitialSeconds,
+  practiceInitialElapsedSeconds,
+  timerResetNonce,
+  isActive,
+  remainingSecondsRef,
+  elapsedPracticeSecondsRef,
+  onTimeUp,
+  onPersistTick,
+}: ExamTimerPillProps) {
+  const { remainingSeconds, formattedTime, isLowTime, resetTimer } =
+    useExamTimer({
+      initialSeconds: timerInitialSeconds,
+      isActive: isActive && mode === 'timed_mock',
+      onTimeUp,
+    });
+
+  const [elapsedPracticeSeconds, setElapsedPracticeSeconds] = useState<number>(
+    practiceInitialElapsedSeconds
+  );
+  const lastPersistTickAtRef = useRef<number>(Date.now());
+  const onPersistTickRef = useRef(onPersistTick);
+
+  useEffect(() => {
+    onPersistTickRef.current = onPersistTick;
+  }, [onPersistTick]);
+
+  // Reset isolated timer cleanly whenever a new paper starts or draft resumes
+  useEffect(() => {
+    resetTimer(timerInitialSeconds);
+    remainingSecondsRef.current = timerInitialSeconds;
+    setElapsedPracticeSeconds(practiceInitialElapsedSeconds);
+    elapsedPracticeSecondsRef.current = practiceInitialElapsedSeconds;
+    lastPersistTickAtRef.current = Date.now();
+  }, [
+    timerResetNonce,
+    timerInitialSeconds,
+    practiceInitialElapsedSeconds,
+    resetTimer,
+    remainingSecondsRef,
+    elapsedPracticeSecondsRef,
+  ]);
+
+  // Keep parent refs synchronized without causing ExamEngine or QuestionView re-renders
+  useEffect(() => {
+    remainingSecondsRef.current = remainingSeconds;
+    if (isActive && Date.now() - lastPersistTickAtRef.current >= 5000) {
+      lastPersistTickAtRef.current = Date.now();
+      onPersistTickRef.current?.();
+    }
+  }, [remainingSeconds, isActive, remainingSecondsRef]);
+
+  useEffect(() => {
+    elapsedPracticeSecondsRef.current = elapsedPracticeSeconds;
+    if (
+      isActive &&
+      mode === 'practice' &&
+      Date.now() - lastPersistTickAtRef.current >= 5000
+    ) {
+      lastPersistTickAtRef.current = Date.now();
+      onPersistTickRef.current?.();
+    }
+  }, [elapsedPracticeSeconds, isActive, mode, elapsedPracticeSecondsRef]);
+
+  useEffect(() => {
+    if (!isActive || mode !== 'practice') return;
+    const interval = window.setInterval(() => {
+      setElapsedPracticeSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isActive, mode]);
+
+  const practiceFormattedTime = `${String(
+    Math.floor(elapsedPracticeSeconds / 60)
+  ).padStart(2, '0')}:${String(elapsedPracticeSeconds % 60).padStart(2, '0')}`;
+
+  const displayLabel =
+    mode === 'practice' ? `Elapsed ${practiceFormattedTime}` : formattedTime;
+  const lowTimeAlert = mode === 'timed_mock' && isLowTime;
+
+  return (
+    <div
+      role="timer"
+      aria-live="off"
+      className={`px-3 sm:px-4 py-2 rounded-xl border font-mono text-xs sm:text-sm font-extrabold tabular-nums flex items-center gap-1.5 transition-colors ${
+        lowTimeAlert
+          ? 'bg-red-500/15 dark:bg-red-500/20 text-red-700 dark:text-red-300 border-red-500 shadow-[0_0_20px_rgba(239,68,68,0.35)] animate-pulse'
+          : 'liquid-glass-pill text-zinc-950 dark:text-white border-zinc-200/80 dark:border-white/15'
+      }`}
+    >
+      <Clock
+        className={`w-4 h-4 shrink-0 ${
+          lowTimeAlert
+            ? 'text-red-600 dark:text-red-400'
+            : 'text-emerald-600 dark:text-emerald-400'
+        }`}
+      />
+      <span>{displayLabel}</span>
+    </div>
+  );
+});
+
 interface ExamHeaderProps {
   currentSubject: CBTSubjectId;
   activeSubjectId?: CBTSubjectId;
   subjectRanges: SubjectRangePill[];
   mode: ExamMode;
   isUtmeMock?: boolean;
-  formattedTime: string;
-  isLowTime: boolean;
+  timerInitialSeconds: number;
+  practiceInitialElapsedSeconds: number;
+  timerResetNonce: number;
+  timerIsActive: boolean;
+  remainingSecondsRef: React.MutableRefObject<number>;
+  elapsedPracticeSecondsRef: React.MutableRefObject<number>;
+  onTimeUp: () => void;
+  onPersistTick?: () => void;
   answeredCount: number;
   totalQuestions: number;
   isCalculatorOpen?: boolean;
@@ -28,14 +150,20 @@ interface ExamHeaderProps {
   onRequestExit?: () => void;
 }
 
-export default function ExamHeader({
+const ExamHeader = React.memo(function ExamHeader({
   currentSubject,
   activeSubjectId,
   subjectRanges,
   mode,
   isUtmeMock = false,
-  formattedTime,
-  isLowTime,
+  timerInitialSeconds,
+  practiceInitialElapsedSeconds,
+  timerResetNonce,
+  timerIsActive,
+  remainingSecondsRef,
+  elapsedPracticeSecondsRef,
+  onTimeUp,
+  onPersistTick,
   answeredCount,
   totalQuestions,
   isCalculatorOpen = false,
@@ -89,7 +217,7 @@ export default function ExamHeader({
             </div>
           </div>
 
-          {/* Right Controls: Calculator Toggle, Tabular Timer & Submit Button */}
+          {/* Right Controls: Calculator Toggle, Isolated Tabular Timer & Submit Button */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {onToggleCalculator && (
               <button
@@ -98,10 +226,10 @@ export default function ExamHeader({
                 aria-pressed={isCalculatorOpen}
                 aria-label="Toggle CBT Calculator"
                 title="Open Scientific CBT Calculator"
-                className={`px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                className={`liquid-switch px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 ${
                   isCalculatorOpen
-                    ? 'bg-emerald-50 dark:bg-emerald-500/[0.14] text-emerald-700 dark:text-emerald-300 border-emerald-600 dark:border-emerald-500 shadow-emerald-glow'
-                    : 'bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200 dark:hover:bg-white/[0.12] text-zinc-900 dark:text-zinc-100 border-zinc-200 dark:border-white/15'
+                    ? 'liquid-glass-pill liquid-switch-active text-emerald-700 dark:text-emerald-300'
+                    : 'bg-zinc-100/80 dark:bg-white/[0.06] hover:bg-zinc-200 dark:hover:bg-white/[0.12] text-zinc-900 dark:text-zinc-100 border-zinc-200 dark:border-white/15'
                 }`}
               >
                 <Calculator className="w-4 h-4 shrink-0" />
@@ -109,24 +237,17 @@ export default function ExamHeader({
               </button>
             )}
 
-            <div
-              role="timer"
-              aria-live="off"
-              className={`px-3 sm:px-4 py-2 rounded-xl border font-mono text-xs sm:text-sm font-extrabold tabular-nums flex items-center gap-1.5 transition-all ${
-                isLowTime
-                  ? 'bg-red-500/15 dark:bg-red-500/20 text-red-700 dark:text-red-300 border-red-500 shadow-[0_0_20px_rgba(239,68,68,0.35)] animate-pulse'
-                  : 'bg-zinc-100 dark:bg-[#121216] text-zinc-950 dark:text-white border-zinc-200 dark:border-white/15'
-              }`}
-            >
-              <Clock
-                className={`w-4 h-4 shrink-0 ${
-                  isLowTime
-                    ? 'text-red-600 dark:text-red-400'
-                    : 'text-emerald-600 dark:text-emerald-400'
-                }`}
-              />
-              <span>{formattedTime}</span>
-            </div>
+            <ExamTimerPill
+              mode={mode}
+              timerInitialSeconds={timerInitialSeconds}
+              practiceInitialElapsedSeconds={practiceInitialElapsedSeconds}
+              timerResetNonce={timerResetNonce}
+              isActive={timerIsActive}
+              remainingSecondsRef={remainingSecondsRef}
+              elapsedPracticeSecondsRef={elapsedPracticeSecondsRef}
+              onTimeUp={onTimeUp}
+              onPersistTick={onPersistTick}
+            />
 
             <button
               type="button"
@@ -139,7 +260,7 @@ export default function ExamHeader({
           </div>
         </div>
 
-        {/* Multi-Subject Switcher Strip (JAMB CBT Hall Tabs) */}
+        {/* Multi-Subject Switcher Strip (JAMB CBT Hall Liquid Glass Tabs) */}
         {subjectRanges.length > 1 && (
           <div
             className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar pt-2 border-t border-zinc-200 dark:border-white/10"
@@ -157,10 +278,10 @@ export default function ExamHeader({
                   role="tab"
                   aria-selected={isCurrent}
                   onClick={() => onJumpToSubject(item.startIndex)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 transition-all flex items-center gap-1.5 border ${
+                  className={`liquid-switch px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 flex items-center gap-1.5 border ${
                     isCurrent
-                      ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-[#02130C] border-emerald-500 shadow-emerald-glow'
-                      : 'bg-zinc-100 dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-white/10 hover:bg-zinc-200 dark:hover:bg-white/[0.11] hover:text-zinc-950 dark:hover:text-white'
+                      ? 'liquid-glass-pill liquid-switch-active text-emerald-700 dark:text-emerald-300'
+                      : 'bg-white/50 dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-white/10 hover:bg-white/80 dark:hover:bg-white/[0.11] hover:text-zinc-950 dark:hover:text-white'
                   }`}
                 >
                   <span>{item.subject}</span>
@@ -175,4 +296,6 @@ export default function ExamHeader({
       </div>
     </header>
   );
-}
+});
+
+export default ExamHeader;

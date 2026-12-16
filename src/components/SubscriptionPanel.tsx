@@ -19,6 +19,7 @@ import {
   LogIn,
 } from 'lucide-react';
 import BackButton from './BackButton';
+import { formatProTimeRemaining } from '../context/AuthContext';
 import { getSupportContacts } from '../utils/supportConfig';
 import {
   getSubscriptionPlanStatus,
@@ -192,6 +193,10 @@ export default function SubscriptionPanel({
   const support = useMemo(() => getSupportContacts(), []);
   const formattedExpiry = useMemo(
     () => formatExpiryDateTime(expiresAt),
+    [expiresAt]
+  );
+  const timeRemainingLabel = useMemo(
+    () => formatProTimeRemaining(expiresAt),
     [expiresAt]
   );
 
@@ -515,11 +520,19 @@ export default function SubscriptionPanel({
           />
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-3 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-500/18 border border-amber-400 dark:border-amber-500/50 text-amber-900 dark:text-amber-300 text-xs font-extrabold">
-                <Crown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                <span>Highest Plan Active</span>
-                <span aria-hidden="true">·</span>
-                <span>3-Month UTME Season Pass</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-500/18 border border-amber-400 dark:border-amber-500/50 text-amber-900 dark:text-amber-300 text-xs font-extrabold">
+                  <Crown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span>Highest Plan Active</span>
+                  <span aria-hidden="true">·</span>
+                  <span>3-Month UTME Season Pass</span>
+                </div>
+                {timeRemainingLabel && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-400/50 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold tabular-nums">
+                    <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{timeRemainingLabel}</span>
+                  </span>
+                )}
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950 dark:text-white text-balance">
@@ -583,15 +596,23 @@ export default function SubscriptionPanel({
           />
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-3 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">
-                {planStatus.isReferralReward ? (
-                  <Gift className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                ) : (
-                  <Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">
+                  {planStatus.isReferralReward ? (
+                    <Gift className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  ) : (
+                    <Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  )}
+                  <span>{planStatus.activePlanTitle}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Active</span>
+                </div>
+                {timeRemainingLabel && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/18 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold tabular-nums">
+                    <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{timeRemainingLabel}</span>
+                  </span>
                 )}
-                <span>{planStatus.activePlanTitle}</span>
-                <span aria-hidden="true">·</span>
-                <span>Active</span>
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950 dark:text-white text-balance">

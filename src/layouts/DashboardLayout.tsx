@@ -60,6 +60,9 @@ export default function DashboardLayout({
     loading: authLoading,
     isAdmin,
     hasProAccess,
+    proTimeRemainingLabel,
+    proExpiredNotice,
+    dismissProExpiredNotice,
     syncStatus,
     lastSyncError,
     sessionExpiredNotice,
@@ -200,6 +203,7 @@ export default function DashboardLayout({
         subscriptionTier={subscriptionTier}
         isAdmin={isAdmin}
         hasProAccess={hasProAccess}
+        proTimeRemainingLabel={proTimeRemainingLabel}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -417,6 +421,18 @@ export default function DashboardLayout({
                       )}
                     </button>
                   )}
+                  {!isAdmin &&
+                    subscriptionTier === 'pro' &&
+                    proTimeRemainingLabel && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectTab('subscription')}
+                        title="Time remaining on your active Pro pass"
+                        className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors tabular-nums whitespace-nowrap shrink-0"
+                      >
+                        {proTimeRemainingLabel}
+                      </button>
+                    )}
                   {syncStatus === 'syncing' ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-white/10 border border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-200 text-[10px] font-extrabold shrink-0">
                       <Loader2 className="w-2.5 h-2.5 animate-spin text-emerald-500" />
@@ -569,6 +585,43 @@ export default function DashboardLayout({
                   onClick={dismissSessionExpiredNotice}
                   aria-label="Dismiss session notice"
                   className="p-1.5 rounded-lg text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {proExpiredNotice && !hasProAccess && (
+          <div
+            role="status"
+            className="bg-amber-50/95 dark:bg-amber-500/15 backdrop-blur-md border-b border-amber-400/60 dark:border-amber-500/40 px-4 sm:px-6 lg:px-8 py-2.5"
+          >
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  Your Pro pass has expired. Renew Weekly (₦1,000), Monthly
+                  (₦2,500), or 3-Month (₦6,000) to unlock unlimited access.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {activeTab !== 'subscription' && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectTab('subscription')}
+                    className="liquid-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold"
+                  >
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>Renew Pro</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={dismissProExpiredNotice}
+                  aria-label="Dismiss Pro expiry notice"
+                  className="p-1.5 rounded-lg text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>

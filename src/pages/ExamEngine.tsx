@@ -37,7 +37,6 @@ import {
   getAvailablePoolCount,
   runCurriculumArchitectureAudit,
 } from '../data/cbtQuestions';
-import { useExamTimer } from '../hooks/useExamTimer';
 import { recordCompletedExamSession } from '../services/progressStorage';
 import { storageService } from '../services/storageService';
 import {
@@ -85,6 +84,20 @@ import {
 } from '../services/freeTierService';
 import UpgradePromptModal from '../components/UpgradePromptModal';
 
+function formatClockSeconds(totalSecs: number): string {
+  const safe = Math.max(0, Math.floor(totalSecs));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(
+      2,
+      '0'
+    )}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export default function ExamEngine() {
   useEffect(() => {
     runCurriculumArchitectureAudit();
@@ -92,7 +105,11 @@ export default function ExamEngine() {
 
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { profile: authProfile, hasProAccess } = useAuth();
+  const {
+    profile: authProfile,
+    hasProAccess,
+    checkSubscriptionExpiry,
+  } = useAuth();
   const [freeUsedToday, setFreeUsedToday] = useState<number>(() =>
     getFreeQuestionsUsedToday()
   );
@@ -332,7 +349,7 @@ export default function ExamEngine() {
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState<boolean>(false);
   const [isExitModalOpen, setIsExitModalOpen] = useState<boolean>(false);
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
-  const [elapsedPracticeSeconds, setElapsedPracticeSeconds] =
+  const [submittedTimeSpentSeconds, setSubmittedTimeSpentSeconds] =
     useState<number>(0);
 
   const hasRecordedSessionRef = useRef<boolean>(false);
@@ -375,40 +392,44 @@ export default function ExamEngine() {
       .filter((r) => r.totalInSubject > 0);
   }, [config.selectedSubjects, sessionQuestions, answers]);
 
+  const [timerSeedSeconds, setTimerSeedSeconds] =
+    useState<number>(totalExamSeconds);
+  const [practiceSeedElapsedSeconds, setPracticeSeedElapsedSeconds] =
+    useState<number>(0);
+  const [timerResetNonce, setTimerResetNonce] = useState<number>(0);
+
+  const remainingSecondsRef = useRef<number>(totalExamSeconds);
+  const elapsedPracticeSecondsRef = useRef<number>(0);
+
+  const resetTimer = useCallback(
+    (nextRemainingSeconds: number, nextPracticeElapsed = 0) => {
+      const safeRemaining = Math.max(0, Math.floor(nextRemainingSeconds));
+      const safePractice = Math.max(0, Math.floor(nextPracticeElapsed));
+      remainingSecondsRef.current = safeRemaining;
+      elapsedPracticeSecondsRef.current = safePractice;
+      setTimerSeedSeconds(safeRemaining);
+      setPracticeSeedElapsedSeconds(safePractice);
+      setTimerResetNonce((n) => n + 1);
+    },
+    []
+  );
+
+  const computeCurrentTimeSpentSeconds = useCallback((): number => {
+    return config.mode === 'timed_mock'
+      ? Math.max(0, totalExamSeconds - remainingSecondsRef.current)
+      : elapsedPracticeSecondsRef.current;
+  }, [config.mode, totalExamSeconds]);
+
   const handleTimeUp = useCallback(() => {
     storageService.clearActiveExamSession();
     setPendingRecoveryDraft(null);
     setIsCalculatorOpen(false);
+    setSubmittedTimeSpentSeconds(computeCurrentTimeSpentSeconds());
     setIsSubmitted(true);
     setIsSubmitModalOpen(false);
     setIsExitModalOpen(false);
     setStage('results');
-  }, []);
-
-  const { remainingSeconds, formattedTime, isLowTime, resetTimer } =
-    useExamTimer({
-      initialSeconds: totalExamSeconds,
-      isActive:
-        stage === 'active' && config.mode === 'timed_mock' && !isSubmitted,
-      onTimeUp: handleTimeUp,
-    });
-
-  const timeSpentSeconds =
-    config.mode === 'timed_mock'
-      ? Math.max(0, totalExamSeconds - remainingSeconds)
-      : elapsedPracticeSeconds;
-
-  const remainingSecondsRef = useRef<number>(remainingSeconds);
-  const elapsedPracticeSecondsRef = useRef<number>(elapsedPracticeSeconds);
-  const lastTimerPersistAtRef = useRef<number>(0);
-
-  useEffect(() => {
-    remainingSecondsRef.current = remainingSeconds;
-  }, [remainingSeconds]);
-
-  useEffect(() => {
-    elapsedPracticeSecondsRef.current = elapsedPracticeSeconds;
-  }, [elapsedPracticeSeconds]);
+  }, [computeCurrentTimeSpentSeconds]);
 
   const persistCurrentActiveSnapshot = useCallback(() => {
     if (
@@ -430,7 +451,6 @@ export default function ExamEngine() {
       remainingSeconds: remainingSecondsRef.current,
       elapsedPracticeSeconds: elapsedPracticeSecondsRef.current,
     });
-    lastTimerPersistAtRef.current = Date.now();
   }, [
     stage,
     isSubmitted,
@@ -446,30 +466,6 @@ export default function ExamEngine() {
   useEffect(() => {
     persistCurrentActiveSnapshot();
   }, [persistCurrentActiveSnapshot]);
-
-  // Throttle timer-only writes to every 5 seconds to avoid excessive localStorage churn
-  useEffect(() => {
-    if (
-      stage !== 'active' ||
-      isSubmitted ||
-      isPreparingPaper ||
-      sessionQuestions.length === 0
-    ) {
-      return;
-    }
-
-    if (Date.now() - lastTimerPersistAtRef.current >= 5000) {
-      persistCurrentActiveSnapshot();
-    }
-  }, [
-    remainingSeconds,
-    elapsedPracticeSeconds,
-    stage,
-    isSubmitted,
-    isPreparingPaper,
-    sessionQuestions.length,
-    persistCurrentActiveSnapshot,
-  ]);
 
   // Flush exact remaining time right before a page refresh or tab close
   useEffect(() => {
@@ -522,57 +518,65 @@ export default function ExamEngine() {
     }, 4500);
   }, []);
 
-  const recordExamWithOfflineQueue = useCallback(() => {
-    const recorded = recordCompletedExamSession({
-      classLevel: config.classLevel,
-      selectedSubjects: config.selectedSubjects,
-      mode: config.mode,
-      questions: sessionQuestions,
+  const recordExamWithOfflineQueue = useCallback(
+    (resolvedTimeSpent: number) => {
+      const recorded = recordCompletedExamSession({
+        classLevel: config.classLevel,
+        selectedSubjects: config.selectedSubjects,
+        mode: config.mode,
+        questions: sessionQuestions,
+        answers,
+        timeSpentSeconds: resolvedTimeSpent,
+        isUtmeMock: Boolean(config.isUtmeMock),
+      });
+
+      const currentlyOffline =
+        typeof navigator !== 'undefined' && navigator.onLine === false;
+
+      if (currentlyOffline) {
+        const missedIds = new Set(
+          sessionQuestions
+            .filter((q) => answers[q.id] !== q.correctOption)
+            .map((q) => q.id)
+        );
+        const missedItems = storageService
+          .getMistakeBank()
+          .filter((item) => missedIds.has(item.questionId));
+        enqueueOfflineExam(recorded, missedItems);
+        setSavedOfflinePendingSync(true);
+      } else {
+        setSavedOfflinePendingSync(false);
+      }
+    },
+    [
+      config.classLevel,
+      config.selectedSubjects,
+      config.mode,
+      config.isUtmeMock,
+      sessionQuestions,
       answers,
-      timeSpentSeconds,
-      isUtmeMock: Boolean(config.isUtmeMock),
-    });
-
-    const currentlyOffline =
-      typeof navigator !== 'undefined' && navigator.onLine === false;
-
-    if (currentlyOffline) {
-      const missedIds = new Set(
-        sessionQuestions
-          .filter((q) => answers[q.id] !== q.correctOption)
-          .map((q) => q.id)
-      );
-      const missedItems = storageService
-        .getMistakeBank()
-        .filter((item) => missedIds.has(item.questionId));
-      enqueueOfflineExam(recorded, missedItems);
-      setSavedOfflinePendingSync(true);
-    } else {
-      setSavedOfflinePendingSync(false);
-    }
-  }, [
-    config.classLevel,
-    config.selectedSubjects,
-    config.mode,
-    config.isUtmeMock,
-    sessionQuestions,
-    answers,
-    timeSpentSeconds,
-  ]);
+    ]
+  );
 
   const submitExam = useCallback(() => {
     storageService.clearActiveExamSession();
     setPendingRecoveryDraft(null);
     setIsCalculatorOpen(false);
+    const resolvedSpent = computeCurrentTimeSpentSeconds();
+    setSubmittedTimeSpentSeconds(resolvedSpent);
 
     if (!hasRecordedSessionRef.current && sessionQuestions.length > 0) {
       hasRecordedSessionRef.current = true;
-      recordExamWithOfflineQueue();
+      recordExamWithOfflineQueue(resolvedSpent);
     }
     setIsSubmitted(true);
     setIsSubmitModalOpen(false);
     setStage('results');
-  }, [sessionQuestions.length, recordExamWithOfflineQueue]);
+  }, [
+    sessionQuestions.length,
+    computeCurrentTimeSpentSeconds,
+    recordExamWithOfflineQueue,
+  ]);
 
   useEffect(() => {
     if (
@@ -583,18 +587,17 @@ export default function ExamEngine() {
       storageService.clearActiveExamSession();
       setPendingRecoveryDraft(null);
       setIsCalculatorOpen(false);
+      const resolvedSpent = computeCurrentTimeSpentSeconds();
+      setSubmittedTimeSpentSeconds(resolvedSpent);
       hasRecordedSessionRef.current = true;
-      recordExamWithOfflineQueue();
+      recordExamWithOfflineQueue(resolvedSpent);
     }
-  }, [stage, sessionQuestions.length, recordExamWithOfflineQueue]);
-
-  useEffect(() => {
-    if (stage !== 'active' || config.mode !== 'practice' || isSubmitted) return;
-    const timer = window.setInterval(() => {
-      setElapsedPracticeSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [stage, config.mode, isSubmitted]);
+  }, [
+    stage,
+    sessionQuestions.length,
+    computeCurrentTimeSpentSeconds,
+    recordExamWithOfflineQueue,
+  ]);
 
   // Keep Free-tier setup config within daily allowance and out of locked UTME Mock mode
   useEffect(() => {
@@ -624,9 +627,11 @@ export default function ExamEngine() {
   }, [hasProAccess, stage, config.isUtmeMock, config.questionCount, freeRemainingToday, openUpgradeModal]);
 
   const startExamSession = async () => {
+    const justExpired = checkSubscriptionExpiry();
+    const effectivePro = hasProAccess && !justExpired;
     const isUtmeMock = Boolean(config.isUtmeMock);
 
-    if (!hasProAccess) {
+    if (!effectivePro) {
       if (isUtmeMock) {
         openUpgradeModal(
           'Full 4-Subject UTME Mock (/400)',
@@ -690,9 +695,8 @@ export default function ExamEngine() {
     setCurrentIndex(0);
     setAnswers({});
     setFlaggedIds([]);
-    setElapsedPracticeSeconds(0);
     setIsSubmitModalOpen(false);
-    resetTimer(config.durationMinutes * 60);
+    resetTimer(config.durationMinutes * 60, 0);
 
     if (isUtmeMock) {
       try {
@@ -812,7 +816,8 @@ export default function ExamEngine() {
 
   const handleLaunchAdaptiveDrill = useCallback(
     async (spec: AdaptiveDrillLaunchSpec) => {
-      if (!hasProAccess) {
+      const justExpired = checkSubscriptionExpiry();
+      if (!hasProAccess || justExpired) {
         openUpgradeModal(
           `Adaptive Post-Exam Drills (${spec.label})`,
           'Unlock Foundation Builder, Targeted Gap Closer, and Chief Examiner Challenge drills tailored to your exam scores. Upgrade to Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
@@ -911,9 +916,8 @@ export default function ExamEngine() {
       setCurrentIndex(0);
       setAnswers({});
       setFlaggedIds([]);
-      setElapsedPracticeSeconds(0);
       setIsSubmitModalOpen(false);
-      resetTimer(durationSeconds);
+      resetTimer(durationSeconds, 0);
 
       const result = await generateDynamicCBTExam({
         classLevel: spec.classLevel,
@@ -942,15 +946,23 @@ export default function ExamEngine() {
         setOfflineFallbackNotice(null);
       }
 
-      resetTimer(durationSeconds);
+      resetTimer(durationSeconds, 0);
       setIsPreparingPaper(false);
       setStage('active');
     },
-    [config.pastExamBoard, config.pastExamYear, resetTimer]
+    [
+      checkSubscriptionExpiry,
+      hasProAccess,
+      openUpgradeModal,
+      config.pastExamBoard,
+      config.pastExamYear,
+      resetTimer,
+    ]
   );
 
   const handleLaunchOfflinePack = useCallback(
     (pack: OfflineQuestionPack) => {
+      checkSubscriptionExpiry();
       if (!pack || !Array.isArray(pack.questions) || pack.questions.length === 0) {
         return;
       }
@@ -1003,13 +1015,18 @@ export default function ExamEngine() {
       setCurrentIndex(0);
       setAnswers({});
       setFlaggedIds([]);
-      setElapsedPracticeSeconds(0);
       setIsSubmitModalOpen(false);
-      resetTimer(durationMinutes * 60);
+      resetTimer(durationMinutes * 60, 0);
       setIsPreparingPaper(false);
       setStage('active');
     },
-    [config.mode, config.pastExamBoard, config.pastExamYear, resetTimer]
+    [
+      checkSubscriptionExpiry,
+      config.mode,
+      config.pastExamBoard,
+      config.pastExamYear,
+      resetTimer,
+    ]
   );
 
   // Auto-launch offline pack when navigated via /dashboard/practice?pack=<id>
@@ -1069,7 +1086,8 @@ export default function ExamEngine() {
   ]);
 
   const handleSavePackForOffline = async () => {
-    if (!hasProAccess) {
+    const justExpired = checkSubscriptionExpiry();
+    if (!hasProAccess || justExpired) {
       openUpgradeModal(
         'Offline / Low-Data Practice Mode',
         'Download question packs while online and take full timed CBT exams with zero internet, then auto-sync your scores when you reconnect. Unlock with Weekly Pro (₦1,000) or invite a friend for +1 Hour Free Pro.'
@@ -1243,11 +1261,11 @@ export default function ExamEngine() {
         Math.max(0, draft.questions.length - 1)
       )
     );
-    setElapsedPracticeSeconds(draft.elapsedPracticeSeconds || 0);
     resetTimer(
       draft.remainingSeconds > 0
         ? draft.remainingSeconds
-        : draft.config.durationMinutes * 60
+        : draft.config.durationMinutes * 60,
+      draft.elapsedPracticeSeconds || 0
     );
     setIsSubmitted(false);
     setIsSubmitModalOpen(false);
@@ -1395,9 +1413,17 @@ export default function ExamEngine() {
     ? answers[currentQuestion.id]
     : undefined;
 
-  const practiceFormattedTime = `${String(
-    Math.floor(elapsedPracticeSeconds / 60)
-  ).padStart(2, '0')}:${String(elapsedPracticeSeconds % 60).padStart(2, '0')}`;
+  const handleToggleCalculator = useCallback(() => {
+    setIsCalculatorOpen((prev) => !prev);
+  }, []);
+
+  const handleRequestSubmitModal = useCallback(() => {
+    setIsSubmitModalOpen(true);
+  }, []);
+
+  const handleRequestExitModal = useCallback(() => {
+    setIsExitModalOpen(true);
+  }, []);
 
   return (
     <div className="min-h-screen liquid-canvas text-zinc-950 dark:text-white flex flex-col">
@@ -1412,19 +1438,21 @@ export default function ExamEngine() {
           subjectRanges={subjectRanges}
           mode={config.mode}
           isUtmeMock={Boolean(config.isUtmeMock)}
-          formattedTime={
-            config.mode === 'practice'
-              ? `Elapsed ${practiceFormattedTime}`
-              : formattedTime
-          }
-          isLowTime={config.mode === 'timed_mock' && isLowTime}
+          timerInitialSeconds={timerSeedSeconds}
+          practiceInitialElapsedSeconds={practiceSeedElapsedSeconds}
+          timerResetNonce={timerResetNonce}
+          timerIsActive={stage === 'active' && !isSubmitted && !isPreparingPaper}
+          remainingSecondsRef={remainingSecondsRef}
+          elapsedPracticeSecondsRef={elapsedPracticeSecondsRef}
+          onTimeUp={handleTimeUp}
+          onPersistTick={persistCurrentActiveSnapshot}
           answeredCount={answeredCount}
           totalQuestions={sessionQuestions.length}
           isCalculatorOpen={isCalculatorOpen}
-          onToggleCalculator={() => setIsCalculatorOpen((prev) => !prev)}
-          onJumpToSubject={(idx) => setCurrentIndex(idx)}
-          onRequestSubmit={() => setIsSubmitModalOpen(true)}
-          onRequestExit={() => setIsExitModalOpen(true)}
+          onToggleCalculator={handleToggleCalculator}
+          onJumpToSubject={setCurrentIndex}
+          onRequestSubmit={handleRequestSubmitModal}
+          onRequestExit={handleRequestExitModal}
         />
       )}
 
@@ -1660,7 +1688,7 @@ export default function ExamEngine() {
                 onToggleFlag={handleToggleFlag}
                 onPrev={handlePrev}
                 onNext={handleNext}
-                onRequestSubmit={() => setIsSubmitModalOpen(true)}
+                onRequestSubmit={handleRequestSubmitModal}
               />
 
               {config.mode === 'practice' && currentAnswer && (
@@ -1804,7 +1832,7 @@ export default function ExamEngine() {
             questions={sessionQuestions}
             answers={answers}
             flaggedIds={flaggedIds}
-            timeSpentSeconds={timeSpentSeconds}
+            timeSpentSeconds={submittedTimeSpentSeconds}
             isUtmeMock={Boolean(config.isUtmeMock)}
             savedOfflinePendingSync={savedOfflinePendingSync}
             adaptiveDrill={config.adaptiveDrill || null}
@@ -1908,7 +1936,7 @@ export default function ExamEngine() {
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
                     {answeredCount} of {sessionQuestions.length} answered
                     {config.mode === 'timed_mock'
-                      ? ` • ${formattedTime} remaining`
+                      ? ` • ${formatClockSeconds(remainingSecondsRef.current)} remaining`
                       : ''}
                   </p>
                 </div>

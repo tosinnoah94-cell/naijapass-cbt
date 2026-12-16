@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Play,
@@ -60,19 +60,14 @@ import {
   SubscriptionTier,
 } from '../types';
 import SkeletonLoader from '../components/SkeletonLoader';
-import StudyAssistantPanel from '../components/StudyAssistantPanel';
-import MistakeBankPanel from '../components/MistakeBankPanel';
-import CompeteLeaderboardPanel from '../components/CompeteLeaderboardPanel';
 import ExamCountdownStreakCard from '../components/ExamCountdownStreakCard';
 import OnboardingWizard from '../components/OnboardingWizard';
 import AuthModal, { AuthModalTab } from '../components/AuthModal';
 import BackButton from '../components/BackButton';
-import SubscriptionPanel from '../components/SubscriptionPanel';
 import UpgradePromptModal from '../components/UpgradePromptModal';
 import ReferralHubPanel, {
   ReferralMiniCard,
 } from '../components/ReferralHubPanel';
-import SavedOfflinePacksSection from '../components/cbt/SavedOfflinePacksSection';
 import {
   OfflineQuestionPack,
   deleteOfflinePack,
@@ -83,6 +78,24 @@ import {
   normalizeDepartmentToApp,
   useAuth,
 } from '../context/AuthContext';
+
+const StudyAssistantPanel = lazy(
+  () => import('../components/StudyAssistantPanel')
+);
+const MistakeBankPanel = lazy(() => import('../components/MistakeBankPanel'));
+const CompeteLeaderboardPanel = lazy(
+  () => import('../components/CompeteLeaderboardPanel')
+);
+const SubscriptionPanel = lazy(() => import('../components/SubscriptionPanel'));
+const SavedOfflinePacksSection = lazy(
+  () => import('../components/cbt/SavedOfflinePacksSection')
+);
+
+function DashboardPanelFallback({ label }: { label: string }) {
+  return (
+    <SkeletonLoader type="card" count={2} message={label} />
+  );
+}
 
 const NAV_SECTION_LABELS: Record<DashboardNavId, string> = {
   dashboard: 'Dashboard Overview',
@@ -248,6 +261,7 @@ export default function Dashboard() {
     loading: authLoading,
     isAdmin,
     hasProAccess,
+    checkSubscriptionExpiry,
     refreshProfile,
     updateProfile,
   } = useAuth();
@@ -836,6 +850,7 @@ export default function Dashboard() {
     <DashboardLayout
       activeTab={activeNav}
       onSelectTab={(navId: DashboardNavId) => {
+        checkSubscriptionExpiry();
         if (navId === 'practice-cbt') {
           navigate(
             `/dashboard/practice?class=${encodeURIComponent(
@@ -990,25 +1005,31 @@ export default function Dashboard() {
             VIEW 0: COMPETE LEADERBOARD (WEEKLY & MONTHLY CHARTS)
         ========================================================= */}
         {!isRefreshingData && activeNav === 'compete' && (
-          <CompeteLeaderboardPanel
-            key={leaderboardSyncKey}
-            studentProfile={studentProfile}
-            onStartPractice={() =>
-              navigate(
-                `/dashboard/practice?class=${encodeURIComponent(
-                  studentProfile.classLevel
-                )}&subject=${encodeURIComponent(
-                  studentProfile.targetSubjects.slice(0, 4).join(',')
-                )}`
-              )
+          <Suspense
+            fallback={
+              <DashboardPanelFallback label="Loading Compete Leaderboard..." />
             }
-            onOpenAuthModal={handleOpenAuthModal}
-            onOpenInviteHub={() => {
-              setReviewStudyPayload(null);
-              setSearchParams({ tab: 'invite-earn' }, { replace: true });
-              setActiveNav('invite-earn');
-            }}
-          />
+          >
+            <CompeteLeaderboardPanel
+              key={leaderboardSyncKey}
+              studentProfile={studentProfile}
+              onStartPractice={() =>
+                navigate(
+                  `/dashboard/practice?class=${encodeURIComponent(
+                    studentProfile.classLevel
+                  )}&subject=${encodeURIComponent(
+                    studentProfile.targetSubjects.slice(0, 4).join(',')
+                  )}`
+                )
+              }
+              onOpenAuthModal={handleOpenAuthModal}
+              onOpenInviteHub={() => {
+                setReviewStudyPayload(null);
+                setSearchParams({ tab: 'invite-earn' }, { replace: true });
+                setActiveNav('invite-earn');
+              }}
+            />
+          </Suspense>
         )}
 
         {/* =========================================================
@@ -1025,44 +1046,56 @@ export default function Dashboard() {
             VIEW 0A: MISTAKE BANK ("CLEAR MY MISTAKES")
         ========================================================= */}
         {!isRefreshingData && activeNav === 'mistake-bank' && (
-          <MistakeBankPanel
-            hasProAccess={hasProAccess}
-            onTriggerUpgrade={openUpgradeModal}
-            onOpenInStudyAssistant={(ctx: StudyAssistantContext) =>
-              handleOpenTopicInStudyAssistant(
-                ctx.subject,
-                ctx.topic,
-                undefined,
-                undefined,
-                undefined,
-                ctx.classLevel,
-                {
-                  questionText: ctx.questionText,
-                  correctAnswer: ctx.correctAnswer,
-                  source: ctx.source || 'mistake_bank',
-                }
-              )
+          <Suspense
+            fallback={
+              <DashboardPanelFallback label="Loading Mistake Bank..." />
             }
-            onMistakeCountChange={() => setHistoryVersion((v) => v + 1)}
-          />
+          >
+            <MistakeBankPanel
+              hasProAccess={hasProAccess}
+              onTriggerUpgrade={openUpgradeModal}
+              onOpenInStudyAssistant={(ctx: StudyAssistantContext) =>
+                handleOpenTopicInStudyAssistant(
+                  ctx.subject,
+                  ctx.topic,
+                  undefined,
+                  undefined,
+                  undefined,
+                  ctx.classLevel,
+                  {
+                    questionText: ctx.questionText,
+                    correctAnswer: ctx.correctAnswer,
+                    source: ctx.source || 'mistake_bank',
+                  }
+                )
+              }
+              onMistakeCountChange={() => setHistoryVersion((v) => v + 1)}
+            />
+          </Suspense>
         )}
 
         {/* =========================================================
             VIEW 0B: NAIJAPASS STUDY ASSISTANT ("LEARN BETTER")
         ========================================================= */}
         {!isRefreshingData && activeNav === 'study-assistant' && (
-          <StudyAssistantPanel
-            initialContext={incomingStudyContext}
-            hasProAccess={hasProAccess}
-            onNavigateSubscription={navigateToSubscriptionTab}
-            onNavigateInvite={navigateToInviteTab}
-            onLaunchFullTopicCBT={(
-              cls: ClassLevelId,
-              subj: string,
-              top: string
-            ) => handleLaunchSubjectExam(subj, cls, top)}
-            onMasteryUpdated={() => setHistoryVersion((v) => v + 1)}
-          />
+          <Suspense
+            fallback={
+              <DashboardPanelFallback label="Loading Study Assistant..." />
+            }
+          >
+            <StudyAssistantPanel
+              initialContext={incomingStudyContext}
+              hasProAccess={hasProAccess}
+              onNavigateSubscription={navigateToSubscriptionTab}
+              onNavigateInvite={navigateToInviteTab}
+              onLaunchFullTopicCBT={(
+                cls: ClassLevelId,
+                subj: string,
+                top: string
+              ) => handleLaunchSubjectExam(subj, cls, top)}
+              onMasteryUpdated={() => setHistoryVersion((v) => v + 1)}
+            />
+          </Suspense>
         )}
 
         {/* =========================================================
@@ -1078,24 +1111,26 @@ export default function Dashboard() {
 
             {/* 0B. SAVED OFFLINE PACKS QUICK-ACCESS CARD */}
             {(offlinePacks.length > 0 || isOffline) && (
-              <SavedOfflinePacksSection
-                packs={offlinePacks}
-                isOffline={isOffline}
-                compact
-                onPracticePack={(pack) =>
-                  navigate(
-                    `/dashboard/practice?pack=${encodeURIComponent(pack.id)}`
-                  )
-                }
-                onDeletePack={(packId) => {
-                  deleteOfflinePack(packId);
-                  setSettingsSavedNotice(
-                    'Offline question pack removed from this device.'
-                  );
-                  window.setTimeout(() => setSettingsSavedNotice(null), 3500);
-                }}
-                onManagePacks={() => navigate('/dashboard/practice')}
-              />
+              <Suspense fallback={null}>
+                <SavedOfflinePacksSection
+                  packs={offlinePacks}
+                  isOffline={isOffline}
+                  compact
+                  onPracticePack={(pack) =>
+                    navigate(
+                      `/dashboard/practice?pack=${encodeURIComponent(pack.id)}`
+                    )
+                  }
+                  onDeletePack={(packId) => {
+                    deleteOfflinePack(packId);
+                    setSettingsSavedNotice(
+                      'Offline question pack removed from this device.'
+                    );
+                    window.setTimeout(() => setSettingsSavedNotice(null), 3500);
+                  }}
+                  onManagePacks={() => navigate('/dashboard/practice')}
+                />
+              </Suspense>
             )}
 
             {/* 0C. INVITE FRIENDS & EARN COMPACT CARD */}
@@ -2596,23 +2631,29 @@ export default function Dashboard() {
             VIEW 5: SUBSCRIPTION (STAGE 1 MONETIZATION)
         ========================================================= */}
         {!isRefreshingData && activeNav === 'subscription' && (
-          <SubscriptionPanel
-            tier={activeSubscriptionTier}
-            planName={activeSubscriptionPlan}
-            expiresAt={activeSubscriptionExpiresAt}
-            isAdmin={isAdmin}
-            userId={user?.id ?? null}
-            studentProfile={studentProfile}
-            userEmail={user?.email ?? null}
-            isSignedIn={Boolean(user)}
-            onBackToDashboard={() => {
-              setReviewStudyPayload(null);
-              setSearchParams({}, { replace: true });
-              setActiveNav('dashboard');
-            }}
-            onOpenAuthModal={handleOpenAuthModal}
-            onRefreshProfile={refreshProfile}
-          />
+          <Suspense
+            fallback={
+              <DashboardPanelFallback label="Loading Subscription Plans..." />
+            }
+          >
+            <SubscriptionPanel
+              tier={activeSubscriptionTier}
+              planName={activeSubscriptionPlan}
+              expiresAt={activeSubscriptionExpiresAt}
+              isAdmin={isAdmin}
+              userId={user?.id ?? null}
+              studentProfile={studentProfile}
+              userEmail={user?.email ?? null}
+              isSignedIn={Boolean(user)}
+              onBackToDashboard={() => {
+                setReviewStudyPayload(null);
+                setSearchParams({}, { replace: true });
+                setActiveNav('dashboard');
+              }}
+              onOpenAuthModal={handleOpenAuthModal}
+              onRefreshProfile={refreshProfile}
+            />
+          </Suspense>
         )}
 
         {/* =========================================================

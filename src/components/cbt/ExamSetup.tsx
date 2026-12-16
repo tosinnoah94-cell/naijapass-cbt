@@ -610,7 +610,7 @@ export default function ExamSetup({
       <div
         role="tablist"
         aria-label="CBT Examination Mode"
-        className="liquid-glass rounded-3xl p-2.5 grid md:grid-cols-3 gap-2.5"
+        className="liquid-switch-track rounded-3xl p-2.5 grid md:grid-cols-3 gap-2.5"
       >
         <button
           type="button"
@@ -626,10 +626,10 @@ export default function ExamSetup({
             }
             handleEnterUtmeMockMode();
           }}
-          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border ${
+          className={`liquid-switch p-4 rounded-2xl text-left flex items-start gap-3 border ${
             isUtmeMockMode
-              ? 'bg-emerald-50 dark:bg-emerald-500/16 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-glow-emerald'
-              : 'bg-zinc-50 dark:bg-white/[0.03] text-zinc-700 dark:text-zinc-300 border-transparent hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
+              ? 'liquid-glass-pill liquid-switch-gold text-zinc-950 dark:text-white'
+              : 'bg-white/40 dark:bg-white/[0.03] text-zinc-700 dark:text-zinc-300 border-transparent hover:border-zinc-300 dark:hover:border-white/15 hover:bg-white/70 dark:hover:bg-white/[0.06]'
           }`}
         >
           <div
@@ -677,10 +677,10 @@ export default function ExamSetup({
           role="tab"
           aria-selected={isPastQuestionsMode}
           onClick={() => handleSwitchPracticeSource('past_questions')}
-          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border ${
+          className={`liquid-switch p-4 rounded-2xl text-left flex items-start gap-3 border ${
             isPastQuestionsMode
-              ? 'bg-emerald-50 dark:bg-emerald-500/16 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-glow-emerald'
-              : 'bg-zinc-50 dark:bg-white/[0.03] text-zinc-700 dark:text-zinc-300 border-transparent hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
+              ? 'liquid-glass-pill liquid-switch-active text-zinc-950 dark:text-white'
+              : 'bg-white/40 dark:bg-white/[0.03] text-zinc-700 dark:text-zinc-300 border-transparent hover:border-zinc-300 dark:hover:border-white/15 hover:bg-white/70 dark:hover:bg-white/[0.06]'
           }`}
         >
           <div
@@ -722,10 +722,10 @@ export default function ExamSetup({
           role="tab"
           aria-selected={isAiInfiniteMode}
           onClick={() => handleSwitchPracticeSource('ai_infinite')}
-          className={`p-4 rounded-2xl text-left transition-all flex items-start gap-3 border ${
+          className={`liquid-switch p-4 rounded-2xl text-left flex items-start gap-3 border ${
             isAiInfiniteMode
-              ? 'bg-emerald-50 dark:bg-emerald-500/16 text-zinc-950 dark:text-white border-emerald-300 dark:border-emerald-500/60 shadow-glow-emerald'
-              : 'bg-zinc-50 dark:bg-white/[0.03] text-zinc-700 dark:text-zinc-300 border-transparent hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
+              ? 'liquid-glass-pill liquid-switch-active text-zinc-950 dark:text-white'
+              : 'bg-white/40 dark:bg-white/[0.03] text-zinc-700 dark:text-zinc-300 border-transparent hover:border-zinc-300 dark:hover:border-white/15 hover:bg-white/70 dark:hover:bg-white/[0.06]'
           }`}
         >
           <div
