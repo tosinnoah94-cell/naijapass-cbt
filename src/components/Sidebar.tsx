@@ -16,7 +16,6 @@ import {
   MessageCircle,
   ShieldCheck,
   Trophy,
-  X,
   Lock,
 } from 'lucide-react';
 import { DashboardNavId, SubscriptionTier } from '../types';
@@ -151,15 +150,6 @@ export default function Sidebar({
               </div>
             </Link>
           )}
-
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            className="lg:hidden p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-            aria-label="Close Sidebar"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         <nav className="p-3.5 space-y-1" aria-label="Student Dashboard Navigation">
@@ -292,23 +282,8 @@ export default function Sidebar({
   );
 
   return (
-    <>
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
-        {sidebarContent}
-      </aside>
-
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/75 backdrop-blur-md"
-            onClick={onCloseMobile}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 flex h-full animate-modal-in">
-            {sidebarContent}
-          </div>
-        </div>
-      )}
-    </>
+    <aside className="hidden md:flex w-64 shrink-0 sticky top-0 h-screen">
+      {sidebarContent}
+    </aside>
   );
 }

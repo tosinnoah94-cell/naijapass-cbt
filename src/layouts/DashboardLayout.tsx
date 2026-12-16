@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  ChevronLeft,
   GraduationCap,
-  Menu,
   Sparkles,
   CheckCircle2,
   Cloud,
@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
+import MobileBottomNav from '../components/MobileBottomNav';
 import FeedbackModal from '../components/FeedbackModal';
 import NotificationCenter from '../components/NotificationCenter';
 import ThemeToggle from '../components/ThemeToggle';
@@ -44,6 +45,20 @@ interface DashboardLayoutProps {
   onOfflineSyncComplete?: (result: FlushOfflineSyncResult) => void;
   children: React.ReactNode;
 }
+
+const MOBILE_TAB_TITLES: Record<DashboardNavId, string> = {
+  dashboard: 'NaijaPass',
+  'practice-cbt': 'Practice CBT',
+  compete: 'Compete',
+  'invite-earn': 'Invite & Earn',
+  'mistake-bank': 'Mistake Bank',
+  'study-assistant': 'Study AI',
+  subjects: 'Subjects',
+  'my-results': 'My Results',
+  bookmarks: 'Bookmarks',
+  subscription: 'Subscription',
+  settings: 'Settings',
+};
 
 export default function DashboardLayout({
   activeTab,
@@ -207,46 +222,95 @@ export default function DashboardLayout({
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-16 sm:h-20 np-header px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 shrink-0 transition-colors"
-              aria-label="Open Navigation Menu"
-            >
-              <Menu className="w-5 h-5 sm:w-6 sm:h-6" />
-            </button>
-
+        <header className="sticky top-0 z-30 h-14 md:h-20 np-header px-3.5 md:px-6 lg:px-8 flex items-center justify-between gap-2 md:gap-4">
+          {/* Mobile Native Top Bar Left (< md): Brand mark on Home, Back + Active Title on sub-views */}
+          <div className="flex md:hidden items-center gap-2 min-w-0 flex-1">
             {activeTab !== 'dashboard' ? (
               <button
                 type="button"
                 onClick={() => onSelectTab('dashboard')}
-                className="lg:hidden flex items-center gap-2 min-w-0 group text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
-                title="Back to Dashboard Overview"
+                aria-label="Back to Home"
+                className="inline-flex items-center gap-1.5 min-h-[40px] pr-2 -ml-1.5 rounded-xl text-zinc-900 dark:text-white active:scale-95 transition-transform min-w-0"
               >
-                <div className="w-8 h-8 rounded-lg bg-emerald-600 dark:bg-emerald-500 flex items-center justify-center text-white dark:text-[#02130C] border border-emerald-400/40 shrink-0">
-                  <GraduationCap className="w-4 h-4" />
-                </div>
-                <span className="font-extrabold text-sm sm:text-base tracking-tight text-zinc-950 dark:text-white whitespace-nowrap truncate">
-                  NaijaPass <span className="text-emerald-600 dark:text-emerald-400">CBT</span>
+                <span className="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-white/[0.08] border border-zinc-200/80 dark:border-white/10 flex items-center justify-center shrink-0">
+                  <ChevronLeft className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                </span>
+                <span className="font-extrabold text-[15px] tracking-tight truncate">
+                  {MOBILE_TAB_TITLES[activeTab] || 'NaijaPass'}
                 </span>
               </button>
             ) : (
               <Link
                 to="/"
-                className="lg:hidden flex items-center gap-2 min-w-0 group rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                className="flex items-center gap-2 min-w-0 rounded-xl active:scale-95 transition-transform"
                 title="Go to NaijaPass Homepage"
               >
-                <div className="w-8 h-8 rounded-lg bg-emerald-600 dark:bg-emerald-500 flex items-center justify-center text-white dark:text-[#02130C] border border-emerald-400/40 shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-emerald-600 dark:bg-emerald-500 flex items-center justify-center text-white dark:text-[#02130C] border border-emerald-400/40 shadow-emerald-glow shrink-0">
                   <GraduationCap className="w-4 h-4" />
                 </div>
-                <span className="font-extrabold text-sm sm:text-base tracking-tight text-zinc-950 dark:text-white whitespace-nowrap truncate">
+                <span className="font-extrabold text-[15px] tracking-tight text-zinc-950 dark:text-white whitespace-nowrap truncate">
                   NaijaPass <span className="text-emerald-600 dark:text-emerald-400">CBT</span>
                 </span>
               </Link>
             )}
 
+            {isOffline && (
+              <span
+                role="status"
+                aria-label="Offline Mode"
+                title="Offline Mode"
+                className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-400/70 dark:border-amber-500/40 text-amber-700 dark:text-amber-300 shrink-0"
+              >
+                <WifiOff className="w-3.5 h-3.5" />
+              </span>
+            )}
+          </div>
+
+          {/* Mobile Native Top Bar Right (< md): Compact Pro/Free pill, Theme Toggle, Notification Bell */}
+          <div className="flex md:hidden items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSelectTab('subscription')}
+              aria-label="View Subscription Plan"
+              className={`inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-extrabold border active:scale-95 transition-all whitespace-nowrap ${
+                isAdmin
+                  ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500/60 text-amber-800 dark:text-amber-300'
+                  : subscriptionTier === 'pro'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-zinc-100 dark:bg-white/[0.08] border-zinc-300 dark:border-white/15 text-zinc-700 dark:text-zinc-200'
+              }`}
+            >
+              {isAdmin ? (
+                <>
+                  <Crown className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span>Pro+</span>
+                </>
+              ) : subscriptionTier === 'pro' ? (
+                <>
+                  <Zap className="w-3 h-3 shrink-0" />
+                  <span>Pro</span>
+                </>
+              ) : (
+                <span>Free</span>
+              )}
+            </button>
+
+            <ThemeToggle compact />
+
+            {user && (
+              <NotificationCenter
+                userId={user.id}
+                refreshTrigger={notificationRefreshKey}
+                onOpenFeedback={() => setFeedbackOpen(true)}
+                onPopoverToggle={(open) => {
+                  if (open) setSyncPopoverOpen(false);
+                }}
+              />
+            )}
+          </div>
+
+          {/* Desktop Header Left (>= md) */}
+          <div className="hidden md:flex items-center gap-3 min-w-0">
             {subjectComboLabel && (
               <div className="hidden xl:flex items-center gap-2 px-3.5 py-1.5 rounded-full liquid-pill min-w-0">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -257,7 +321,8 @@ export default function DashboardLayout({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Desktop Header Right (>= md) */}
+          <div className="hidden md:flex items-center gap-2.5 shrink-0">
             {isOffline ? (
               <span
                 role="status"
@@ -619,10 +684,33 @@ export default function DashboardLayout({
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-24 md:pb-8 max-w-7xl w-full mx-auto min-w-0">
           {children}
         </main>
       </div>
+
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={onSelectTab}
+        mistakeCount={mistakeCount}
+        studentName={student.displayName}
+        avatarInitials={student.avatarInitials}
+        planLabel={student.planLabel}
+        subscriptionTier={subscriptionTier}
+        isAdmin={isAdmin}
+        hasProAccess={hasProAccess}
+        proTimeRemainingLabel={proTimeRemainingLabel}
+        canPromptInstall={canPromptInstall}
+        installing={installing}
+        onPromptInstall={promptInstall}
+        onOpenFeedback={() => {
+          setSyncPopoverOpen(false);
+          setFeedbackOpen(true);
+        }}
+        isSignedIn={Boolean(user)}
+        signingOut={signingOut}
+        onSignOut={() => void handleSignOut()}
+      />
 
       <FeedbackModal
         isOpen={feedbackOpen}
@@ -634,7 +722,7 @@ export default function DashboardLayout({
       {feedbackToast && (
         <div
           role="status"
-          className="animate-toast-in fixed bottom-5 right-4 sm:right-5 z-50 max-w-sm liquid-glass-elevated border-emerald-500/45 text-zinc-900 dark:text-zinc-100 px-4 py-3 rounded-2xl flex items-center gap-2.5 text-xs font-bold"
+          className="animate-toast-in fixed bottom-24 md:bottom-5 right-3.5 sm:right-5 z-50 max-w-sm liquid-glass-elevated border-emerald-500/45 text-zinc-900 dark:text-zinc-100 px-4 py-3 rounded-2xl flex items-center gap-2.5 text-xs font-bold"
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>{feedbackToast}</span>

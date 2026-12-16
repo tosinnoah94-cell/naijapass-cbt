@@ -16,6 +16,9 @@ import {
   Loader2,
   Crown,
   Lock,
+  ChevronLeft,
+  ChevronRight,
+  Send,
 } from 'lucide-react';
 import {
   ActiveExamSessionDraft,
@@ -1456,6 +1459,7 @@ export default function ExamEngine() {
           onTimeUp={handleTimeUp}
           onPersistTick={persistCurrentActiveSnapshot}
           answeredCount={answeredCount}
+          currentIndex={currentIndex}
           totalQuestions={sessionQuestions.length}
           isCalculatorOpen={isCalculatorOpen}
           onToggleCalculator={handleToggleCalculator}
@@ -1465,7 +1469,11 @@ export default function ExamEngine() {
         />
       )}
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <main
+        className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 ${
+          stage === 'active' && !isPreparingPaper ? 'pb-28 md:pb-8' : ''
+        }`}
+      >
         {isPreparingPaper && (
           <SkeletonLoader
             type="question"
@@ -1627,12 +1635,15 @@ export default function ExamEngine() {
               )}
 
               {config.mode === 'practice' && (
-                <div className="flex flex-wrap items-center justify-between gap-2 liquid-glass px-4 py-2.5 rounded-2xl text-xs">
-                  <span className="font-semibold text-zinc-500 dark:text-zinc-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 liquid-glass px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl text-xs">
+                  <span className="hidden sm:inline font-semibold text-zinc-500 dark:text-zinc-400">
                     Keyboard Shortcuts:{' '}
                     <strong className="text-zinc-950 dark:text-white font-mono">A–D</strong> Select •{' '}
                     <strong className="text-zinc-950 dark:text-white font-mono">N / P</strong> Navigate
                     • <strong className="text-zinc-950 dark:text-white font-mono">R</strong> Flag
+                  </span>
+                  <span className="sm:hidden font-semibold text-zinc-500 dark:text-zinc-400">
+                    Tap an option to check instantly
                   </span>
                   <button
                     type="button"
@@ -1882,6 +1893,52 @@ export default function ExamEngine() {
         )}
       </main>
 
+      {/* Fixed Native Mobile Exam Action Bar (< md): Previous / Submit / Next in natural thumb zone */}
+      {stage === 'active' && !isPreparingPaper && currentQuestion && (
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-30 np-bottom-nav px-3 pt-2.5 pb-safe-3">
+          <div className="max-w-lg mx-auto grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              disabled={currentIndex === 0}
+              onClick={handlePrev}
+              className="liquid-btn-ghost min-h-[46px] px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 disabled:opacity-35 disabled:pointer-events-none active:scale-[0.98]"
+            >
+              <ChevronLeft className="w-4 h-4 shrink-0" />
+              <span>Prev</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRequestSubmitModal}
+              className="min-h-[46px] px-3 rounded-xl border border-emerald-500/45 bg-emerald-50 dark:bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+            >
+              <Send className="w-3.5 h-3.5 shrink-0" />
+              <span>Submit</span>
+            </button>
+
+            {currentIndex < sessionQuestions.length - 1 ? (
+              <button
+                type="button"
+                onClick={handleNext}
+                className="liquid-btn-primary min-h-[46px] px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 active:scale-[0.98]"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-4 h-4 shrink-0" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRequestSubmitModal}
+                className="liquid-btn-primary min-h-[46px] px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 active:scale-[0.98]"
+              >
+                <Send className="w-3.5 h-3.5 shrink-0" />
+                <span>Finish</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <UpgradePromptModal
         isOpen={Boolean(upgradeModal)}
         onClose={() => setUpgradeModal(null)}
@@ -1895,7 +1952,7 @@ export default function ExamEngine() {
       {packToast && (
         <div
           role="status"
-          className="animate-toast-in fixed bottom-5 right-4 sm:right-5 z-50 max-w-sm liquid-glass-elevated border-emerald-500/45 text-zinc-900 dark:text-zinc-100 px-4 py-3 rounded-2xl flex items-center gap-2.5 text-xs font-bold"
+          className="animate-toast-in fixed bottom-24 md:bottom-5 right-3.5 sm:right-5 z-50 max-w-sm liquid-glass-elevated border-emerald-500/45 text-zinc-900 dark:text-zinc-100 px-4 py-3 rounded-2xl flex items-center gap-2.5 text-xs font-bold"
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>{packToast}</span>
@@ -1929,7 +1986,7 @@ export default function ExamEngine() {
 
       {isExitModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-backdrop-in"
           role="dialog"
           aria-modal="true"
           aria-labelledby="exit-exam-modal-title"
@@ -1939,8 +1996,11 @@ export default function ExamEngine() {
             }
           }}
         >
-          <div className="liquid-glass-elevated animate-modal-in w-full max-w-md rounded-3xl overflow-hidden">
-            <div className="px-6 py-5 bg-zinc-50 dark:bg-[#121216] border-b border-zinc-200 dark:border-white/10 flex items-start justify-between gap-3">
+          <div className="liquid-glass-elevated animate-sheet-up sm:animate-modal-in w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl overflow-hidden pb-safe">
+            <div className="sm:hidden pt-3 pb-1 flex justify-center bg-zinc-50 dark:bg-[#121216]">
+              <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-white/20" />
+            </div>
+            <div className="px-5 sm:px-6 py-4 sm:py-5 bg-zinc-50 dark:bg-[#121216] border-b border-zinc-200 dark:border-white/10 flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/[0.16] border border-amber-300 dark:border-amber-500/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-5 h-5" />
@@ -1964,13 +2024,13 @@ export default function ExamEngine() {
                 type="button"
                 onClick={() => setIsExitModalOpen(false)}
                 aria-label="Close leave exam confirmation"
-                className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+                className="p-2 rounded-xl text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-6 space-y-5">
+            <div className="p-5 sm:p-6 space-y-5">
               <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed">
                 Your progress is saved and you can resume later.
               </p>
@@ -1979,14 +2039,14 @@ export default function ExamEngine() {
                 <button
                   type="button"
                   onClick={() => setIsExitModalOpen(false)}
-                  className="liquid-btn-ghost px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold"
+                  className="liquid-btn-ghost min-h-[46px] px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold"
                 >
                   Continue Exam
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmExitExam}
-                  className="liquid-btn-primary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold"
+                  className="liquid-btn-primary min-h-[46px] px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold"
                 >
                   Save &amp; Return to Dashboard
                 </button>

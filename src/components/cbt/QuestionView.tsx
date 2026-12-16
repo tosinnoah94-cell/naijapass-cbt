@@ -134,7 +134,7 @@ const QuestionView = React.memo(function QuestionView({
       : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-400/60 dark:border-emerald-500/40';
 
   return (
-    <section className="liquid-glass-matte rounded-3xl p-6 sm:p-8 flex flex-col justify-between space-y-7">
+    <section className="liquid-glass-matte rounded-2xl sm:rounded-3xl p-4 sm:p-8 flex flex-col justify-between space-y-6 sm:space-y-7 min-w-0">
       {/* Top Question Header */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-white/10">
@@ -228,10 +228,12 @@ const QuestionView = React.memo(function QuestionView({
         )}
 
         {/* Question Text — Pure #FFFFFF in Dark, Jet Black #09090B in Light */}
-        <div className="py-2 space-y-4">
-          <p className="text-base sm:text-lg font-bold text-zinc-950 dark:text-white leading-relaxed whitespace-pre-line">
-            <MathText text={question.questionText} />
-          </p>
+        <div className="py-1 sm:py-2 space-y-4 min-w-0">
+          <div className="max-w-full overflow-x-auto no-scrollbar">
+            <p className="text-[15px] sm:text-lg font-bold text-zinc-950 dark:text-white leading-relaxed whitespace-pre-line break-words">
+              <MathText text={question.questionText} />
+            </p>
+          </div>
 
           {question.imageUrl && !imageFailed && (
             <div className="rounded-2xl border border-zinc-200 dark:border-white/15 bg-white p-3 flex justify-center shadow-inner">
@@ -248,7 +250,7 @@ const QuestionView = React.memo(function QuestionView({
 
         {/* Options List (A - D) */}
         <div
-          className="space-y-3 pt-2"
+          className="space-y-2.5 sm:space-y-3 pt-1 sm:pt-2"
           role="radiogroup"
           aria-label="Question options"
         >
@@ -261,7 +263,7 @@ const QuestionView = React.memo(function QuestionView({
                 role="radio"
                 aria-checked={isSelected}
                 onClick={() => onSelectOption(key)}
-                className={`w-full p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
+                className={`w-full min-h-[52px] p-3.5 sm:p-4 rounded-2xl border text-left transition-all active:scale-[0.98] flex items-start gap-3 sm:gap-3.5 ${
                   isSelected
                     ? 'border-emerald-600 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-500/[0.14] text-zinc-950 dark:text-white shadow-emerald-glow'
                     : 'border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] hover:border-zinc-300 dark:hover:border-white/25 hover:bg-zinc-100 dark:hover:bg-white/[0.06] text-zinc-800 dark:text-zinc-200'
@@ -276,7 +278,7 @@ const QuestionView = React.memo(function QuestionView({
                 >
                   {key}
                 </span>
-                <span className="text-sm sm:text-base font-semibold leading-snug pt-1">
+                <span className="min-w-0 flex-1 overflow-x-auto no-scrollbar text-sm sm:text-base font-semibold leading-snug pt-0.5 break-words">
                   <MathText text={question.options[key]} />
                 </span>
               </button>
@@ -285,8 +287,8 @@ const QuestionView = React.memo(function QuestionView({
         </div>
       </div>
 
-      {/* Bottom Action & Navigation Bar */}
-      <div className="pt-5 border-t border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+      {/* Desktop Inline Bottom Action & Navigation Bar (mobile uses docked thumb bar) */}
+      <div className="hidden md:flex pt-5 border-t border-zinc-200 dark:border-white/10 flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <button
             type="button"

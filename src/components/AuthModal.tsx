@@ -177,7 +177,7 @@ export default function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto animate-backdrop-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -187,9 +187,12 @@ export default function AuthModal({
         }
       }}
     >
-      <div className="liquid-glass-elevated animate-modal-in rounded-3xl max-w-md w-full overflow-hidden my-auto">
+      <div className="liquid-glass-elevated animate-sheet-up sm:animate-modal-in rounded-t-3xl sm:rounded-3xl sm:max-w-md w-full max-h-[92vh] overflow-y-auto sm:my-auto pb-safe">
+        <div className="sm:hidden pt-3 pb-1 flex justify-center bg-zinc-50 dark:bg-[#121216]">
+          <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-white/20" />
+        </div>
         {/* Header */}
-        <div className="bg-zinc-50 dark:bg-[#121216] border-b border-zinc-200 dark:border-white/10 px-6 py-5 space-y-4">
+        <div className="bg-zinc-50 dark:bg-[#121216] border-b border-zinc-200 dark:border-white/10 px-5 sm:px-6 py-4 sm:py-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-emerald-600 dark:bg-emerald-500 flex items-center justify-center text-white dark:text-[#02130C] shadow-emerald-glow shrink-0">

@@ -64,13 +64,16 @@ export default function UpgradePromptModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="upgrade-prompt-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-backdrop-in"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-md rounded-3xl bg-white dark:bg-[#121216] border border-emerald-500/45 dark:border-emerald-500/40 p-6 sm:p-7 shadow-2xl space-y-5 animate-modal-in overflow-hidden"
+        className="relative w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#121216] border-t sm:border border-emerald-500/45 dark:border-emerald-500/40 p-5 sm:p-7 pb-safe-3 sm:pb-7 shadow-2xl space-y-5 animate-sheet-up sm:animate-modal-in"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="sm:hidden flex justify-center -mt-1 pb-1">
+          <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-white/20" />
+        </div>
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-24 -right-20 w-60 h-60 rounded-full bg-emerald-500/12 dark:bg-emerald-500/18 blur-3xl"
@@ -143,7 +146,7 @@ export default function UpgradePromptModal({
           <button
             type="button"
             onClick={handleGoSubscription}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#02130C] text-xs sm:text-sm font-extrabold shadow-emerald-glow transition-all"
+            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#02130C] text-xs sm:text-sm font-extrabold shadow-emerald-glow active:scale-[0.98] transition-all"
           >
             <Crown className="w-4 h-4 shrink-0" />
             <span>Unlock Weekly Pro (₦1,000) · View Pro Plans</span>
@@ -152,7 +155,7 @@ export default function UpgradePromptModal({
           <button
             type="button"
             onClick={handleGoInvite}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/12 dark:hover:bg-amber-500/20 border border-amber-400/60 dark:border-amber-500/40 text-amber-900 dark:text-amber-300 text-xs font-extrabold transition-colors"
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/12 dark:hover:bg-amber-500/20 border border-amber-400/60 dark:border-amber-500/40 text-amber-900 dark:text-amber-300 text-xs font-extrabold active:scale-[0.98] transition-all"
           >
             <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>Or Invite a Friend for +1 Hour Free Pro</span>

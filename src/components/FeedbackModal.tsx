@@ -180,7 +180,7 @@ export default function FeedbackModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-backdrop-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="feedback-modal-title"
@@ -193,9 +193,12 @@ export default function FeedbackModal({
         aria-hidden="true"
       />
 
-      <div className="liquid-glass-elevated animate-modal-in relative z-10 w-full max-w-lg max-h-[92vh] rounded-3xl flex flex-col overflow-hidden">
+      <div className="liquid-glass-elevated animate-sheet-up sm:animate-modal-in relative z-10 w-full sm:max-w-lg max-h-[90vh] sm:max-h-[92vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden pb-safe">
+        <div className="sm:hidden pt-3 pb-1 flex justify-center bg-zinc-50 dark:bg-[#121216] shrink-0">
+          <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-white/20" />
+        </div>
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 bg-zinc-50 dark:bg-[#121216] border-b border-zinc-200 dark:border-white/10 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 sm:px-6 py-3.5 sm:py-4 bg-zinc-50 dark:bg-[#121216] border-b border-zinc-200 dark:border-white/10 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.15] border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
               {isQuestionContext ? (

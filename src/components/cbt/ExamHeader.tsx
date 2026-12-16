@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, Send, Layers, Calculator } from 'lucide-react';
+import { Clock, Send, Layers, Calculator, ChevronLeft } from 'lucide-react';
 import { CBTSubjectId, ExamMode } from '../../types';
 import { useExamTimer } from '../../hooks/useExamTimer';
 import BackButton from '../BackButton';
@@ -22,6 +22,7 @@ interface ExamTimerPillProps {
   elapsedPracticeSecondsRef: React.MutableRefObject<number>;
   onTimeUp: () => void;
   onPersistTick?: () => void;
+  compact?: boolean;
 }
 
 const ExamTimerPill = React.memo(function ExamTimerPill({
@@ -34,6 +35,7 @@ const ExamTimerPill = React.memo(function ExamTimerPill({
   elapsedPracticeSecondsRef,
   onTimeUp,
   onPersistTick,
+  compact = false,
 }: ExamTimerPillProps) {
   const { remainingSeconds, formattedTime, isLowTime, resetTimer } =
     useExamTimer({
@@ -102,21 +104,27 @@ const ExamTimerPill = React.memo(function ExamTimerPill({
   ).padStart(2, '0')}:${String(elapsedPracticeSeconds % 60).padStart(2, '0')}`;
 
   const displayLabel =
-    mode === 'practice' ? `Elapsed ${practiceFormattedTime}` : formattedTime;
+    mode === 'practice'
+      ? compact
+        ? practiceFormattedTime
+        : `Elapsed ${practiceFormattedTime}`
+      : formattedTime;
   const lowTimeAlert = mode === 'timed_mock' && isLowTime;
 
   return (
     <div
       role="timer"
       aria-live="off"
-      className={`px-3 sm:px-4 py-2 rounded-xl border font-mono text-xs sm:text-sm font-extrabold tabular-nums flex items-center gap-1.5 transition-colors ${
+      className={`${
+        compact ? 'px-2.5 py-1.5 text-xs' : 'px-3 sm:px-4 py-2 text-xs sm:text-sm'
+      } rounded-xl border font-mono font-extrabold tabular-nums flex items-center gap-1.5 transition-colors whitespace-nowrap ${
         lowTimeAlert
           ? 'bg-red-500/15 dark:bg-red-500/20 text-red-700 dark:text-red-300 border-red-500 shadow-[0_0_20px_rgba(239,68,68,0.35)] animate-pulse'
           : 'liquid-glass-pill text-zinc-950 dark:text-white border-zinc-200/80 dark:border-white/15'
       }`}
     >
       <Clock
-        className={`w-4 h-4 shrink-0 ${
+        className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} shrink-0 ${
           lowTimeAlert
             ? 'text-red-600 dark:text-red-400'
             : 'text-emerald-600 dark:text-emerald-400'
@@ -142,6 +150,7 @@ interface ExamHeaderProps {
   onTimeUp: () => void;
   onPersistTick?: () => void;
   answeredCount: number;
+  currentIndex?: number;
   totalQuestions: number;
   isCalculatorOpen?: boolean;
   onToggleCalculator?: () => void;
@@ -165,6 +174,7 @@ const ExamHeader = React.memo(function ExamHeader({
   onTimeUp,
   onPersistTick,
   answeredCount,
+  currentIndex = 0,
   totalQuestions,
   isCalculatorOpen = false,
   onToggleCalculator,
@@ -177,8 +187,67 @@ const ExamHeader = React.memo(function ExamHeader({
 
   return (
     <header className="sticky top-0 z-30 np-header text-zinc-950 dark:text-white shadow-sm dark:shadow-glass">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 md:py-3 space-y-2">
+        {/* Compact Native Mobile Exam Top Bar (< md): Exit, Q X/Y, Live Timer, Calculator */}
+        <div className="flex md:hidden items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {onRequestExit && (
+              <button
+                type="button"
+                onClick={onRequestExit}
+                aria-label="Exit exam and return to dashboard"
+                className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/[0.08] border border-zinc-200 dark:border-white/12 text-zinc-800 dark:text-zinc-200 flex items-center justify-center active:scale-95 transition-transform shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-mono font-extrabold tabular-nums whitespace-nowrap">
+                  Q {currentIndex + 1}/{totalQuestions}
+                </span>
+              </div>
+              <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 truncate mt-0.5 max-w-[125px]">
+                {activeSubjectId || currentSubject}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <ExamTimerPill
+              mode={mode}
+              timerInitialSeconds={timerInitialSeconds}
+              practiceInitialElapsedSeconds={practiceInitialElapsedSeconds}
+              timerResetNonce={timerResetNonce}
+              isActive={timerIsActive}
+              remainingSecondsRef={remainingSecondsRef}
+              elapsedPracticeSecondsRef={elapsedPracticeSecondsRef}
+              onTimeUp={onTimeUp}
+              onPersistTick={onPersistTick}
+              compact
+            />
+
+            {onToggleCalculator && (
+              <button
+                type="button"
+                onClick={onToggleCalculator}
+                aria-pressed={isCalculatorOpen}
+                aria-label="Toggle CBT Calculator"
+                title="Open Scientific CBT Calculator"
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center active:scale-95 transition-all shrink-0 ${
+                  isCalculatorOpen
+                    ? 'liquid-glass-pill liquid-switch-active text-emerald-700 dark:text-emerald-300'
+                    : 'bg-zinc-100/80 dark:bg-white/[0.07] text-zinc-900 dark:text-zinc-100 border-zinc-200 dark:border-white/15'
+                }`}
+              >
+                <Calculator className="w-4 h-4 shrink-0" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Desktop Exam Header (>= md) */}
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-2.5">
           {/* Top-Left Exit Exam Back Button + Active Subject & Mode Badge */}
           <div className="flex items-center gap-2.5 min-w-0">
             {onRequestExit && (
@@ -189,7 +258,7 @@ const ExamHeader = React.memo(function ExamHeader({
                 ariaLabel="Exit exam and return to dashboard"
               />
             )}
-            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.14] border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 items-center justify-center shrink-0">
+            <div className="flex w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.14] border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 items-center justify-center shrink-0">
               <Layers className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -207,18 +276,18 @@ const ExamHeader = React.memo(function ExamHeader({
                     ? 'Practice Mode'
                     : 'Timed Mock CBT'}
                 </span>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 font-bold tabular-nums hidden sm:inline">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 font-bold tabular-nums">
                   • {answeredCount}/{totalQuestions} Answered ({progressPct}%)
                 </span>
               </div>
-              <h1 className="text-sm sm:text-base font-extrabold text-zinc-950 dark:text-white truncate">
+              <h1 className="text-base font-extrabold text-zinc-950 dark:text-white truncate">
                 {currentSubject}
               </h1>
             </div>
           </div>
 
           {/* Right Controls: Calculator Toggle, Isolated Tabular Timer & Submit Button */}
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             {onToggleCalculator && (
               <button
                 type="button"
@@ -233,7 +302,7 @@ const ExamHeader = React.memo(function ExamHeader({
                 }`}
               >
                 <Calculator className="w-4 h-4 shrink-0" />
-                <span className="hidden sm:inline">Calculator</span>
+                <span>Calculator</span>
               </button>
             )}
 
@@ -252,7 +321,7 @@ const ExamHeader = React.memo(function ExamHeader({
             <button
               type="button"
               onClick={onRequestSubmit}
-              className="liquid-btn-primary px-3.5 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5"
+              className="liquid-btn-primary px-5 py-2 rounded-xl text-sm font-extrabold flex items-center gap-1.5"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Submit</span>

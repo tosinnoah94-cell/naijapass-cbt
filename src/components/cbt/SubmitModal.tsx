@@ -25,8 +25,19 @@ export default function SubmitModal({
   const unansweredCount = totalQuestions - answeredCount;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
-      <div className="liquid-glass-elevated animate-modal-in rounded-3xl max-w-md w-full p-6 sm:p-7 space-y-5">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-backdrop-in"
+      onClick={() => {
+        if (!isSubmitting) onCancel();
+      }}
+    >
+      <div
+        className="liquid-glass-elevated animate-sheet-up sm:animate-modal-in rounded-t-3xl sm:rounded-3xl sm:max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-7 pb-safe-3 sm:pb-7 space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sm:hidden flex justify-center -mt-1 pb-1">
+          <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-white/20" />
+        </div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -79,12 +90,12 @@ export default function SubmitModal({
           </p>
         )}
 
-        <div className="flex items-center justify-end gap-3 pt-2">
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
           <button
             type="button"
             onClick={onCancel}
             disabled={isSubmitting}
-            className="liquid-btn-ghost px-5 py-2.5 rounded-xl text-xs font-bold disabled:opacity-50"
+            className="liquid-btn-ghost min-h-[46px] px-5 py-2.5 rounded-xl text-xs font-bold disabled:opacity-50"
           >
             Return to Exam
           </button>
@@ -92,7 +103,7 @@ export default function SubmitModal({
             type="button"
             onClick={onConfirmSubmit}
             disabled={isSubmitting}
-            className="liquid-btn-primary inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-extrabold disabled:opacity-50"
+            className="liquid-btn-primary min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs font-extrabold disabled:opacity-50"
           >
             <CheckCircle2 className="w-4 h-4" />
             <span>{isSubmitting ? 'Submitting...' : 'Confirm & Submit'}</span>

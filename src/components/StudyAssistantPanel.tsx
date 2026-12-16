@@ -1577,7 +1577,7 @@ export default function StudyAssistantPanel({
               type="button"
               disabled={isLoading || isCompressingImages}
               onClick={() => unifiedUploadInputRef.current?.click()}
-              className="liquid-btn-primary inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-xs sm:text-sm font-extrabold disabled:opacity-50"
+              className="liquid-btn-primary min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-xs sm:text-sm font-extrabold active:scale-[0.98] disabled:opacity-50"
             >
               <FileUp className="w-4 h-4 shrink-0" />
               <span>Upload PDF / Screenshot / Image</span>
@@ -1591,7 +1591,7 @@ export default function StudyAssistantPanel({
                 attachedImages.length >= MAX_STUDY_IMAGES
               }
               onClick={() => cameraCaptureInputRef.current?.click()}
-              className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-amber-400/60 dark:border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-extrabold transition-colors disabled:opacity-50"
+              className="min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-amber-400/60 dark:border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-extrabold active:scale-[0.98] transition-all disabled:opacity-50"
             >
               <Camera className="w-4 h-4 shrink-0" />
               <span>Snap Notebook / Textbook</span>
@@ -3353,7 +3353,7 @@ export default function StudyAssistantPanel({
                             type="button"
                             disabled={isAnswered}
                             onClick={() => handleSelectQuizOption(q, key)}
-                            className={`p-3.5 rounded-xl border text-left text-xs font-bold transition-all flex items-start gap-2 ${
+                            className={`min-h-[52px] p-3.5 rounded-xl border text-left text-xs font-bold transition-all active:scale-[0.98] flex items-start gap-2.5 ${
                               isAnswered && isRight
                                 ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/70 text-emerald-700 dark:text-emerald-300'
                                 : isAnswered && isPicked && !isRight
@@ -3361,10 +3361,12 @@ export default function StudyAssistantPanel({
                                 : 'bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] hover:border-emerald-400 dark:hover:border-emerald-500/40'
                             }`}
                           >
-                            <span className="font-mono font-extrabold">
+                            <span className="font-mono font-extrabold shrink-0">
                               {key}.
                             </span>
-                            <MathText text={q.options[key]} />
+                            <span className="min-w-0 flex-1 overflow-x-auto no-scrollbar break-words">
+                              <MathText text={q.options[key]} />
+                            </span>
                           </button>
                         );
                       })}
